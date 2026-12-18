@@ -54,8 +54,15 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
    Publikacja: `mcp__claude-artifacts__get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` z `index.html` ORAZ `data/RRRR-MM-DD.json` (inne pliki zostają),
    `base_version` = wersja z get_artifact, `title` „MorningBall · <dzień> <miesiąc po polsku>”, `shared_live` = wartość read (np. "public"), `artifact_title` = obecny tytuł.
    Nie zmieniaj udostępniania.
-7. Gmail `send_message` na adres z polecenia zadania: JEDEN krótki mail po polsku, temat „MorningBall · <data> 🏀”, 1–2 zdania (nagłówek nocy) + link
-   https://claude.ai/artifact/5XJ7eEHXdPn7EMSuszarw7 . Nic więcej.
+6b. GITHUB PAGES (główna strona, pełny ekran na telefonie): jeśli w sesji jest repozytorium `tytusiasty48/morningball`
+   (sklonowane przez zadanie; inaczej spróbuj `git clone https://github.com/tytusiasty48/morningball`):
+   skopiuj `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, `data/RRRR-MM-DD.json` → `<repo>/data/`,
+   pliki `src/*` z artefaktu → `<repo>/src/` (kopia kodu). Nie ruszaj `manifest.webmanifest`, `icon-*.png`, `.nojekyll`.
+   Commit „MorningBall RRRR-MM-DD” i push na gałąź `main` (`git push origin HEAD:main`). Jeśli push się nie uda — zanotuj powód
+   i jedź dalej (artefakt jest zapasem).
+7. Gmail `send_message` na adres z polecenia zadania (link: https://tytusiasty48.github.io/morningball/ gdy push na GitHub się udał,
+   inaczej link do artefaktu): JEDEN krótki mail po polsku, temat „MorningBall · <data> 🏀”, 1–2 zdania (nagłówek nocy) + link
+   (patrz wyżej). Nic więcej.
 8. Jeśli ESPN nie odpowiada (po 3 próbach co kilka minut): nie publikuj pustej strony; wyślij jednego maila „MorningBall dziś nie powstał — ESPN nie odpowiadało”.
 
 ## Szczegóły techniczne
@@ -76,3 +83,8 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
   `ctx`: linie DraftKings (spread gospodarzy, O/U, moneyline), odpoczynek (0 = back-to-back), sędziowie, frekwencja, seria sezonowa,
   prawdopodobieństwo wygranej gospodarzy po każdej akcji (wp_home); `news` = nagłówki ESPN z dnia.
   Statystyki meczów ESPN da się zawsze pobrać ponownie; archiwum jest ważne dla rzeczy dziennych (tabela danego dnia, kontuzje, alerty, klipy).
+
+## 18.12 (GitHub Pages)
+- Strona główna: https://tytusiasty48.github.io/morningball/ (repo publiczne, Pages z gałęzi main). build.py ma meta PWA
+  (manifest, apple-touch-icon, viewport-fit=cover, safe-area) — po „Dodaj do ekranu początkowego” otwiera się na pełnym ekranie.
+- Newsy ESPN w archiwum tylko z kluczowymi słowami (wymiany, kontuzje, zawieszenia, kontrakty, afery).
