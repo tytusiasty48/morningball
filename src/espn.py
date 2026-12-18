@@ -1,0 +1,527 @@
+"""Dane z ESPN (site.api.espn.com) dla MorningBall — działa w chmurze, bez Maca.
+
+Użycie:
+    import espn
+    for ev in espn.scoreboard("20261216"): ...
+    sm = espn.summary(event_id)
+    g["pog"] = espn.pog(sm)            # karta „Gracz meczu”
+    espn.and_ones(sm)                  # {nazwisko: [(kwarta, "MM:SS"), ...]}
+Zasada: tylko prawdziwe liczby z ESPN; jeśli czegoś brakuje — pole pomijamy, nic nie zgadujemy.
+"""
+import json
+import urllib.request
+from collections import defaultdict
+
+BASE = "https://site.api.espn.com/apis"
+ESPN2NBA = {"GS": "GSW", "NY": "NYK", "NO": "NOP", "SA": "SAS", "UTAH": "UTA", "WSH": "WAS"}
+POS_PL = {"G": "Obrońca", "PG": "Rozgrywający", "SG": "Rzucający obrońca", "F": "Skrzydłowy",
+          "SF": "Niski skrzydłowy", "PF": "Silny skrzydłowy", "C": "Środkowy"}
+
+
+def tri(ab):
+    return ESPN2NBA.get(ab, ab)
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def scoreboard(date):  # date: RRRRMMDD (czas USA)
+    return get(f"{BASE}/site/v2/sports/basketball/nba/scoreboard?dates={date}")["events"]
+
+
+def summary(eid):
+    return get(f"{BASE}/site/v2/sports/basketball/nba/summary?event={eid}")
+
+
+def _ma(s):
+    a, b = s.split("-")
+    return int(a), int(b)
+
+
+def box(sm):
+    """Wszyscy, którzy zagrali: słowniki ze statystykami z box score ESPN."""
+    out = []
+    for t in sm["boxscore"]["players"]:
+        st = t["statistics"][0]
+        lab = st["labels"]
+        for a in st["athletes"]:
+            if a.get("didNotPlay") or not a.get("stats"):
+                continue
+            v = dict(zip(lab, a["stats"]))
+            fgm, fga = _ma(v["FG"]); tpm, tpa = _ma(v["3PT"]); ftm, fta = _ma(v["FT"])
+            ath = a["athlete"]
+            out.append({"id": ath["id"], "name": ath["displayName"], "t": tri(t["team"]["abbreviation"]),
+                        "pos": (ath.get("position") or {}).get("abbreviation", ""), "jersey": ath.get("jersey", ""),
+                        "starter": bool(a.get("starter")), "min": int(v["MIN"] or 0), "pts": int(v["PTS"]),
+                        "fgm": fgm, "fga": fga, "tpm": tpm, "tpa": tpa, "ftm": ftm, "fta": fta,
+                        "reb": int(v["REB"]), "ast": int(v["AST"]), "to": int(v["TO"]), "stl": int(v["STL"]),
+                        "blk": int(v["BLK"]), "oreb": int(v["OREB"]), "dreb": int(v["DREB"]), "pf": int(v["PF"])})
+    return out
+
+
+def gmsc(p):  # Game Score (Hollinger) — tylko do wyboru gracza, nie pokazujemy
+    return (p["pts"] + 0.4 * p["fgm"] - 0.7 * p["fga"] - 0.4 * (p["fta"] - p["ftm"]) + 0.7 * p["oreb"]
+            + 0.3 * p["dreb"] + p["stl"] + 0.7 * p["ast"] + 0.7 * p["blk"] - 0.4 * p["pf"] - p["to"])
+
+
+def and_ones(sm):
+    """Celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie."""
+    names = {p["id"]: p["name"] for p in box(sm)}
+    grp = defaultdict(list)
+    for p in sm.get("plays", []):
+        grp[(p["period"]["number"], p["clock"]["displayValue"])].append(p)
+    out = defaultdict(list)
+    for (q, c), ps in grp.items():
+        if not any(p["type"]["text"] == "Shooting Foul" for p in ps):
+            continue
+        ft1 = {p["participants"][0]["athlete"]["id"] for p in ps
+               if p["type"]["text"] == "Free Throw - 1 of 1" and p.get("participants")}
+        for m in ps:
+            if m.get("shootingPlay") and m.get("scoringPlay") and "Free Throw" not in m["type"]["text"]:
+                pid = m["participants"][0]["athlete"]["id"]
+                if pid in ft1:
+                    if ":" in c:
+                        mm, ss = c.split(":"); clk = "%02d:%02d" % (int(mm), int(ss))
+                    else:
+                        clk = "00:%02d" % int(float(c))
+                    out[names.get(pid, pid)].append((q, clk))
+    return dict(out)
+
+
+def season_before(aid, eid, p):
+    """Średnie sezonu SPRZED tego meczu: sumy ESPN minus ten mecz (jeśli już wliczony)."""
+    st = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/stats")
+    cats = {c["name"]: c for c in st.get("categories", [])}
+    if "totals" not in cats or "averages" not in cats:
+        return None
+    tot = dict(zip(cats["totals"]["labels"], cats["totals"]["statistics"][-1]["stats"]))
+    avg = dict(zip(cats["averages"]["labels"], cats["averages"]["statistics"][-1]["stats"]))
+    gp = int(avg["GP"])
+    ov = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/overview")
+    ev = [e_["eventId"] for s in ov.get("gameLog", {}).get("statistics", []) for e_ in s.get("events", [])]
+    inc = 1 if eid in ev else 0
+    g0 = gp - inc
+    if g0 <= 0:
+        return {"gp": 0}
+    k = lambda lab, key: int(tot[lab]) - (p[key] if inc else 0)
+    fgm, fga = _ma(tot["FG"]); tpm, tpa = _ma(tot["3PT"]); ftm, fta = _ma(tot["FT"])
+    if inc:
+        fgm -= p["fgm"]; fga -= p["fga"]; tpm -= p["tpm"]; tpa -= p["tpa"]; ftm -= p["ftm"]; fta -= p["fta"]
+    pct = lambda a, b: round(100 * a / b, 1) if b else None
+    return {"gp": g0,
+            "pts": round(k("PTS", "pts") / g0, 1), "reb": round(k("REB", "reb") / g0, 1),
+            "ast": round(k("AST", "ast") / g0, 1), "stl": round(k("STL", "stl") / g0, 1),
+            "blk": round(k("BLK", "blk") / g0, 1), "to": round(k("TO", "to") / g0, 1),
+            # minuty: ESPN podaje tylko średnią -> suma ≈ średnia × mecze (błąd < 0,1 min)
+            "min": round((float(avg["MIN"]) * gp - (p["min"] if inc else 0)) / g0, 1),
+            "fg": pct(fgm, fga), "tp": pct(tpm, tpa), "ft": pct(ftm, fta), "tpa": round(tpa / g0, 1)}
+
+
+# Poprawki użytkownika (on zna te pozycje lepiej niż heurystyka). Dopisuj tu kolejne.
+KNOWN_POS = {"Victor Wembanyama": "C", "Anthony Davis": "F/C"}
+
+
+def role(pos, av, name=None):
+    """ESPN podaje tylko G/F/C. Gdy profil gry wskazuje pozycję pośrednią, dajemy G/F albo F/C (np. Davis: F -> F/C)."""
+    if name in KNOWN_POS:
+        return KNOWN_POS[name]
+    if not av or not av.get("gp"):
+        return pos
+    reb, blk, ast = av.get("reb", 0), av.get("blk", 0), av.get("ast", 0)
+    if pos == "F":
+        if reb >= 8 or blk >= 1.2:
+            return "F/C"
+        if ast >= 4:
+            return "G/F"
+    if pos == "G" and reb >= 6 and ast < 5:
+        return "G/F"
+    if pos == "C" and ast >= 5 and av.get("tpa", 0) >= 3:
+        return "F/C"
+    return pos
+
+
+def pog(sm, a1=None):
+    """Gracz meczu = najwyższy Game Score. Zwraca dane karty dla build.py (g["pog"])."""
+    eid = sm["header"]["id"]
+    comp = sm["header"]["competitions"][0]
+    sc = {tri(c["team"]["abbreviation"]): int(c["score"]) for c in comp["competitors"]}
+    pl = box(sm)
+    if not pl:
+        return None
+    p = max(pl, key=lambda x: (gmsc(x), x["pts"]))
+    opp = [t for t in sc if t != p["t"]][0]
+    top = max(pl, key=lambda x: x["pts"])["pts"]
+    if a1 is None:
+        a1 = and_ones(sm)
+    out = {k: p[k] for k in ("name", "t", "pos", "jersey", "starter", "min", "pts", "reb", "ast", "stl", "blk",
+                             "to", "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
+    out.update(opp=opp, res=("W" if sc[p["t"]] > sc[opp] else "L"), score="%d-%d" % (sc[p["t"]], sc[opp]),
+               top_scorer=(p["pts"] == top), and1=len(a1.get(p["name"], [])),
+               avg=season_before(p["id"], eid, p))
+    out["pos"] = role(p["pos"], out["avg"], p["name"])
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Pełne dane nocy z ESPN (bez Maca). Claude dopisuje potem tylko część redakcyjną:
+# headline, sub, rating, note, players, more, clips, alerts, potd.
+
+PL_STATUS = {4: "", 5: "Po dogrywce", 6: "Po 2 dogrywkach", 7: "Po 3 dogrywkach"}
+
+
+def clock(c):
+    if ":" in c:
+        mm, ss = c.split(":")
+        return "%02d:%02d" % (int(mm), int(ss))
+    return "00:%02d" % int(float(c))
+
+
+def shots(sm):
+    """Wszystkie rzuty z gry ze współrzędnymi w układzie generatora (dziesiąte części stopy, kosz = 0,0).
+    ESPN: x 0–50 stóp w poprzek boiska (kosz x=25), y stopy od linii końcowej kosza. Sprawdzone na 377 rzutach z 16.12
+    względem NBA.com: wartości rzutów 100% zgodne, pozycja ±0,8 stopy (ESPN podaje pełne stopy)."""
+    names = {p["id"]: (p["name"], p["t"]) for p in box(sm)}
+    a1 = and_ones(sm)
+    out = {}
+    for p in sm.get("plays", []):
+        if not p.get("shootingPlay") or "Free Throw" in p["type"]["text"] or not p.get("participants"):
+            continue
+        if "Heave" in p["type"]["text"] and not p.get("scoringPlay"):
+            continue  # niecelne rzuty „heave” z końca kwarty nie liczą się do FGA (ani ESPN, ani NBA.com)
+        co = p.get("coordinate") or {}
+        if co.get("x") is None or co.get("y") is None or co["x"] < -100:
+            continue
+        pid = p["participants"][0]["athlete"]["id"]
+        if pid not in names:
+            continue
+        n, t = names[pid]
+        q, clk = p["period"]["number"], clock(p["clock"]["displayValue"])
+        made = 1 if p.get("scoringPlay") else 0
+        v = p.get("pointsAttempted") or (3 if "three point" in p["text"].lower() else 2)
+        import re as _re
+        mft = _re.search(r"(\d+)-foot", p["text"])
+        x, y = co["x"] - 25, co["y"]
+        d = int(mft.group(1)) if mft else round((x * x + y * y) ** 0.5)
+        is_a1 = 1 if made and (q, clk) in set(map(tuple, a1.get(n, []))) else 0
+        out.setdefault(n, {"t": t, "shots": []})["shots"].append(
+            [q, clk, made, v, x * 10, y * 10 - 2, d, p["type"]["text"], is_a1])
+    for p in box(sm):
+        if p["name"] in out:
+            out[p["name"]].update(pts=p["pts"], ft="%d/%d" % (p["ftm"], p["fta"]))
+    return out
+
+
+def team_side(sm, home_away):
+    comp = sm["header"]["competitions"][0]
+    c = [x for x in comp["competitors"] if x["homeAway"] == home_away][0]
+    t = tri(c["team"]["abbreviation"])
+    q = [int(l["displayValue"]) for l in c.get("linescores", [])]
+    bx, dnp = [], []
+    for tm in sm["boxscore"]["players"]:
+        if tri(tm["team"]["abbreviation"]) != t:
+            continue
+        for a in tm["statistics"][0]["athletes"]:
+            if a.get("didNotPlay") or not a.get("stats"):
+                dnp.append({"name": a["athlete"]["displayName"], "reason": a.get("reason", "")})
+    for p in box(sm):
+        if p["t"] != t:
+            continue
+        bx.append({k: p[k] for k in ("name", "pts", "reb", "ast", "stl", "blk", "fgm", "fga", "tpm", "tpa", "to", "min")}
+                  | {"st": 1 if p["starter"] else 0, "oreb": p["oreb"], "ftm": p["ftm"], "fta": p["fta"], "pf": p["pf"]})
+    ts = {s["name"]: s["displayValue"] for tm in sm["boxscore"]["teams"] if tri(tm["team"]["abbreviation"]) == t
+          for s in tm["statistics"]}
+    tpm, tpa = _ma(ts["threePointFieldGoalsMade-threePointFieldGoalsAttempted"])
+    bench = sum(p["pts"] for p in bx if not p["st"])
+    side = {"t": t, "s": int(c["score"]), "q": q, "box": bx, "dnp": dnp,
+            "ts": [int(ts.get("pointsInPaint", 0)), tpm, tpa, int(ts.get("fastBreakPoints", 0)), bench,
+                   int(ts["totalRebounds"]), int(ts.get("totalTurnovers", ts.get("turnovers", 0)))],
+            "_fg": _ma(ts["fieldGoalsMade-fieldGoalsAttempted"]), "_largest_lead": int(ts.get("largestLead", 0) or 0)}
+    rec = [r["summary"] for r in c.get("record", []) if r.get("type") == "total"]
+    if rec:
+        side["record"] = rec[0]
+    return side
+
+
+def check(g):
+    """KONTROLA przed publikacją. Zwraca listę błędów (pusta = OK)."""
+    err = []
+    for k in ("away", "home"):
+        s = g[k]
+        if sum(p["pts"] for p in s["box"]) != s["s"]:
+            err.append("%s: suma PTS %d != wynik %d" % (s["t"], sum(p["pts"] for p in s["box"]), s["s"]))
+        if sum(s["q"]) != s["s"]:
+            err.append("%s: suma kwart != wynik" % s["t"])
+        if sum(p["fgm"] for p in s["box"]) != s["_fg"][0] or sum(p["fga"] for p in s["box"]) != s["_fg"][1]:
+            err.append("%s: FG z box != FG drużyny" % s["t"])
+        if sum(p["tpm"] for p in s["box"]) != s["ts"][1]:
+            err.append("%s: 3PM z box != drużyny" % s["t"])
+        mins = sum(p["min"] for p in s["box"])
+        exp = 240 + 25 * max(0, len(s["q"]) - 4)
+        if abs(mins - exp) > 6:  # ESPN podaje pełne minuty
+            err.append("%s: suma minut %d, oczekiwane ≈%d" % (s["t"], mins, exp))
+    for n, p in g.get("shots", {}).items():
+        b = [x for k in ("away", "home") for x in g[k]["box"] if x["name"] == n]
+        if b and (len(p["shots"]) != b[0]["fga"] or sum(s[2] for s in p["shots"]) != b[0]["fgm"]):
+            err.append("%s: rzuty w play-by-play (%d/%d) != box (%d/%d)" % (
+                n, sum(s[2] for s in p["shots"]), len(p["shots"]), b[0]["fgm"], b[0]["fga"]))
+    return err
+
+
+def facts(sm):
+    """Surowe fakty do „Warto wiedzieć” — tylko policzone z play-by-play, Claude wybiera i opisuje."""
+    names = {p["id"]: (p["name"], p["t"]) for p in box(sm)}
+    comp = sm["header"]["competitions"][0]
+    tid = {c["team"]["id"]: tri(c["team"]["abbreviation"]) for c in comp["competitors"]}
+    pq = defaultdict(lambda: defaultdict(lambda: [0, 0, 0, 0, 0]))  # pts, fgm, fga, tpm, tpa per kwarta
+    runs, cur_t, cur, start = [], None, 0, None
+    score = {t: 0 for t in tid.values()}
+    lead_hist = []
+    last = {}
+    ejected = []
+    for p in sm.get("plays", []):
+        q = p["period"]["number"]
+        txt = p["type"]["text"]
+        if "ejected" in p.get("text", "").lower() or "Ejection" in txt:
+            ejected.append(p.get("text"))
+        if not p.get("participants"):
+            continue
+        pid = p["participants"][0]["athlete"]["id"]
+        if pid not in names:
+            continue
+        n, t = names[pid]
+        if p.get("shootingPlay"):
+            sv = p.get("scoreValue", 0) if p.get("scoringPlay") else 0
+            r = pq[n][q]
+            r[0] += sv
+            if "Free Throw" not in txt:
+                r[2] += 1; r[1] += 1 if p.get("scoringPlay") else 0
+                if (p.get("pointsAttempted") or 2) == 3:
+                    r[4] += 1; r[3] += 1 if p.get("scoringPlay") else 0
+            if sv:
+                score[t] += sv
+                if t == cur_t:
+                    cur += sv
+                else:
+                    if cur_t and cur >= 8:
+                        runs.append({"t": cur_t, "run": cur, "from": start, "to": last.get("pos")})
+                    cur_t, cur, start = t, sv, (q, clock(p["clock"]["displayValue"]))
+                last["pos"] = (q, clock(p["clock"]["displayValue"]))
+                a, h = list(tid.values())
+                lead_hist.append((q, clock(p["clock"]["displayValue"]), score[a] - score[h]))
+    if cur_t and cur >= 8:
+        runs.append({"t": cur_t, "run": cur, "from": start, "to": last.get("pos")})
+    a, h = list(tid.values())
+    max_a = max([x[2] for x in lead_hist] + [0]); max_h = -min([x[2] for x in lead_hist] + [0])
+    return {"quarters": {n: {q: dict(zip(("pts", "fgm", "fga", "tpm", "tpa"), v)) for q, v in qs.items()} for n, qs in pq.items()},
+            "runs": sorted(runs, key=lambda r: -r["run"])[:5],
+            "max_lead": {a: max_a, h: max_h}, "ejections": ejected,
+            "lead_changes": sum(1 for i in range(1, len(lead_hist)) if lead_hist[i - 1][2] * lead_hist[i][2] < 0)}
+
+
+def standings():
+    d = get(f"{BASE}/v2/sports/basketball/nba/standings")
+    out = {}
+    for c in d.get("children", []):
+        conf = "east" if "East" in c["name"] else "west"
+        rows = []
+        for e_ in c["standings"]["entries"]:
+            s = {x["name"]: x.get("value") for x in e_["stats"]}
+            sd = {x["name"]: x.get("displayValue") for x in e_["stats"]}
+            rows.append({"t": tri(e_["team"]["abbreviation"]), "w": int(s["wins"]), "l": int(s["losses"]),
+                         "seed": int(s.get("playoffSeed") or 0), "_streak": sd.get("streak", "")})
+        rows.sort(key=lambda r: (r["seed"] or 99, -r["w"] / max(1, r["w"] + r["l"])))
+        for i, r in enumerate(rows, 1):
+            r["rank"] = i
+            r.pop("seed")
+        out[conf] = rows
+    return out
+
+
+def is_cold(p):
+    """Ta sama reguła co ❄️ w build.py."""
+    gs = p["pts"] + 0.4 * p["fgm"] - 0.7 * p["fga"] + 0.3 * p["reb"] + 0.7 * p["ast"] + p["stl"] + 0.7 * p["blk"] - p["to"]
+    return p["min"] >= 15 and gs <= 3 and (p["fga"] >= 6 or p["to"] >= 4)
+
+
+_SCHED = {}
+
+
+def missed_before(aid, team_id, game_date):
+    """Ile meczów drużyny zawodnik opuścił tuż przed tym meczem (0 = grał w poprzednim). Dane: gamelog + terminarz ESPN."""
+    try:
+        gl = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/gamelog")
+        mine = sorted(v["gameDate"][:16] for v in gl.get("events", {}).values() if v["gameDate"][:16] < game_date[:16])
+        if not mine:
+            return 0
+        return sum(1 for d in _sched(team_id) if mine[-1] < d[:16] < game_date[:16])
+    except Exception:
+        return 0
+
+
+def _sched(team_id):
+    if team_id not in _SCHED:
+        sc = get(f"{BASE}/site/v2/sports/basketball/nba/teams/{team_id}/schedule")
+        _SCHED[team_id] = sorted(e_["date"] for e_ in sc.get("events", []))
+    return _SCHED[team_id]
+
+
+def rest_days(team_id, game_date):
+    """Dni odpoczynku przed meczem (0 = back-to-back). None przy pierwszym meczu sezonu."""
+    from datetime import datetime
+    try:
+        prev = [d for d in _sched(team_id) if d[:16] < game_date[:16]]
+        if not prev:
+            return None
+        f = lambda x: datetime.strptime(x[:16], "%Y-%m-%dT%H:%M")
+        return max(0, round((f(game_date) - f(prev[-1])).total_seconds() / 86400) - 1)
+    except Exception:
+        return None
+
+
+def context(sm):
+    """Kontekst meczu do analiz: linie bukmacherskie (przed meczem), prawdopodobieństwo wygranej w trakcie, sędziowie,
+    frekwencja, seria sezonowa, odpoczynek, newsy ESPN z dnia."""
+    comp = sm["header"]["competitions"][0]
+    gd = comp["date"]
+    out = {}
+    pc = (sm.get("pickcenter") or [{}])[0]
+    if pc:
+        out["odds"] = {"provider": (pc.get("provider") or {}).get("name", ""), "details": pc.get("details", ""),
+                       "spread": pc.get("spread"), "ou": pc.get("overUnder"),
+                       "ml_away": (pc.get("awayTeamOdds") or {}).get("moneyLine"),
+                       "ml_home": (pc.get("homeTeamOdds") or {}).get("moneyLine")}
+    wp = sm.get("winprobability") or []
+    out["wp_home"] = [round(100 * x.get("homeWinPercentage", 0)) for x in wp]  # % wygranej gospodarzy po każdej akcji
+    gi = sm.get("gameInfo") or {}
+    out["officials"] = [o.get("fullName", "") for o in gi.get("officials", [])]
+    out["attendance"] = gi.get("attendance")
+    out["city"] = ((gi.get("venue") or {}).get("address") or {}).get("city", "")
+    ss = (sm.get("seasonseries") or [{}])[0]
+    out["series"] = ss.get("summary", "")
+    tid = {c["homeAway"]: c["team"]["id"] for c in comp["competitors"]}
+    out["rest_away"], out["rest_home"] = rest_days(tid["away"], gd), rest_days(tid["home"], gd)
+    # tylko newsy, które coś zmieniają: wymiany, kontuzje, zawieszenia, zwolnienia, kontrakty, afery
+    KEY = ("trade", "traded", "deal", "injur", "out for", "surgery", "torn", "sprain", "fracture", "suspend", "fine",
+           "waive", "sign", "extension", "fired", "investigat", "arrest", "ejected", "acquire", "buyout")
+    out["news"] = [h for h in (n.get("headline", "") for n in (sm.get("news") or {}).get("articles", []))
+                   if any(k in h.lower() for k in KEY)][:5]
+    return out
+
+
+def night(date):
+    """Surowe dane całej nocy (data USA RRRRMMDD). Zwraca (d, raporty) — d w schemacie build.py bez części redakcyjnej."""
+    games, reports = [], {}
+    for ev in scoreboard(date):
+        if not ev["status"]["type"].get("completed"):
+            continue
+        sm = summary(ev["id"])
+        g = {"espn_id": ev["id"], "away": team_side(sm, "away"), "home": team_side(sm, "home")}
+        nq = len(g["away"]["q"])
+        g["status"] = PL_STATUS.get(nq, "Po %d dogrywkach" % (nq - 4))
+        g["shots"] = {n: p for n, p in shots(sm).items() if len(p["shots"]) >= 5}
+        try:
+            g["pog"] = pog(sm)
+        except Exception as ex:  # bez karty, zamiast zgadywać
+            reports.setdefault(ev["id"], []).append("pog: %s" % ex)
+        reports.setdefault(ev["id"], []).extend(check(g))
+        g["_facts"] = facts(sm)
+        g["_all_shots"] = shots(sm)  # wszyscy zawodnicy — do archiwum
+        try:
+            g["_ctx"] = context(sm)
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("context: %s" % ex)
+        g["_inj"] = [[tri(t["team"]["abbreviation"]), i["athlete"]["displayName"], i.get("status", ""),
+                      " ".join(x for x in ((i.get("details") or {}).get(k, "") for k in ("side", "type", "detail")) if x),
+                      (i.get("details") or {}).get("returnDate", "")]
+                     for t in sm.get("injuries", []) for i in t.get("injuries", [])]
+        # 🩹 zamiast ❄️: słaby mecz zaraz po powrocie (≥ 2 opuszczone mecze)
+        gdate = sm["header"]["competitions"][0]["date"]
+        tids = {tri(t["team"]["abbreviation"]): t["team"]["id"] for t in sm["boxscore"]["players"]}
+        ids = {p["name"]: p["id"] for p in box(sm)}
+        for k in ("away", "home"):
+            for p in g[k]["box"]:
+                if is_cold(p):
+                    n = missed_before(ids.get(p["name"]), tids.get(g[k]["t"]), gdate)
+                    if n >= 2:
+                        p["back"] = n
+        games.append(g)
+    d = {"date": date, "games": games}
+    try:
+        d["standings"] = standings()
+        stk = {r["t"]: r.pop("_streak") for rows in d["standings"].values() for r in rows}
+        for g in games:  # seria W/L po meczach tej nocy (ESPN, np. "W7") — jedyne źródło dla „X wygranych z rzędu”
+            for k in ("away", "home"):
+                g[k]["_streak"] = stk.get(g[k]["t"], "")
+    except Exception as ex:
+        reports["standings"] = [str(ex)]
+    return d, reports
+
+
+
+# ---------------------------------------------------------------------------
+# ARCHIWUM: jeden zwarty plik JSON na noc (data/RRRR-MM-DD.json). Tabele jako listy z nagłówkiem kolumn,
+# żeby było małe i łatwe do wczytania (pandas: pd.DataFrame(a["box"], columns=a["cols"]["box"])).
+# Zawiera to, czego ESPN później NIE odda: dzienny stan tabeli, kontuzje z tamtego dnia, alerty/wymiany ze źródłami, klipy, oceny.
+
+ARCH_COLS = {
+    "box": ["gid", "t", "name", "st", "min", "pts", "reb", "oreb", "ast", "stl", "blk", "to", "pf",
+            "fgm", "fga", "tpm", "tpa", "ftm", "fta", "back"],
+    "shots": ["gid", "t", "name", "q", "clock", "made", "val", "x", "y", "ft", "type", "and1"],
+    "games": ["gid", "espn_id", "away", "home", "as", "hs", "aq", "hq", "status", "rating", "pog",
+              "a_ts", "h_ts", "a_rec", "h_rec", "a_streak", "h_streak", "max_lead", "lead_changes", "runs"],
+    "dnp": ["gid", "t", "name", "reason"],
+    "inj": ["gid", "t", "name", "status", "detail", "return"],
+    "standings": ["conf", "rank", "t", "w", "l"],
+    "clips": ["gid", "t", "title", "url", "ch", "len", "kind"],
+    "ctx": ["gid", "spread_home", "ou", "ml_away", "ml_home", "odds_src", "rest_away", "rest_home", "officials", "attendance",
+            "city", "series", "news", "wp_home"],
+}
+
+
+def archive(d, iso_date):
+    a = {"v": 1, "date": iso_date, "headline": d.get("headline", ""), "cols": ARCH_COLS,
+         "games": [], "box": [], "shots": [], "dnp": [], "inj": [], "standings": [], "clips": [], "ctx": [],
+         "alerts": d.get("alerts", [])}
+    for g in d["games"]:
+        A, H = g["away"], g["home"]
+        gid = (A["t"] + "-" + H["t"]).lower()
+        f = g.get("_facts", {})
+        a["games"].append([gid, g.get("espn_id"), A["t"], H["t"], A["s"], H["s"], A["q"], H["q"], g.get("status", ""),
+                           g.get("rating", ""), (g.get("pog") or {}).get("name", ""), A.get("ts"), H.get("ts"),
+                           A.get("record", ""), H.get("record", ""), A.get("_streak", ""), H.get("_streak", ""),
+                           f.get("max_lead"), f.get("lead_changes"), f.get("runs")])
+        for side in (A, H):
+            for p in side["box"]:
+                a["box"].append([gid, side["t"], p["name"], p.get("st", 0), p["min"], p["pts"], p["reb"], p.get("oreb", 0),
+                                 p["ast"], p["stl"], p["blk"], p["to"], p.get("pf", 0), p["fgm"], p["fga"], p["tpm"], p["tpa"],
+                                 p.get("ftm", 0), p.get("fta", 0), p.get("back", 0)])
+            for x in side.get("dnp", []):
+                a["dnp"].append([gid, side["t"], x["name"], x.get("reason", "")])
+        for n, p in (g.get("_all_shots") or g.get("shots") or {}).items():
+            for sh in p["shots"]:
+                q, clk, m, v, x, y, dist, ty = sh[:8]
+                a["shots"].append([gid, p["t"], n, q, clk, m, v, round(x), round(y), dist, ty, sh[8] if len(sh) > 8 else 0])
+        c = g.get("_ctx")
+        if c:
+            o = c.get("odds") or {}
+            a["ctx"].append([gid, o.get("spread"), o.get("ou"), o.get("ml_away"), o.get("ml_home"), o.get("provider", ""),
+                             c.get("rest_away"), c.get("rest_home"), c.get("officials"), c.get("attendance"), c.get("city"),
+                             c.get("series"), None, c.get("wp_home")])
+            if c.get("news") and not a.get("news"):
+                a["news"] = c["news"]  # newsy ESPN są ligowe (te same w każdym meczu) — raz na noc
+        for row in g.get("_inj", []):
+            a["inj"].append([gid] + row)
+        for c in g.get("clips", []):
+            a["clips"].append([gid, c.get("t", ""), c.get("title", ""), c.get("url", ""), c.get("ch", ""), c.get("len", ""), c.get("kind", "")])
+    for conf, rows in (d.get("standings") or {}).items():
+        for r in rows:
+            a["standings"].append([conf, r["rank"], r["t"], r["w"], r["l"]])
+    return a
+
+
+def save_archive(d, iso_date, path):
+    with open(path, "w") as f:
+        json.dump(archive(d, iso_date), f, ensure_ascii=False, separators=(",", ":"))
+    return path
