@@ -16,6 +16,8 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
 - Wygląd robi build.py (Figtree, bez zaokrągleń, kolory drużyn, panele drużyn, loga) — nie zmieniaj CSS ręcznie.
 
 ## Kroki
+0. ZAWSZE zbuduj i opublikuj nową wersję oraz wyślij maila — także gdy obecna strona pokazuje już tę samą noc (ręczne „Run now”, test modelu).
+   Nigdy nie kończ bez publikacji z powodu „nic nowego”. Jeśli coś blokuje (brak danych, błąd), wyślij maila z krótką przyczyną.
 1. Data: noc meczowa = poprzedni dzień w czasie USA (ET) względem chwili uruchomienia (Warszawa rano → wczorajsza data USA). Format `RRRRMMDD`.
 2. Dane: `import espn; d, rep = espn.night("RRRRMMDD")`.
    - `rep` = wyniki KONTROLI (suma PTS = wynik, kwarty = wynik, FG/3PM z box = drużyny, minuty ≈ 240(+25/OT), rzuty z play-by-play = FGA/FGM z box).
@@ -30,9 +32,9 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
      `more` = „Warto wiedzieć”: jak najwięcej, ale tylko z `_facts`/box/dnp (np. „Tatum 0/6 za 3 w 1. połowie, 5/5 w 3. kwarcie”, „run 14:0 w 3. kwarcie”, powód DNP gwiazdy).
      Każda pozycja `more` MUSI mieć `"t"` drużyny z tego meczu. Urazy w trakcie meczu: tylko potwierdzone WebSearch (newsy), z kwartą.
    - Mapy rzutów: zostaw `shots` — build.py sam pokazuje max 2 na mecz i tylko dobre występy (≥ 30 PTS albo ≥ 15 PTS przy ≥ 40% FG).
-   - BEZ POWTÓREK: przed pisaniem pobierz obecny index.html z artefaktu (read_file — to wczorajsza strona) i wypisz z niego tytuły alertów (`.al`),
+   - BEZ POWTÓREK (dotyczy tylko alertów i klipów, NIE decyduje o tym, czy publikować): przed pisaniem pobierz obecny index.html z artefaktu (read_file — to wczorajsza strona) i wypisz z niego tytuły alertów (`.al`),
      nagłówek i adresy klipów. Nie powtarzaj alertu o tym samym wydarzeniu (np. wymiana ogłoszona wczoraj) — tylko jeśli jest NOWY fakt
-     (oficjalne potwierdzenie, nowe szczegóły), wtedy krótko „Aktualizacja: …”. Nie używaj klipów, które były wczoraj.
+     (oficjalne potwierdzenie, nowe szczegóły), wtedy krótko „Aktualizacja: …”. Nie używaj klipów, które były wczoraj. Jeśli obecna strona to TA SAMA noc (ponowny przebieg), powtórki z niej są dozwolone.
    - `alerts` (góra strony): WebSearch „Shams Charania” / „NBA trade” z ostatnich 24 h → [{type: "trade"|"news"|"rumor", teams: [TRI], title, text, src}].
      "trade" tylko ogłoszone/zgłoszone wymiany, zawsze źródło i data. Bez potwierdzenia — nic.
    - KONTROLA FAKTÓW (obowiązkowa, przed buildem): wypisz sobie KAŻDE zdanie z liczbą z headline/sub/note/players/more/alerts i przy każdym wskaż,
