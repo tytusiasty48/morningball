@@ -452,8 +452,18 @@ def card(g):
     g["rating"] = check_rating(g)
     lab, rc = RATING[g["rating"]]
     MIN = {p["name"]: p.get("min") for s in ("away", "home") for p in g[s].get("box", [])}
+    BX = {x["name"]: x for k in ("away", "home") for x in g[k].get("box", [])}
+
+    def auto_tag(p):  # double/triple-double liczone z box score, nie zostawiamy tego modelowi
+        x = BX.get(p["name"])
+        tag = (p.get("tag") or "").replace("triple-double", "").replace("double-double", "").strip(" ·")
+        if x:
+            n10 = sum(1 for k in ("pts", "reb", "ast", "stl", "blk") if x.get(k, 0) >= 10)
+            dd = "triple-double" if n10 >= 3 else ("double-double" if n10 == 2 else "")
+            tag = " · ".join(t for t in (tag, dd) if t)
+        return tag or p.get("tag", "")
     perf = [(p["t"], '<div><b>%s%s</b>%s<span>%s</span></div>'
-             % (pie(MIN.get(p["name"]), game_len(g)), e(p["name"]), (' <em style="background:%s">%s</em>' % (rc, e(p["tag"]))) if p.get("tag") else "", e(p["line"])))
+             % (pie(MIN.get(p["name"]), game_len(g)), e(p["name"]), (' <em style="background:%s">%s</em>' % (rc, e(auto_tag(p)))) if auto_tag(p) else "", e(p["line"])))
             for p in g["players"]]
     def is_full(c):  # tylko skrót CAŁEGO meczu (nie składanka jednego zawodnika)
         t = c.get("title", "").lower()

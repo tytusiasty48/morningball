@@ -10,7 +10,7 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
 - Skróty statystyk po angielsku: PTS, REB, OREB, AST, STL, BLK, TO, FG, 3PT, FT („46 PTS · 15 REB · 8 AST”).
 - Game Score (`espn.gmsc`), TS% i +/- tylko do oceny i wyboru zawodników — NIE pokazuj ich na stronie.
 - Liczby cyframi (2025, 9-16, -21). Język polski, potoczny, krótko. Bez opisów meczów prozą.
-- Triple-double/double-double w liniach zawodników musi zgadzać się z liczbami.
+- Triple-double/double-double w liniach zawodników dopisuje build.py sam z box score (nie trzeba dawać w `tag`).
 - Klipy: tylko YouTube, tylko przez `youtube.py` (sprawdza blokadę w Polsce, wiek, publiczność). Nie pobierać filmów, nie omijać zabezpieczeń NBA.
   Odrzucaj wywiady, konferencje, reakcje, podcasty, transmisje. Klip musi pokazywać akcje z TEGO meczu.
 - Wygląd robi build.py (Figtree, bez zaokrągleń, kolory drużyn, panele drużyn, loga) — nie zmieniaj CSS ręcznie.
