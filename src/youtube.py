@@ -169,7 +169,8 @@ def channel_subs(cids):
 # ale chce małe porządne kanały z prawdziwymi akcjami (np. CourtVision). Dopisuj tu kanały, które użytkownik zaakceptuje.
 TRUSTED = {"nba", "house of highlights", "bleacher report", "espn", "nba on tnt", "nba on prime", "nba on espn",
            "gametime highlights", "courtvision", "court vision", "freedawkins", "maxamillion711"}
-BIG = 500000  # inne kanały tylko powyżej tylu subskrybentów i bez znamion slopu
+BIG = 20000  # inne kanały tylko powyżej tylu subskrybentów (odcina świeże kanały ze slopem) i bez znamion slopu;
+#             kanały drużyn przechodzą zawsze, niezależnie od liczby subskrybentów
 
 
 def slop(channel, title):

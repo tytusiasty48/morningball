@@ -28,7 +28,7 @@ nie szukaj go i nie proś o niego).
 4. Część redakcyjna (schemat: `example_night.json`):
    - `date` („18 grudnia”), `headline` (najmocniejsza historia nocy), `sub` (1–2 zdania).
    - Mecz: `rating` hot/good/meh; `note` (1 zdanie); `players` 4–6 zawodników z obu drużyn {t, name, line, tag?} — `tag` tylko „z ławki”;
-     `more` = „Warto wiedzieć” 6–9 pozycji {t, name, line}. Przejdź po kolei: `_facts.season_highs` („30 PTS — najwięcej w sezonie, dotąd 27”),
+     `more` = „Warto wiedzieć” 6–9 pozycji {t, name, line}. Przejdź po kolei: `_facts.season_highs` („30 PTS — season-high, dotąd 27”; pisz „season-high”, nie „max/rekord w sezonie”),
      `_facts.quarters` (wybuchy i zera w kwartach), `_facts.runs`, `max_lead`/`lead_changes` (comebacki, „ani razu nie prowadzili”),
      `ts` (różnice: ławka, zbiórki, kontry, pomalowane), skuteczność gwiazd, DNP gwiazd z powodem, `_streak`. Więcej faktów, nie przymiotników.
      Urazy w trakcie meczu tylko potwierdzone w newsach (WebSearch), z kwartą.
