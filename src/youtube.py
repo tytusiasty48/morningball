@@ -71,84 +71,150 @@ def details(ids):
     return out
 
 
-def search(q, after_iso, n=25, short=False):
-    """after_iso: np. '2026-12-17T00:00:00Z' (początek nocy meczowej, UTC). short=True -> tylko filmy < 4 min (videoDuration=short)."""
-    kw = {"videoDuration": "short"} if short else {}
-    r = _get("search", part="id", q=q, type="video", maxResults=n, order="relevance",
-             publishedAfter=after_iso, regionCode="PL", safeSearch="none", **kw)
-    return [it["id"]["videoId"] for it in r.get("items", []) if it.get("id", {}).get("videoId")]
+QUOTA_OUT = False   # True po błędzie quotaExceeded — dalej tylko tanie listy kanałów
+_CACHE = {}
+_CACHE_PATH = None
+
+
+def use_cache(path):
+    """Plik z wynikami wyszukiwań tej nocy (np. <repo>/data/yt/RRRR-MM-DD.json). Ponowny przebieg tego samego dnia
+    NIE wydaje drugi raz limitu 100 wyszukiwań/dobę (limit odnawia się o 9:00 czasu polskiego)."""
+    global _CACHE, _CACHE_PATH
+    import os
+    _CACHE_PATH = path
+    if path and os.path.exists(path):
+        _CACHE = json.load(open(path))
+
+
+def _save_cache():
+    if _CACHE_PATH:
+        import os
+        os.makedirs(os.path.dirname(_CACHE_PATH) or ".", exist_ok=True)
+        json.dump(_CACHE, open(_CACHE_PATH, "w"))
+
+
+def search(q, after_iso, n=25, duration=None):
+    """duration: None | 'short' (< 4 min) | 'medium' (4–20 min). Wynik z cache, jeśli był. Przy wyczerpanym limicie -> []."""
+    global QUOTA_OUT
+    key = "%s|%s|%s" % (q, after_iso, duration or "")
+    if key in _CACHE:
+        return _CACHE[key]
+    if QUOTA_OUT:
+        return []
+    kw = {"videoDuration": duration} if duration else {}
+    try:
+        r = _get("search", part="id", q=q, type="video", maxResults=n, order="relevance",
+                 publishedAfter=after_iso, regionCode="PL", safeSearch="none", **kw)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "ignore")
+        if e.code == 403 and "quota" in body.lower():
+            QUOTA_OUT = True
+            return []
+        raise
+    ids = [it["id"]["videoId"] for it in r.get("items", []) if it.get("id", {}).get("videoId")]
+    _CACHE[key] = ids
+    _save_cache()
+    return ids
 
 
 HUBS = ("@HouseofHighlights", "@NBA", "@BleacherReport", "@GametimeHighlights", "@CourtVision")
+_HUB_IDS = None
+_UPL = {}
 
 
 def channel_id(handle):
+    key = "handle|" + handle
+    if key in _CACHE:
+        return _CACHE[key]
     try:
         it = _get("channels", part="id", forHandle=handle).get("items", [])
-        return it[0]["id"] if it else None
+        cid = it[0]["id"] if it else None
     except Exception:
-        return None
+        cid = None
+    _CACHE[key] = cid
+    _save_cache()
+    return cid
 
 
 def uploads(cid, after_iso, n=50):
-    """Ostatnie filmy kanału (playlist „uploads” = UU + id bez „UC”), 1 jednostka za stronę."""
+    """Ostatnie filmy kanału (playlist „uploads”), 1 jednostka — nie liczy się do limitu wyszukiwań."""
+    if (cid, after_iso) in _UPL:
+        return _UPL[(cid, after_iso)]
     try:
         r = _get("playlistItems", part="contentDetails", playlistId="UU" + cid[2:], maxResults=n)
+        out = [it["contentDetails"]["videoId"] for it in r.get("items", [])
+               if it["contentDetails"].get("videoPublishedAt", "") >= after_iso]
     except Exception:
-        return []
-    return [it["contentDetails"]["videoId"] for it in r.get("items", [])
-            if it["contentDetails"].get("videoPublishedAt", "") >= after_iso]
+        out = []
+    _UPL[(cid, after_iso)] = out
+    return out
 
 
-_HUB_IDS = None
+def channel_subs(cids):
+    """Liczba subskrybentów kanałów (1 jednostka na 50 kanałów). None = ukryta."""
+    out = {}
+    cids = [c for c in dict.fromkeys(cids) if c]
+    for i in range(0, len(cids), 50):
+        try:
+            r = _get("channels", part="statistics", id=",".join(cids[i:i + 50]))
+        except Exception:
+            continue
+        for it in r.get("items", []):
+            st = it.get("statistics", {})
+            out[it["id"]] = None if st.get("hiddenSubscriberCount") else int(st.get("subscriberCount", 0))
+    return out
+
+
+MIN_SUBS = 20000  # odcina losowe małe kanały / „streamerów”; kanały drużyn i duże huby przechodzą zawsze
 
 
 def candidates(away_name, home_name, after_iso, extra_queries=()):
-    """Kandydaci na klipy z meczu: tylko działające w PL, bez wywiadów/konferencji. Claude wybiera 4–8
-    i sprawdza w tytule/opisie, że to akcje z TEGO meczu (nazwy drużyn albo zawodników z box score)."""
+    """Kandydaci na klipy z meczu: działające w PL, bez wywiadów, z porządnych kanałów.
+    Wyszukiwania (limit 100/dobę!): 2 na mecz — pełny skrót (4–20 min) i krótkie (< 4 min). Reszta z list kanałów (tanio).
+    Zwraca listę posortowaną: najpierw pełny skrót meczu (full=True), potem Shorty, potem 1–3 min."""
+    global _HUB_IDS
+    vs = "%s vs %s" % (away_name, home_name)
     ids = []
-    qs = [("%s vs %s highlights" % (away_name, home_name), False),
-          ("%s %s #shorts" % (away_name.split()[-1], home_name.split()[-1]), True)]  # krótkie klipy: użytkownik chce ich dużo
-    qs += [(q, True) for q in extra_queries]
-    for q, short in qs:
-        for vid in search(q, after_iso, short=short):
+    for q, dur in ((vs + " full game highlights", "medium"), (vs + " highlights", "short")) + tuple((q, "short") for q in extra_queries):
+        for vid in search(q, after_iso, duration=dur):
             if vid not in ids:
                 ids.append(vid)
-    # kanały drużyn (znalezione w wynikach) + duże kanały z akcjami: ostatnie wrzutki, dużo Shortów, prawie za darmo
-    global _HUB_IDS
     if _HUB_IDS is None:
         _HUB_IDS = [c for c in (channel_id(h) for h in HUBS) if c]
-    team_ch = set()
-    pool = details(ids)
-    for v in pool:
-        ct = v["snippet"].get("channelTitle", "")
-        if any(n.lower() == ct.lower() for n in (away_name, home_name)):
-            team_ch.add(v["snippet"]["channelId"])
-    more = [vid for cid in list(team_ch) + _HUB_IDS for vid in uploads(cid, after_iso) if vid not in ids]
+    pool = details(ids) if ids else []
+    team_ch = {v["snippet"]["channelId"] for v in pool
+               if v["snippet"].get("channelTitle", "").lower() in (away_name.lower(), home_name.lower())}
     nick = [away_name.split()[-1].lower(), home_name.split()[-1].lower()]
-    for v in details(more):
+    more = [vid for cid in list(team_ch) + _HUB_IDS for vid in uploads(cid, after_iso) if vid not in ids]
+    for v in (details(list(dict.fromkeys(more))) if more else []):
         sn = v["snippet"]
         low = (sn.get("title", "") + " " + sn.get("description", "")[:300]).lower()
-        if sn["channelId"] in team_ch or any(k in low for k in nick):
+        if sn["channelId"] in team_ch or all(k in low for k in nick) or (sn["channelId"] in _HUB_IDS and any(k in low for k in nick)):
             pool.append(v)
-    out = []
+    subs = channel_subs([v["snippet"]["channelId"] for v in pool])
+    trusted = set(team_ch) | set(_HUB_IDS)
+    out, seen = [], set()
     for v in pool:
+        if v["id"] in seen:
+            continue
+        seen.add(v["id"])
         sn = v["snippet"]
         title = sn.get("title", "")
         low = (title + " " + sn.get("description", "")[:300]).lower()
-        if any(b in title.lower() for b in BAD):
+        if any(b in title.lower() for b in BAD) or not ok_in_pl(v):
             continue
-        if not ok_in_pl(v):
+        cid = sn["channelId"]
+        if cid not in trusted and (subs.get(cid) or 0) < MIN_SUBS:
             continue
         secs = _dur(v["contentDetails"].get("duration"))
         if secs == 0:
             continue
+        both = all(k in low for k in nick)
+        full = 420 <= secs <= 1500 and both and ("full game" in low or "game highlights" in low or "highlights" in title.lower())
         url = ("https://www.youtube.com/shorts/%s" if secs <= 70 else "https://www.youtube.com/watch?v=%s") % v["id"]
-        out.append({"id": v["id"], "url": url, "title_en": title,
-                    "ch": sn.get("channelTitle", ""), "secs": secs, "len": "%d:%02d" % (secs // 60, secs % 60),
-                    "short": secs <= 70, "published": sn.get("publishedAt"),
-                    "mentions": [n for n in (away_name, home_name) if n.lower() in low],
-                    "desc": sn.get("description", "")[:300]})
-    # najpierw Shorty i 1–3 min, potem dłuższe; pełny skrót (8–15 min) osobno jako kind "full"
-    out.sort(key=lambda c: (0 if c["short"] else 1 if c["secs"] <= 200 else 2 if c["secs"] < 480 else 3, -len(c["mentions"])))
+        out.append({"id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
+                    "secs": secs, "len": "%d:%02d" % (secs // 60, secs % 60), "short": secs <= 70, "full": full,
+                    "both_teams": both, "published": sn.get("publishedAt"), "desc": sn.get("description", "")[:300]})
+    out.sort(key=lambda c: (0 if c["full"] else 1 if c["short"] else 2 if c["secs"] <= 200 else 3,
+                            -(c["subs"] or 0)))
     return out

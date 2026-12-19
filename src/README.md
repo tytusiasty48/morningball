@@ -29,6 +29,11 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
    - `date` („16 grudnia”), `headline` (najmocniejsza historia nocy, krótko), `sub` (1–2 zdania).
    - Na mecz: `rating` hot/good/meh (blowout: końcowa różnica ≥ 11 i po 3. kwarcie ≥ 10 → build.py sam obniża do „meh”; wyjątek `"keep_rating": true` przy historycznym występie),
      `note` (1 zdanie), `players` (3–6 zawodników z obu drużyn: {"t","name","line","tag"?}; `tag` „z ławki” dla rezerwowych, „double-double”/„triple-double” zgodnie z liczbami),
+     `more` = „Warto wiedzieć”: 6–9 pozycji na mecz (mniej tylko gdy dane naprawdę nie dają więcej). Przejdź po kolei przez:
+     `_facts.season_highs` (rekord sezonu: „Quickley 30 PTS — najwięcej w sezonie, dotąd 27”), `_facts.quarters` (kto wybuchł w której kwarcie,
+     kto 0 w połowie), `_facts.runs`, `max_lead`/`lead_changes` (comeback, „ani razu nie prowadzili”), `ts` (punkty z ławki, zbiórki, kontry,
+     pomalowane — różnice między drużynami), skuteczność (np. 0/6 za 3 gwiazdy), DNP gwiazd z powodem, `_streak`.
+     Każda pozycja musi być prawdziwa i policzalna (KONTROLA FAKTÓW) — więcej faktów, nie więcej przymiotników.
      `more` = „Warto wiedzieć”: jak najwięcej, ale tylko z `_facts`/box/dnp (np. „Tatum 0/6 za 3 w 1. połowie, 5/5 w 3. kwarcie”, „run 14:0 w 3. kwarcie”, powód DNP gwiazdy).
      Każda pozycja `more` MUSI mieć `"t"` drużyny z tego meczu. Urazy w trakcie meczu: tylko potwierdzone WebSearch (newsy), z kwartą.
    - Mapy rzutów: zostaw `shots` — build.py sam pokazuje max 2 na mecz i tylko dobre występy (≥ 30 PTS albo ≥ 15 PTS przy ≥ 40% FG).
@@ -42,14 +47,20 @@ Nie używaj przeglądarki ani komputera użytkownika — wszystko robi się w ch
      Serie („N. wygrana z rzędu”, „N porażek z rzędu”) TYLKO z `_streak` (ESPN, np. "W7" = 7 wygranych z rzędu po tej nocy). Bilanse tylko z `record`.
      Serie historyczne/H2H („przerwali serię 17 porażek z X”), rekordy klubu/ligi — tylko z linkiem do źródła z ostatnich dni; bez źródła pomiń.
      (Test 17.12 napisał „8. wygrana z rzędu” przy ESPN W7 — dlatego ta reguła.)
-4. Klipy (`import youtube`):
-   - `youtube.available()` False → brak klucza: strona BEZ klipów i bez `potd`, w `sub` dopisz krótko „(dziś bez filmów)”. Nie szukaj filmów innymi drogami.
-   - True → dla każdego meczu `youtube.candidates(<pełna nazwa gości>, <pełna nazwa gospodarzy>, <start nocy w UTC, ISO>, extra_queries=("<gwiazda meczu> highlights",))`.
-     Wybierz 5–9 klipów, w tym CO NAJMNIEJ 3 krótkie (Shorty ≤ 70 s albo pojedyncze akcje do ~1 min), jeśli są w kandydatach — użytkownik chce dużo krótkich klipów.
-     Potem 1–3 min z akcjami; extra_queries daj 1–2 nazwiska bohaterów meczu (np. "Tatum game winner", "Flagg dunk"); tytuł przetłumacz krótko na polski; `ch`, `len`, `url` z kandydata;
-     `t` = drużyna, której akcja dotyczy. Shorty mają link /shorts/ (youtube.py ustawia sam). Pełny skrót meczu (≈ 8–15 min, np. Gametime/„Full Game Highlights”) → `"kind": "full"` (tylko skrót CAŁEGO meczu, nie składanka jednego zawodnika).
-     Odrzuć kandydata, jeśli tytuł/opis nie dotyczy tego meczu. `potd` = najlepsza akcja nocy {t, title, url, ch}.
-     Limit API: 100 wyszukiwań (search) dziennie — candidates() robi 2 + extra_queries; reszta klipów z list kanałów (tanio). Nie zakładaj drugiego klucza/projektu.
+4. Klipy (`import youtube`). LIMIT: 100 wyszukiwań na dobę, wspólny dla WSZYSTKICH przebiegów danego dnia (odnawia się o 9:00 PL).
+   - NAJPIERW `youtube.use_cache("<repo>/data/yt/RRRR-MM-DD.json")` (repo tytusiasty48/morningball; bez repo: "data/yt/RRRR-MM-DD.json"
+     i wgraj ten plik do artefaktu). Dzięki temu ponowny przebieg tej samej nocy nie zużywa limitu. Plik commituj razem ze stroną.
+   - `youtube.available()` False → brak klucza: strona BEZ klipów i bez `potd`, w `sub` „(dziś bez filmów)”.
+   - Dla KAŻDEGO meczu: `youtube.candidates(<pełna nazwa gości>, <pełna nazwa gospodarzy>, <start nocy w UTC, ISO>)` — robi tylko 2 wyszukiwania
+     (pełny skrót 4–20 min + krótkie), resztę bierze z kanałów drużyn i dużych kanałów (tanio), odrzuca kanały < 20 tys. subskrybentów
+     (poza kanałami drużyn/dużymi hubami). extra_queries tylko gdy mecz ma < 4 kandydatów i `youtube.QUOTA_OUT` jest False.
+     Gdy `QUOTA_OUT` = True, i tak wołaj candidates dla pozostałych meczów (listy kanałów działają bez limitu wyszukiwań).
+   - Wybór na mecz (jeśli kandydaci są): DOKŁADNIE 1 pełny skrót meczu (`full`=True, np. Gametime „Full Game Highlights”, ~8–15 min) jako
+     `"kind": "full"`, potem 3–6 Shortów/krótkich akcji (`short`=True), potem 1–2 klipy 1–3 min. Tytuł krótko po polsku, `ch`/`len`/`url`
+     z kandydata, `t` = drużyna akcji. Odrzuć kandydata, który nie dotyczy TEGO meczu (tytuł/opis bez tej drużyny/zawodnika z box score).
+     Nie bierz kanałów typu „streamer”, reakcje, kompilacje z gier wideo.
+   - Mecz bez żadnego klipu: zanotuj w podsumowaniu sesji (z przyczyną: QUOTA_OUT / brak kandydatów).
+   - `potd` = najlepsza akcja nocy {t, title, url, ch}.
 5. `python3 build.py night.json index.html`. Sprawdź playwrightem (jeśli jest; inaczej pomiń): szerokość 390 px bez przewijania w bok, brak błędów JS.
 6. ARCHIWUM (przed publikacją): `espn.save_archive(d, "RRRR-MM-DD", "data/RRRR-MM-DD.json")` — data = noc meczowa USA. `d` musi już mieć
    alerts, clips, rating, headline (część redakcyjna). Plik zostaje w artefakcie na zawsze (dzienna tabela, kontuzje, wymiany, klipy).

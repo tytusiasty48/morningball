@@ -410,6 +410,34 @@ def context(sm):
     return out
 
 
+def season_highs(sm, top=8):
+    """Rekordy sezonu (sprawdzone na gamelogu ESPN): dla najlepszych zawodników meczu porównuje PTS/REB/AST/3PM/BLK/STL
+    z ich wcześniejszymi meczami w tym sezonie. Zwraca [{name, t, stat, value, prev_max, games}] tylko gdy value > prev_max."""
+    eid = sm["header"]["id"]
+    out = []
+    pl = sorted(box(sm), key=lambda p: -gmsc(p))[:top]
+    for p in pl:
+        try:
+            gl = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{p['id']}/gamelog")
+        except Exception:
+            continue
+        lab = gl.get("labels", [])
+        rows = [e_ for stt in gl.get("seasonTypes", []) if "Regular" in stt.get("displayName", "")
+                for c in stt.get("categories", []) for e_ in c.get("events", []) if e_["eventId"] != eid]
+        if len(rows) < 5:
+            continue
+        def col(name, r):
+            v = dict(zip(lab, r["stats"])).get(name, "0")
+            return int(v.split("-")[0]) if "-" in str(v) else int(float(v or 0))
+        cur = {"PTS": p["pts"], "REB": p["reb"], "AST": p["ast"], "3PT": p["tpm"], "BLK": p["blk"], "STL": p["stl"]}
+        floor = {"PTS": 20, "REB": 10, "AST": 8, "3PT": 4, "BLK": 3, "STL": 3}
+        for k, v in cur.items():
+            prev = max(col(k, r) for r in rows)
+            if v > prev and v >= floor[k]:
+                out.append({"name": p["name"], "t": p["t"], "stat": k, "value": v, "prev_max": prev, "games": len(rows) + 1})
+    return out
+
+
 def night(date):
     """Surowe dane całej nocy (data USA RRRRMMDD). Zwraca (d, raporty) — d w schemacie build.py bez części redakcyjnej."""
     games, reports = [], {}
@@ -428,6 +456,10 @@ def night(date):
         reports.setdefault(ev["id"], []).extend(check(g))
         g["_facts"] = facts(sm)
         g["_all_shots"] = shots(sm)  # wszyscy zawodnicy — do archiwum
+        try:
+            g["_facts"]["season_highs"] = season_highs(sm)
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("season_highs: %s" % ex)
         try:
             g["_ctx"] = context(sm)
         except Exception as ex:
