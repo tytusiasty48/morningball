@@ -43,7 +43,9 @@ nie szukaj go i nie proś o niego).
      Gdy `youtube.QUOTA_OUT`, wołaj dalej — listy kanałów działają bez limitu. `extra_queries` tylko gdy < 4 kandydatów i limit jest.
    - Wybór na mecz: 1 pełny skrót (`full`) jako `"kind": "full"`, potem 3–6 krótkich (`short`), potem 1–2 klipy 1–3 min.
      Tytuł krótko po polsku; `ch`, `len`, `url` z kandydata; `t` = drużyna akcji. Tylko akcje z TEGO meczu; bez wywiadów, konferencji,
-     reakcji, streamów i gier wideo. Małe kanały są w porządku, jeśli pokazują prawdziwe akcje z meczu.
+     reakcji, streamów i gier wideo. ŻADNEGO „AI slopu” (plansze ze statystykami, generowany lektor, tytuły typu „45 PTS 🔥”) —
+     candidates() przepuszcza tylko zaufane kanały (`youtube.TRUSTED` + kanały drużyn) i duże kanały bez znamion slopu.
+     Lepiej 0 klipów niż slop. Nie szukaj klipów innymi drogami.
    - Mecz bez klipu: zanotuj przyczynę w podsumowaniu sesji. `potd` = najlepsza akcja nocy {t, title, url, ch}.
 6. `python3 src/build.py night.json index.html`. Jeśli jest playwright: 390 px bez przewijania w bok, brak błędów JS.
 7. Archiwum: `espn.save_archive(d, "RRRR-MM-DD", "<repo>/data/RRRR-MM-DD.json")` (po części redakcyjnej).

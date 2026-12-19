@@ -165,12 +165,23 @@ def channel_subs(cids):
     return out
 
 
-# Bez progu subskrybentów (decyzja użytkownika 19.12): małe kanały typu CourtVision często mają dobre klipy działające w PL.
-# Liczba subskrybentów służy tylko do kolejności; streamerów/reakcje odrzuca Claude przy wyborze (README).
+# ZAUFANE KANAŁY (19.12): użytkownik nie chce „AI slopu” (plansze ze statystykami, generowany głos, kanały w stylu „𝐏𝐮𝐫𝐩𝑮𝒐𝒍𝒅 🏆”),
+# ale chce małe porządne kanały z prawdziwymi akcjami (np. CourtVision). Dopisuj tu kanały, które użytkownik zaakceptuje.
+TRUSTED = {"nba", "house of highlights", "bleacher report", "espn", "nba on tnt", "nba on prime", "nba on espn",
+           "gametime highlights", "courtvision", "court vision", "freedawkins", "maxamillion711"}
+BIG = 500000  # inne kanały tylko powyżej tylu subskrybentów i bez znamion slopu
 
 
-def cid_trusted(c, trusted):
-    return c.get("cid") in trusted
+def slop(channel, title):
+    """Znamiona slopu: ozdobne litery Unicode (𝐀𝐁𝐂), emoji w nazwie kanału, „stat/edit/AI” w nazwie, tytuły-plansze statystyk."""
+    if any(0x1D400 <= ord(ch) <= 0x1D7FF for ch in channel + title):
+        return True
+    if any(ord(ch) > 0x2600 for ch in channel):
+        return True
+    low = channel.lower()
+    if any(w in low for w in ("stat", "edit", " ai", "ai ", "facts", "daily", "clips4", "hoops last night")):
+        return True
+    return False
 
 
 def candidates(away_name, home_name, after_iso, extra_queries=()):
@@ -209,15 +220,20 @@ def candidates(away_name, home_name, after_iso, extra_queries=()):
         if any(b in title.lower() for b in BAD) or not ok_in_pl(v):
             continue
         cid = sn["channelId"]
+        chn = sn.get("channelTitle", "")
+        is_trusted = (cid in trusted or chn.lower().strip() in TRUSTED
+                      or chn.lower().strip() in (away_name.lower(), home_name.lower()))
+        if not is_trusted and ((subs.get(cid) or 0) < BIG or slop(chn, title)):
+            continue  # lepiej mniej klipów niż slop
         secs = _dur(v["contentDetails"].get("duration"))
         if secs == 0:
             continue
         both = all(k in low for k in nick)
         full = 420 <= secs <= 1500 and both and ("full game" in low or "game highlights" in low or "highlights" in title.lower())
         url = "https://www.youtube.com/watch?v=%s" % v["id"]  # także Shorty: /shorts/ w aplikacji YT przycina obraz (19.12)
-        out.append({"cid": cid, "id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
+        out.append({"cid": cid, "trusted": is_trusted, "id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
                     "secs": secs, "len": "%d:%02d" % (secs // 60, secs % 60), "short": secs <= 70, "full": full,
                     "both_teams": both, "published": sn.get("publishedAt"), "desc": sn.get("description", "")[:300]})
     out.sort(key=lambda c: (0 if c["full"] else 1 if c["short"] else 2 if c["secs"] <= 200 else 3,
-                            0 if cid_trusted(c, trusted) else 1, -(c["subs"] or 0)))
+                            0 if c["trusted"] else 1, -(c["subs"] or 0)))
     return out
