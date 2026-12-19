@@ -165,7 +165,12 @@ def channel_subs(cids):
     return out
 
 
-MIN_SUBS = 20000  # odcina losowe małe kanały / „streamerów”; kanały drużyn i duże huby przechodzą zawsze
+# Bez progu subskrybentów (decyzja użytkownika 19.12): małe kanały typu CourtVision często mają dobre klipy działające w PL.
+# Liczba subskrybentów służy tylko do kolejności; streamerów/reakcje odrzuca Claude przy wyborze (README).
+
+
+def cid_trusted(c, trusted):
+    return c.get("cid") in trusted
 
 
 def candidates(away_name, home_name, after_iso, extra_queries=()):
@@ -204,17 +209,15 @@ def candidates(away_name, home_name, after_iso, extra_queries=()):
         if any(b in title.lower() for b in BAD) or not ok_in_pl(v):
             continue
         cid = sn["channelId"]
-        if cid not in trusted and (subs.get(cid) or 0) < MIN_SUBS:
-            continue
         secs = _dur(v["contentDetails"].get("duration"))
         if secs == 0:
             continue
         both = all(k in low for k in nick)
         full = 420 <= secs <= 1500 and both and ("full game" in low or "game highlights" in low or "highlights" in title.lower())
-        url = ("https://www.youtube.com/shorts/%s" if secs <= 70 else "https://www.youtube.com/watch?v=%s") % v["id"]
-        out.append({"id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
+        url = "https://www.youtube.com/watch?v=%s" % v["id"]  # także Shorty: /shorts/ w aplikacji YT przycina obraz (19.12)
+        out.append({"cid": cid, "id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
                     "secs": secs, "len": "%d:%02d" % (secs // 60, secs % 60), "short": secs <= 70, "full": full,
                     "both_teams": both, "published": sn.get("publishedAt"), "desc": sn.get("description", "")[:300]})
     out.sort(key=lambda c: (0 if c["full"] else 1 if c["short"] else 2 if c["secs"] <= 200 else 3,
-                            -(c["subs"] or 0)))
+                            0 if cid_trusted(c, trusted) else 1, -(c["subs"] or 0)))
     return out

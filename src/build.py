@@ -1,5 +1,6 @@
 """MorningBall scroll: night.json -> index.html (jedna strona do porannego przewijania)."""
 import json
+import os
 import re, html, sys, colorsys
 
 C = {
@@ -21,7 +22,8 @@ NAMES = {"ATL": "Hawks", "BOS": "Celtics", "BKN": "Nets", "CHA": "Hornets", "CHI
          "PHI": "76ers", "PHX": "Suns", "POR": "Trail Blazers", "SAC": "Kings", "SAS": "Spurs", "TOR": "Raptors",
          "UTA": "Jazz", "WAS": "Wizards"}
 RATING = {"hot": ("Koniecznie", "#ff5a36"), "good": ("Warto", "#3d9cff"), "meh": ("Można pominąć", "#7c8796")}
-LOGO = json.load(open(sys.path[0] + "/logos.json"))
+HERE = os.path.dirname(os.path.abspath(__file__))  # pliki obok build.py, niezależnie od folderu uruchomienia
+LOGO = json.load(open(os.path.join(HERE, "logos.json")))
 
 
 def e(s):
@@ -372,8 +374,6 @@ def shotchart(g):
     if not sc:
         return ""
     def worth(p):  # nie robimy map „na siłę”: słaby mecz (np. 1/9) odpada
-        if p.get("force"):
-            return True
         s = p["shots"]
         fga = len(s)
         fgm = sum(1 for x in s if x[2])
@@ -407,22 +407,6 @@ def shotchart(g):
 <div class="spanel"><div class="snm"></div><div class="sbig"><div><b class="v-pts">0</b><small>PTS</small></div><div><b class="v-fg">0/0</b><small>FG</small></div><div><b class="v-3p">0/0</b><small>3PT</small></div><div><b class="v-ft">0/0</b><small>FT</small></div></div>
 <div class="zones"></div><div class="tick"></div>
 <div class="leg"><span><i class="m2"></i>celny za 2</span><span><i class="m3"></i>celny za 3</span><span><i class="mx">×</i>pudło</span></div></div></div></div>'''
-
-
-HOSTS = {"T": ("TB", "Tucker", "#ff7a3d"), "M": ("MH", "Marcus", "#3d9cff")}
-
-
-def debate(lines):
-    """Studio nocy: debata dwóch fikcyjnych komentatorów (wyłącznie liczby z danych meczów)."""
-    if not lines:
-        return ""
-    out = []
-    for who, txt in lines:
-        ini, name, col = HOSTS[who]
-        out.append('<div class="ln %s"><i style="background:%s">%s</i><p><b style="color:%s">%s</b>%s</p></div>'
-                   % ("r" if who == "M" else "l", col, ini, col, name, e(txt)))
-    return ('<section class="night studio"><h3>Studio <small>Tucker „Truck” Brandt vs Marcus „11” Hollins</small></h3>%s</section>'
-            % "".join(out))
 
 
 def margins(g):
@@ -633,7 +617,6 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 <h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}</section>
 {alerts(d)}
 <nav class="nav">{nav}</nav>\n{night(d)}
-{debate(d.get("debate"))}
 <style>
 main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
 .game{{background:var(--card);border-radius:18px;margin:16px 0;overflow:hidden;border:1px solid var(--line)}}
@@ -665,11 +648,7 @@ main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
 .box td{{text-align:right;padding:5px 2px;border-top:1px solid var(--line);white-space:nowrap}}.box td:first-child{{white-space:normal}}.box tr.top td{{color:#ffd84d;font-weight:700}}
 .box tr.grp td{{color:var(--mut);font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding-top:9px;border-top:1px solid #3a4354}}
 .box .bn{{font-size:11px;margin-left:3px}}
-.box td.pos{{color:#5fd38d}}.studio .ln{{display:flex;gap:9px;align-items:flex-start;margin:8px 0}}.studio .ln.r{{flex-direction:row-reverse}}
-.studio .ln i{{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 11px Figtree,sans-serif;font-style:normal;color:#0b0d12}}
-.studio .ln p{{margin:0;background:#1a2030;border:1px solid var(--line);border-radius:14px;padding:8px 11px;font-size:13.5px;line-height:1.45;max-width:84%}}
-.studio .ln.l p{{border-top-left-radius:4px}}.studio .ln.r p{{border-top-right-radius:4px}}
-.studio .ln p b{{display:block;font-size:11px;letter-spacing:.4px;margin-bottom:2px}}
+.box td.pos{{color:#5fd38d}}
 .pie{{vertical-align:-2px;margin-right:5px;flex:none}}.box em.td{{background:#a65cff}}.box td.neg{{color:#ff7a7a}}.box em{{font-style:normal;font-size:9px;background:#3d9cff;color:#fff;padding:1px 4px;border-radius:5px}}
 .night{{max-width:720px;margin:10px auto 0;padding:4px 16px}}.night h3{{font-family:Figtree,sans-serif;font-size:22px;margin:16px 0 8px}}.night h3 small{{font-family:Inter,sans-serif;font-size:12px;color:var(--mut);font-weight:500;margin-left:6px}}
 .ld{{display:grid;grid-template-columns:20px 118px 1fr 28px;gap:8px;align-items:center;margin:5px 0;font-size:13px}}.ld .nm{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.ld b{{text-align:right}}
@@ -697,7 +676,7 @@ main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
 footer{{max-width:720px;margin:auto;padding:0 16px 40px;color:var(--mut);font-size:13px}}
 
 /* — wygląd v2: bez zaokrągleń, mocniejsze sekcje w barwach drużyn — */
-*{{border-radius:0!important}}.studio .ln i,.clip .pl,.leg i,.full .fp,.md i{{border-radius:50%!important}}
+*{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i{{border-radius:50%!important}}
 main,.wrap{{max-width:760px}}
 .game{{margin:34px 0 0;border:0;border-top:6px solid var(--ca);background:#10141c;box-shadow:inset 0 6px 0 -3px var(--ch)}}
 .game header{{margin:0;padding:18px 14px}}
@@ -747,7 +726,7 @@ main,.wrap{{max-width:760px}}
 <main>{"".join(card(g) for g in games)}</main>
 {standings(d)}
 <footer>{e(d.get("footer",""))}</footer>
-<script>''' + open(sys.path[0] + '/shot.js', encoding='utf-8').read() + f'''</script>
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + f'''</script>
 </body></html>'''
 
 

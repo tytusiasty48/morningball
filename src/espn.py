@@ -554,6 +554,8 @@ def archive(d, iso_date):
 
 
 def save_archive(d, iso_date, path):
+    import os
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
         json.dump(archive(d, iso_date), f, ensure_ascii=False, separators=(",", ":"))
     return path
