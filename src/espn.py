@@ -72,7 +72,7 @@ def ts_pct(p):
 
 
 def pog_score(p):
-    """Wybór gracza meczu (21.12): Game Score × poprawka na skuteczność (TS% / 58%, w granicach 0,85–1,2).
+    """Wybór gracza meczu (21.12): Game Score × poprawka na skuteczność (TS% / 58%, w granicach 0,85–1,2); w pog() ×1,1 dla zwycięzców.
     Sam Game Score za bardzo nagradzał objętość (Tatum 11/26 wygrywał z George'em 12/18). Plus/minus odrzucony — za losowy."""
     return gmsc(p) * max(0.85, min(1.2, ts_pct(p) / 0.58))
 
@@ -161,7 +161,8 @@ def pog(sm, a1=None):
     pl = box(sm)
     if not pl:
         return None
-    p = max(pl, key=lambda x: (pog_score(x), x["pts"]))
+    win = max(sc, key=sc.get)  # premia 10% za zwycięstwo (21.12) — zwycięzca ma przewagę, ale nie wygrywa automatycznie
+    p = max(pl, key=lambda x: (pog_score(x) * (1.1 if x["t"] == win else 1.0), x["pts"]))
     opp = [t for t in sc if t != p["t"]][0]
     top = max(pl, key=lambda x: x["pts"])["pts"]
     if a1 is None:

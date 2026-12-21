@@ -626,7 +626,7 @@ def build_raw(d):
 padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}}
 a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-spacing:-.3px}}.tn,.chip,.fin,.nav a,h4{{font-weight:700}}
 @media (prefers-reduced-motion:reduce){{*,*::before,*::after{{animation:none!important;transition:none!important}}}}
-</style></head><body>
+</style></head><body id="top">
 <style>
 .top{{padding:28px 16px 10px;max-width:720px;margin:auto}}.top small{{color:var(--mut);font-weight:600}}
 .top h1{{font-size:44px;line-height:1.02;margin:6px 0 8px;font-weight:800}}.top p{{margin:0;color:#c5ccd8}}
@@ -754,6 +754,8 @@ main,.wrap{{max-width:760px}}
 .sec .chev{{width:8px;height:8px;border-right:2px solid #8a94a6;border-bottom:2px solid #8a94a6;transform:rotate(45deg);flex:none;margin:0 2px 3px auto;transition:transform .15s}}
 .sec[open] .chev{{transform:rotate(-135deg);margin-bottom:-3px}}.sec[open]>summary{{background:#161c28}}
 .sec .sbody{{padding-bottom:10px}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
+.night.tonight{{padding-top:0}}.tonight h3{{margin-top:6px;line-height:1.2}}
+.totop{{display:block;max-width:720px;margin:14px auto 28px;padding:14px 16px;text-align:center;color:var(--ink);text-decoration:none;font-weight:800;background:#121722;border:1px solid #222a38}}
 .tonight .tnl{{display:grid;grid-template-columns:1fr;gap:6px}}@media(min-width:600px){{.tonight .tnl{{grid-template-columns:1fr 1fr}}}}
 .tonight .tr{{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#121722;border-left:4px solid #2a3140;font-variant-numeric:tabular-nums}}
 .tonight .tr.e{{border-left-color:#2f8f5b;background:#122019}}.tonight time{{font-weight:900;font-size:16px;width:48px}}.tonight .tr.e time{{color:#5fd38d}}
@@ -765,8 +767,9 @@ main,.wrap{{max-width:760px}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
-{tonight(d)}
 {standings(d)}
+{tonight(d)}
+<a class="totop" href="#top">↑ Na górę</a>
 <footer>{e(d.get("footer",""))}</footer>
 <div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
 <script>/* pasek z wynikiem meczu, który właśnie czytasz */
