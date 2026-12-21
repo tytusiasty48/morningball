@@ -475,7 +475,7 @@ def card(g):
     if bx.rstrip().endswith("</details>"):
         bx = bx.rstrip()[:-len("</details>")] + "</div>"
     return f'''
-<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}" data-ga="{ca}" data-gh="{ch}">
+<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])};--cat:{'#fff' if lum(vis(a['t'])) < 0.4 else '#0b0d12'}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}" data-ga="{ca}" data-gh="{ch}">
  <header style="background:linear-gradient(100deg,{ca} 0%,{ca} 28%,{ch} 72%,{ch} 100%)">
   <div class="side">{logo(a["t"])}<span class="tn">{e(NAMES[a["t"]])}</span><span class="sc{' w' if aw else ''}">{a["s"]}</span></div>
   <div class="mid"><span class="chip" style="background:{rc}">{e(lab)}</span><span class="fin">{e(g.get("status","Koniec"))}</span></div>
@@ -707,7 +707,7 @@ main,.wrap{{max-width:760px}}
 .game .perf{{padding-top:10px}}
 .clip{{background:#171c27;border:0;border-left:4px solid var(--c1)}}
 .clip.fullc{{background:#0b0d12;border:1px solid var(--ca);border-left:4px solid var(--ca)}}
-.clip .fk{{font-style:normal;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#0b0d12;background:var(--ca);padding:1px 6px;margin-right:6px;vertical-align:1px}}
+.clip .fk{{font-style:normal;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--cat,#0b0d12);background:var(--ca);padding:1px 6px;margin-right:6px;vertical-align:1px}}
 .game{{background:linear-gradient(180deg,color-mix(in srgb,var(--ca) 26%,#0b0e14) 0,color-mix(in srgb,var(--ca) 12%,#0b0e14) 38%,color-mix(in srgb,var(--ch) 14%,#0b0e14) 100%)}}
 .game .clip{{background:#0e121acc}}.game .spanel,.game .court{{background:#0a0d13cc}}.game .box{{background:#0a0d1399}}
 .night:nth-of-type(odd){{background:#121722}}.night{{padding-bottom:12px}}
