@@ -475,7 +475,7 @@ def card(g):
     if bx.rstrip().endswith("</details>"):
         bx = bx.rstrip()[:-len("</details>")] + "</div>"
     return f'''
-<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])};--cat:{'#fff' if lum(vis(a['t'])) < 0.4 else '#0b0d12'}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}" data-ga="{ca}" data-gh="{ch}">
+<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])};--cw:{vis(a["t"] if a["s"] > h["s"] else h["t"])};--cat:{'#fff' if lum(vis(a['t'])) < 0.4 else '#0b0d12'}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}" data-ga="{ca}" data-gh="{ch}">
  <header style="background:linear-gradient(100deg,{ca} 0%,{ca} 28%,{ch} 72%,{ch} 100%)">
   <div class="side">{logo(a["t"])}<span class="tn">{e(NAMES[a["t"]])}</span><span class="sc{' w' if aw else ''}">{a["s"]}</span></div>
   <div class="mid"><span class="chip" style="background:{rc}">{e(lab)}</span><span class="fin">{e(g.get("status","Koniec"))}</span></div>
@@ -587,7 +587,7 @@ def tonight(d):
     T = d.get("tonight") or []
     if not T:
         return ""
-    rows = "".join('<div class="tr%s"><time>%s</time>%s<b>%s</b><span>@</span>%s<b>%s</b></div>'
+    rows = "".join('<div class="tr%s"><time>%s</time><span class="mu">%s<b>%s</b><span>@</span>%s<b>%s</b></span></div>'
                    % (" e" if t.get("early") else "", e(t["pl"]), logo(t["a"], "xs"), e(t["a"]), logo(t["h"], "xs"), e(t["h"]))
                    for t in T)
     return ('<section class="night tonight"><h3>Dziś w nocy <small>godziny polskie · zielone = start do 1:30</small></h3>'
@@ -644,7 +644,7 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 {alerts(d)}
 <nav class="nav">{nav}</nav>\n{night(d)}
 <style>
-main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
+main{{max-width:720px;margin:auto;padding:0 0 40px}}
 .game{{background:var(--card);border-radius:18px;margin:16px 0;overflow:hidden;border:1px solid var(--line)}}
 .game header{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:18px 10px 16px;text-align:center}}
 .side{{display:flex;flex-direction:column;align-items:center;gap:4px}}.lg{{width:56px;height:56px;filter:drop-shadow(0 3px 8px #0008)}}
@@ -699,12 +699,12 @@ main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
 .court .d{{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.6,.5,1) both}}
 @keyframes pop{{from{{transform:scale(0);opacity:0}}to{{transform:scale(1);opacity:1}}}}
 .court .ring{{transform-box:fill-box;transform-origin:center;animation:ring .7s ease-out both}}@keyframes ring{{from{{transform:scale(.4);opacity:.9}}to{{transform:scale(2.6);opacity:0}}}}
-footer{{max-width:720px;margin:auto;padding:0 16px 40px;color:var(--mut);font-size:13px}}
+footer{{max-width:720px;margin:auto;padding:0 16px;color:var(--mut);font-size:13px}}footer:empty{{display:none}}
 
 /* — wygląd v2: bez zaokrągleń, mocniejsze sekcje w barwach drużyn — */
 *{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i{{border-radius:50%!important}}
 main,.wrap{{max-width:760px}}
-.game{{margin:34px 0 0;border:0;border-top:6px solid var(--ca);background:#10141c;box-shadow:inset 0 6px 0 -3px var(--ch)}}
+.game{{margin:34px 0 0;border:0;border-top:6px solid var(--cw);background:#10141c}}
 .game header{{margin:0;padding:18px 14px}}
 .game .blk,.game .perf,.game .clips,.game .note,.game .box{{border-top:1px solid #222a38}}
 .blk h4{{border-left:4px solid var(--ca);padding-left:8px;color:#d7dde7}}
@@ -721,14 +721,14 @@ main,.wrap{{max-width:760px}}
 .al .ak{{display:inline-block;font:800 12px Figtree,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--ac);color:#0b0d12;padding:4px 7px}}
 .al b{{display:flex;gap:6px;align-items:center;font:600 16px Figtree,sans-serif;flex-wrap:wrap}}.al p{{margin:4px 0 2px;color:#d0d6df;font-size:15px}}.al small{{color:var(--mut);font:12px Figtree,sans-serif}}
 .stand .conf{{margin:6px 0 16px}}.stand h4{{margin:10px 0 6px;font-size:15px;font-weight:800;border-left:4px solid #3d9cff;padding-left:8px}}
-.stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:396px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}}
-.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:27px}}.stand th.fm{{width:80px}}.stand th:nth-child(4){{width:42px}}.stand th.nm{{width:40px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
-.stand td{{padding:5px 3px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
+.stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:470px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}}
+.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:36px}}.stand th.fm{{width:100px}}.stand th:nth-child(4){{width:54px}}.stand th.nm{{width:54px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
+.stand td{{padding:6px 6px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
 .stand tr.cut6 td{{border-bottom:2px solid #3d9cff}}.stand tr.cut10 td{{border-bottom:2px dashed #8c97a8}}
 .stand td.rk{{white-space:nowrap;width:34px}}.stand td.rk i{{display:inline-block;width:10px;font-style:normal;font-size:8px;vertical-align:2px}}
 .stand i.up{{color:#5fd38d}}.stand i.dn{{color:#ff7a7a}}.stand .nm{{text-align:right;color:#c5ccd8}}.stand th.nm{{text-align:right}}
 .stand td.tm b{{white-space:nowrap}}
-.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:16px;width:14px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
+.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:17px;width:16px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
 .stand .lg2{{color:var(--mut);font-size:12px;margin:0}}
 .pog .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
@@ -758,11 +758,11 @@ main,.wrap{{max-width:760px}}
 .sec[open] .chev{{transform:rotate(-135deg);margin-bottom:-3px}}.sec[open]>summary{{background:#161c28}}
 .sec .sbody{{padding-bottom:10px}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
 .night.tonight{{padding-top:0}}.tonight h3{{margin-top:6px;line-height:1.2}}
-.totop{{display:block;max-width:720px;margin:14px auto 28px;padding:14px 16px;text-align:center;color:var(--ink);text-decoration:none;font-weight:800;background:#121722;border:1px solid #222a38}}
+.totop{{display:block;max-width:720px;margin:14px auto 6px;padding:14px 16px;text-align:center;color:var(--ink);text-decoration:none;font-weight:800;background:#121722;border:1px solid #222a38}}
 .tonight .tnl{{display:grid;grid-template-columns:1fr;gap:6px}}@media(min-width:600px){{.tonight .tnl{{grid-template-columns:1fr 1fr}}}}
-.tonight .tr{{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#121722;border-left:4px solid #2a3140;font-variant-numeric:tabular-nums}}
-.tonight .tr.e{{border-left-color:#2f8f5b;background:#122019}}.tonight time{{font-weight:900;font-size:16px;width:48px}}.tonight .tr.e time{{color:#5fd38d}}
-.tonight .xs{{width:22px;height:22px}}.tonight b{{font-weight:800}}.tonight span{{color:var(--mut);font-size:12px}}
+.tonight .tr{{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;padding:8px 10px;background:#121722;border-left:4px solid #2a3140;font-variant-numeric:tabular-nums}}
+.tonight .tr.e{{border-left-color:#2f8f5b;background:#122019}}.tonight time{{font-weight:900;font-size:16px}}.tonight .mu{{display:flex;align-items:center;justify-content:center;gap:8px}}.tonight .tr.e time{{color:#5fd38d}}
+.tonight .xs{{width:22px;height:22px}}.tonight b{{font-weight:800;color:var(--ink)}}.tonight .mu>span{{color:var(--mut);font-size:12px}}
 #sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:#0b0d12;box-shadow:0 2px 10px #0008;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
 #sb a{{display:flex;align-items:center;justify-content:center;gap:9px;height:40px;color:var(--ink);text-decoration:none;font-weight:800;font-variant-numeric:tabular-nums}}
 #sb .xs{{width:24px;height:24px;filter:drop-shadow(0 1px 3px #0009)}}#sb b{{font-size:13px;color:rgba(255,255,255,.85)}}#sb span{{font-size:18px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #0008}}#sb u{{text-decoration:none;color:#fff}}
