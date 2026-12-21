@@ -31,6 +31,10 @@ nie szukaj go i nie proś o niego).
      `more` = „Warto wiedzieć” 6–9 pozycji {t, name, line}. Przejdź po kolei: `_facts.season_highs` („30 PTS — season-high, dotąd 27”; pisz „season-high”, nie „max/rekord w sezonie”),
      `_facts.quarters` (wybuchy i zera w kwartach), `_facts.runs`, `max_lead`/`lead_changes` (comebacki, „ani razu nie prowadzili”),
      `ts` (różnice: ławka, zbiórki, kontry, pomalowane), skuteczność gwiazd, DNP gwiazd z powodem, `_streak`. Więcej faktów, nie przymiotników.
+     NAJPIERW `_facts.stories` (użytkownik lubi je najbardziej): `new_team` → „pierwszy mecz w barwach X po wymianie z Y”
+     (`vs_former` = i od razu przeciw byłej drużynie), `vs_former` → „pierwszy mecz przeciw byłej drużynie”, `return` → „wrócił po N
+     opuszczonych meczach”. Rekordy kariery („potrzebuje 6 asyst do 22. miejsca”) NIE — chyba że naprawdę historyczne (top-10 wszech czasów,
+     okrągłe kamienie milowe typu 20 000 PTS) i potwierdzone źródłem.
      Urazy w trakcie meczu tylko potwierdzone w newsach (WebSearch), z kwartą.
    - `alerts` (góra strony): WebSearch „Shams Charania” / „NBA trade” z ostatnich 24 h → [{type: trade|news|rumor, teams, title, text, src}].
      „trade” tylko ogłoszone wymiany, zawsze ze źródłem i datą.
@@ -67,3 +71,5 @@ nie szukaj go i nie proś o niego).
 - Linki do klipów zawsze `watch?v=` (także Shorty — `/shorts/` przycina obraz w aplikacji YouTube).
 - Tabela: miejsce + mała strzałka ▲▼ (zmiana po nocy), ostatnie 5 meczów (kwadraty), W-L, PPG/OPP (średnie punkty zdobyte/stracone) — z espn.standings().
 - Pasek u góry z wynikiem meczu, który się czyta (build.py, sam JS) — nic nie trzeba robić.
+- Strona (21.12): klipy zawsze widoczne; od „Kwart” w dół każda sekcja zwinięta pod paskiem (build.py). „Dziś w nocy” = `d["tonight"]`
+  z espn.night (godziny polskie, zielone = start do 1:30). Karta gracza meczu bez medalu AND ONE.

@@ -149,8 +149,6 @@ def pog(g):
         medals.append(("silver", "DD", "Double-double"))
     if p.get("top_scorer"):
         medals.append(("gold", "★", "Najlepszy strzelec meczu"))
-    if p.get("and1"):
-        medals.append(("bronze", "+1", "And-one" + (" ×%d" % p["and1"] if p["and1"] > 1 else "")))
     if av.get("gp") and av.get("pts") and p["pts"] >= av["pts"] + 8:
         medals.append(("silver", "▲", "+%s pkt ponad średnią" % num(p["pts"] - av["pts"])))
     med = "".join('<div class="md"><i class="%s">%s</i><span>%s</span></div>' % (c, e(s), e(t)) for c, s, t in medals)
@@ -465,8 +463,26 @@ def card(g):
     fullh = ""
     more = [(m["t"], '<div><b>%s</b><span>%s</span></div>' % (e(m["name"]), e(m["line"]))) for m in g.get("more", [])]
     note = '<p class="note">%s</p>' % e(g["note"]) if g.get("note") else ""
+
+    def sec(key, icon, title, hint, inner):  # zwijana sekcja (21.12): klipy zawsze widoczne, reszta pod paskami
+        if not inner or not inner.strip():
+            return ""
+        return ('<details class="sec s-%s"><summary><span class="si">%s</span><b>%s</b><small>%s</small><i class="chev"></i></summary>'
+                '<div class="sbody">%s</div></details>' % (key, icon, e(title), e(hint), inner))
+    qa, qh = a.get("q", []), h.get("q", [])
+    q_hint = " · ".join("%d:%d" % (x, y) for x, y in zip(qa, qh))
+    sc_html = shotchart(g)
+    sc_names = re.findall(r'(?:"|&quot;)([^"&]+)(?:"|&quot;): \{(?:"|&quot;)t(?:"|&quot;)', sc_html)
+    pg = g.get("pog") or {}
+    pog_hint = ("%s · %d PTS" % (pg["name"], pg["pts"])) if pg else ""
+    n_more = len(g.get("more", []))
+    panel_hint = "%d zawodników · %d %s" % (len(g["players"]), n_more, "fakt" if n_more == 1 else ("fakty" if 2 <= n_more % 10 <= 4 and not 12 <= n_more % 100 <= 14 else "faktów"))
+    bx = boxscore(g) if a.get("box") else ""
+    bx = bx.replace('<details class="box"><summary>Pełne statystyki zawodników</summary>', '<div class="box">', 1)
+    if bx.rstrip().endswith("</details>"):
+        bx = bx.rstrip()[:-len("</details>")] + "</div>"
     return f'''
-<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}">
+<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}" data-ga="{ca}" data-gh="{ch}">
  <header style="background:linear-gradient(100deg,{ca} 0%,{ca} 28%,{ch} 72%,{ch} 100%)">
   <div class="side">{logo(a["t"])}<span class="tn">{e(NAMES[a["t"]])}</span><span class="sc{' w' if aw else ''}">{a["s"]}</span></div>
   <div class="mid"><span class="chip" style="background:{rc}">{e(lab)}</span><span class="fin">{e(g.get("status","Koniec"))}</span></div>
@@ -475,12 +491,12 @@ def card(g):
  {note}
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
- <div class="blk"><h4>Kwarty</h4>{momentum(g)}</div>
- {shotchart(g)}
- {pog(g)}
- {panels(a["t"], h["t"], perf, more)}
- {versus(g) if a.get("ts") else ""}
- {boxscore(g) if a.get("box") else ""}
+ {sec("q", "📊", "Kwarty", q_hint, '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
+ {sec("map", "🎯", "Mapa rzutów", ", ".join(sc_names), sc_html)}
+ {sec("pog", "⭐", "Gracz meczu", pog_hint, pog(g))}
+ {sec("tp", "💡", "Wyróżnieni i warto wiedzieć", panel_hint, panels(a["t"], h["t"], perf, more))}
+ {sec("vs", "⚔️", "Pojedynek drużyn", "rzuty, zbiórki, straty, ławka", versus(g) if a.get("ts") else "")}
+ {sec("box", "📋", "Pełne statystyki", "box score obu drużyn", bx)}
 </article>'''
 
 
@@ -519,8 +535,11 @@ def alerts(d):
     for it in items:
         lab, col = ALERT.get(it.get("type", "news"), ALERT["news"])
         teams = "".join(logo(t, "xs") for t in it.get("teams", []))
+        src = it.get("src", "")
+        dom = re.sub(r"^https?://(www\.)?", "", src).split("/")[0]
+        srch = ('<a href="%s">źródło: %s</a>' % (e(src), e(dom))) if src.startswith("http") else e(src)
         out.append('<div class="al" style="--ac:%s"><span class="ak">%s</span><div class="ab"><b>%s%s</b><p>%s</p><small>%s</small></div></div>'
-                   % (col, e(lab), teams, e(it["title"]), e(it.get("text", "")), e(it.get("src", ""))))
+                   % (col, e(lab), teams, e(it["title"]), e(it.get("text", "")), srch))
     return '<section class="alerts">%s</section>' % "".join(out)
 
 
@@ -563,12 +582,23 @@ def standings(d):
             cls = ' class="cut6"' if r["rank"] == 6 else (' class="cut10"' if r["rank"] == 10 else "")
             ppg = ("%.1f" % r["ppg"]) if r.get("ppg") else "–"
             opp = ("%.1f" % r["opp"]) if r.get("opp") else "–"
-            trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<span class="tn"><b>%s</b>%s</span></span></td><td>%d-%d</td><td class="nm">%s</td><td class="nm">%s</td></tr>'
+            trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<b>%s</b></span></td><td class="fm">%s</td><td>%d-%d</td><td class="nm">%s</td><td class="nm">%s</td></tr>'
                        % (cls, mv, r["rank"], logo(r["t"], "xs"), e(NAMES.get(r["t"], r["t"])), form, r["w"], r["l"], ppg, opp))
-        out.append('<div class="conf"><h4>%s</h4><table><thead><tr><th>#</th><th>Drużyna</th><th>W-L</th><th class="nm">PPG</th><th class="nm">OPP</th></tr></thead><tbody>%s</tbody></table></div>'
+        out.append('<div class="conf"><h4>%s</h4><div class="tw"><table><thead><tr><th>#</th><th>Drużyna</th><th class="fm">Forma</th><th>W-L</th><th class="nm">PPG</th><th class="nm">OPP</th></tr></thead><tbody>%s</tbody></table></div></div>'
                    % (label, "".join(trs)))
     return ('<section class="night stand"><h3>Tabela NBA <small>po tej nocy · ▲▼ zmiana miejsca · kwadraty = ostatnie 5 meczów (ostatni z prawej) · PPG/OPP = punkty zdobyte/stracone na mecz</small></h3>%s'
             '<p class="lg2">1–6 play-off · 7–10 play-in</p></section>' % "".join(out))
+
+
+def tonight(d):
+    T = d.get("tonight") or []
+    if not T:
+        return ""
+    rows = "".join('<div class="tr%s"><time>%s</time>%s<b>%s</b><span>@</span>%s<b>%s</b></div>'
+                   % (" e" if t.get("early") else "", e(t["pl"]), logo(t["a"], "xs"), e(t["a"]), logo(t["h"], "xs"), e(t["h"]))
+                   for t in T)
+    return ('<section class="night tonight"><h3>Dziś w nocy <small>godziny polskie · zielone = start do 1:30</small></h3>'
+            '<div class="tnl">%s</div></section>' % rows)
 
 
 def build(d):
@@ -649,7 +679,7 @@ main{{max-width:720px;margin:auto;padding:8px 10px 40px}}
 .box .bn{{font-size:11px;margin-left:3px}}
 .box td.pos{{color:#5fd38d}}
 .pie{{vertical-align:-2px;margin-right:5px;flex:none}}.box em.td{{background:#a65cff}}.box td.neg{{color:#ff7a7a}}.box em{{font-style:normal;font-size:9px;background:#3d9cff;color:#fff;padding:1px 4px;border-radius:5px}}
-.night{{max-width:720px;margin:10px auto 0;padding:4px 16px}}.night h3{{font-family:Figtree,sans-serif;font-size:22px;margin:16px 0 8px}}.night h3 small{{font-family:Inter,sans-serif;font-size:12px;color:var(--mut);font-weight:500;margin-left:6px}}
+.al small a{{color:#8fb8ff;text-decoration:none}}.night{{max-width:720px;margin:10px auto 0;padding:4px 16px}}.night h3{{font-family:Figtree,sans-serif;font-size:22px;margin:16px 0 8px}}.night h3 small{{font-family:Inter,sans-serif;font-size:12px;color:var(--mut);font-weight:500;margin-left:6px}}
 .ld{{display:grid;grid-template-columns:20px 118px 1fr 28px;gap:8px;align-items:center;margin:5px 0;font-size:13px}}.ld .nm{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.ld b{{text-align:right}}
 .lb{{height:10px;background:#1d2330;border-radius:9px;overflow:hidden}}.lb i{{display:block;height:100%;border-radius:9px}}
 .xs{{width:20px;height:20px;border-radius:5px;flex:none}}
@@ -694,13 +724,14 @@ main,.wrap{{max-width:760px}}
 .al .ak{{display:inline-block;font:800 12px Figtree,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--ac);color:#0b0d12;padding:4px 7px}}
 .al b{{display:flex;gap:6px;align-items:center;font:600 16px Figtree,sans-serif;flex-wrap:wrap}}.al p{{margin:4px 0 2px;color:#d0d6df;font-size:15px}}.al small{{color:var(--mut);font:12px Figtree,sans-serif}}
 .stand .conf{{margin:6px 0 16px}}.stand h4{{margin:10px 0 6px;font-size:15px;font-weight:800;border-left:4px solid #3d9cff;padding-left:8px}}
-.stand table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;table-layout:fixed}}.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:34px}}.stand th:nth-child(3){{width:48px}}.stand th.nm{{width:46px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
+.stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:392px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}}
+.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:30px}}.stand th.fm{{width:52px}}.stand th.nm{{width:42px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
 .stand td{{padding:5px 4px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
 .stand tr.cut6 td{{border-bottom:2px solid #3d9cff}}.stand tr.cut10 td{{border-bottom:2px dashed #8c97a8}}
 .stand td.rk{{white-space:nowrap;width:34px}}.stand td.rk i{{display:inline-block;width:10px;font-style:normal;font-size:8px;vertical-align:2px}}
 .stand i.up{{color:#5fd38d}}.stand i.dn{{color:#ff7a7a}}.stand .nm{{text-align:right;color:#c5ccd8}}.stand th.nm{{text-align:right}}
-.stand td.tm{{overflow:hidden}}.stand td.tm b{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
-.stand .tn{{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}}.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{width:7px;height:7px;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
+.stand td.tm b{{white-space:nowrap}}
+.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{width:7px;height:7px;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
 .stand .f5 i:last-child{{outline:1px solid #fff;outline-offset:1px}}
 .stand .lg2{{color:var(--mut);font-size:12px;margin:0}}
 .pog .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}}
@@ -722,14 +753,26 @@ main,.wrap{{max-width:760px}}
 .game .tp .perf{{padding:0;margin:0;border-top:0}}.tp .perf li{{border-top:1px solid rgba(255,255,255,.14)}}.tp .perf span{{color:rgba(255,255,255,.82)}}
 .tpw .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.65);margin:10px 0 2px}}.tpw .perf b{{font-size:14px}}.tpw .perf span{{font-size:13px}}
 .court .slam.a1{{font-size:21px;animation-delay:.14s}}.leg i.a1{{background:none;border:2px solid #c5ccd8}}
-#sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:rgba(11,13,18,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-border-bottom:1px solid #222a38;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
+.game details.sec{{border-top:1px solid #222a38;background:#10141d}}.game details.sec:last-of-type{{border-bottom:1px solid #222a38}}
+.sec>summary{{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;position:relative}}
+.sec>summary::-webkit-details-marker{{display:none}}.sec>summary::before{{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--ca),var(--ch))}}
+.sec .si{{font-size:16px;width:22px;text-align:center;flex:none}}.sec>summary b{{font-weight:800;font-size:15px;flex:none}}
+.sec>summary small{{color:var(--mut);font-size:12px;margin-left:auto;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}}
+.sec .chev{{width:8px;height:8px;border-right:2px solid #8a94a6;border-bottom:2px solid #8a94a6;transform:rotate(45deg);flex:none;margin:0 2px 3px 4px;transition:transform .15s}}
+.sec[open] .chev{{transform:rotate(-135deg);margin-bottom:-3px}}.sec[open]>summary{{background:#161c28}}
+.sec .sbody{{padding-bottom:10px}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
+.tonight .tnl{{display:grid;grid-template-columns:1fr;gap:6px}}@media(min-width:600px){{.tonight .tnl{{grid-template-columns:1fr 1fr}}}}
+.tonight .tr{{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#121722;border-left:4px solid #2a3140;font-variant-numeric:tabular-nums}}
+.tonight .tr.e{{border-left-color:#2f8f5b;background:#122019}}.tonight time{{font-weight:900;font-size:16px;width:48px}}.tonight .tr.e time{{color:#5fd38d}}
+.tonight .xs{{width:22px;height:22px}}.tonight b{{font-weight:800}}.tonight span{{color:var(--mut);font-size:12px}}
+#sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:#0b0d12;box-shadow:0 2px 10px #0008;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
 #sb a{{display:flex;align-items:center;justify-content:center;gap:9px;height:40px;color:var(--ink);text-decoration:none;font-weight:800;font-variant-numeric:tabular-nums}}
-#sb .xs{{width:22px;height:22px}}#sb b{{font-size:13px;color:var(--mut)}}#sb span{{font-size:17px;color:#8a94a6}}#sb u{{text-decoration:none;color:var(--ink)}}
+#sb .xs{{width:24px;height:24px;filter:drop-shadow(0 1px 3px #0009)}}#sb b{{font-size:13px;color:rgba(255,255,255,.85)}}#sb span{{font-size:18px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #0008}}#sb u{{text-decoration:none;color:#fff}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
+{tonight(d)}
 {standings(d)}
 <footer>{e(d.get("footer",""))}</footer>
 <div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
@@ -740,6 +783,7 @@ border-bottom:1px solid #222a38;transform:translateY(-110%);transition:transform
    document.getElementById("sba").className="xs lgo L"+a;document.getElementById("sbh").className="xs lgo L"+h;
    document.getElementById("sbat").textContent=a;document.getElementById("sbht").textContent=h;
    document.getElementById("sbs").innerHTML=(as>hs?"<u>"+as+"</u>":as)+" : "+(hs>as?"<u>"+hs+"</u>":hs);
+   sb.style.background="linear-gradient(100deg,"+hit.dataset.ga+" 0%,"+hit.dataset.ga+" 28%,"+hit.dataset.gh+" 72%,"+hit.dataset.gh+" 100%)";
    sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
  window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
 <script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + f'''</script>

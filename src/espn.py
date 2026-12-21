@@ -101,34 +101,36 @@ def and_ones(sm):
     return dict(out)
 
 
-def season_before(aid, eid, p):
-    """Średnie sezonu SPRZED tego meczu: sumy ESPN minus ten mecz (jeśli już wliczony)."""
-    st = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/stats")
-    cats = {c["name"]: c for c in st.get("categories", [])}
-    if "totals" not in cats or "averages" not in cats:
-        return None
-    tot = dict(zip(cats["totals"]["labels"], cats["totals"]["statistics"][-1]["stats"]))
-    avg = dict(zip(cats["averages"]["labels"], cats["averages"]["statistics"][-1]["stats"]))
-    gp = int(avg["GP"])
-    ov = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/overview")
-    ev = [e_["eventId"] for s in ov.get("gameLog", {}).get("statistics", []) for e_ in s.get("events", [])]
-    inc = 1 if eid in ev else 0
-    g0 = gp - inc
-    if g0 <= 0:
+def season_before(aid, eid, p, game_date=None):
+    """Średnie sezonu SPRZED tego meczu — liczone wprost z gamelogu ESPN (mecze sezonu zasadniczego rozegrane przed tym meczem).
+    (21.12: wcześniej „sumy sezonu minus ten mecz”, ale sumy ESPN aktualizują się z opóźnieniem i nie zgadzały się z gamelogiem.)"""
+    gl = gamelog(aid)
+    lab = gl.get("labels", [])
+    evd = {k: v.get("gameDate", "") for k, v in gl.get("events", {}).items()}
+    if game_date is None:
+        game_date = evd.get(eid, "9999")
+    rows = [dict(zip(lab, r["stats"])) for stt in gl.get("seasonTypes", []) if "Regular" in stt.get("displayName", "")
+            for c in stt.get("categories", []) for r in c.get("events", [])
+            if r["eventId"] != eid and evd.get(r["eventId"], "")[:16] < game_date[:16]]
+    g0 = len(rows)
+    if g0 == 0:
         return {"gp": 0}
-    k = lambda lab, key: int(tot[lab]) - (p[key] if inc else 0)
-    fgm, fga = _ma(tot["FG"]); tpm, tpa = _ma(tot["3PT"]); ftm, fta = _ma(tot["FT"])
-    if inc:
-        fgm -= p["fgm"]; fga -= p["fga"]; tpm -= p["tpm"]; tpa -= p["tpa"]; ftm -= p["ftm"]; fta -= p["fta"]
-    pct = lambda a, b: round(100 * a / b, 1) if b else None
-    return {"gp": g0,
-            "pts": round(k("PTS", "pts") / g0, 1), "reb": round(k("REB", "reb") / g0, 1),
-            "ast": round(k("AST", "ast") / g0, 1), "stl": round(k("STL", "stl") / g0, 1),
-            "blk": round(k("BLK", "blk") / g0, 1), "to": round(k("TO", "to") / g0, 1),
-            # minuty: ESPN podaje tylko średnią -> suma ≈ średnia × mecze (błąd < 0,1 min)
-            "min": round((float(avg["MIN"]) * gp - (p["min"] if inc else 0)) / g0, 1),
-            "fg": pct(fgm, fga), "tp": pct(tpm, tpa), "ft": pct(ftm, fta), "tpa": round(tpa / g0, 1)}
-
+    num = lambda v: float(v) if v not in (None, "", "-") else 0.0
+    tot = lambda k: sum(num(r.get(k)) for r in rows)
+    def ma(k):
+        m = a = 0
+        for r in rows:
+            v = r.get(k, "0-0")
+            if "-" in str(v):
+                x, y = str(v).split("-")[:2]
+                m += int(x or 0); a += int(y or 0)
+        return m, a
+    fgm, fga = ma("FG"); tpm, tpa = ma("3PT"); ftm, fta = ma("FT")
+    pct = lambda x, y: round(100 * x / y, 1) if y else None
+    return {"gp": g0, "pts": round(tot("PTS") / g0, 1), "reb": round(tot("REB") / g0, 1), "ast": round(tot("AST") / g0, 1),
+            "stl": round(tot("STL") / g0, 1), "blk": round(tot("BLK") / g0, 1), "to": round(tot("TO") / g0, 1),
+            "min": round(tot("MIN") / g0, 1), "fg": pct(fgm, fga), "tp": pct(tpm, tpa), "ft": pct(ftm, fta),
+            "tpa": round(tpa / g0, 1)}
 
 # Poprawki użytkownika (on zna te pozycje lepiej niż heurystyka). Dopisuj tu kolejne.
 KNOWN_POS = {"Victor Wembanyama": "C", "Anthony Davis": "F/C"}
@@ -168,7 +170,7 @@ def pog(sm, a1=None):
                              "to", "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
     out.update(opp=opp, res=("W" if sc[p["t"]] > sc[opp] else "L"), score="%d-%d" % (sc[p["t"]], sc[opp]),
                top_scorer=(p["pts"] == top), and1=len(a1.get(p["name"], [])),
-               avg=season_before(p["id"], eid, p))
+               avg=season_before(p["id"], eid, p, comp.get("date")))
     out["pos"] = role(p["pos"], out["avg"], p["name"])
     return out
 
@@ -379,7 +381,7 @@ _SCHED = {}
 def missed_before(aid, team_id, game_date):
     """Ile meczów drużyny zawodnik opuścił tuż przed tym meczem (0 = grał w poprzednim). Dane: gamelog + terminarz ESPN."""
     try:
-        gl = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/gamelog")
+        gl = gamelog(aid)
         mine = sorted(v["gameDate"][:16] for v in gl.get("events", {}).values() if v["gameDate"][:16] < game_date[:16])
         if not mine:
             return 0
@@ -438,6 +440,79 @@ def context(sm):
     return out
 
 
+_GL = {}
+
+
+def gamelog(aid):
+    """Gamelog zawodnika z ESPN (cache w obrębie przebiegu)."""
+    if aid not in _GL:
+        try:
+            _GL[aid] = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{aid}/gamelog")
+        except Exception:
+            _GL[aid] = {}
+    return _GL[aid]
+
+
+def prefetch_gamelogs(aids, workers=8):
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [a for a in dict.fromkeys(aids) if a not in _GL]
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(gamelog, todo))
+
+
+def stories(sm, min_minutes=10):
+    """Historie z gamelogów (21.12, użytkownik woli je od „rekordów na siłę”):
+    new_team = pierwszy mecz w nowej drużynie (poprzedni mecz w sezonie w innych barwach),
+    vs_former = pierwszy mecz przeciw drużynie, w której grał wcześniej w tym sezonie,
+    return = powrót po ≥ 3 opuszczonych meczach drużyny."""
+    eid = sm["header"]["id"]
+    gd = sm["header"]["competitions"][0]["date"]
+    tids = {tri(t["team"]["abbreviation"]): t["team"]["id"] for t in sm["boxscore"]["players"]}
+    pl = [p for p in box(sm) if p["min"] >= min_minutes]
+    prefetch_gamelogs([p["id"] for p in pl])
+    out = []
+    for p in pl:
+        ev = gamelog(p["id"]).get("events", {})
+        rows = sorted(ev.values(), key=lambda v: v["gameDate"])
+        prev = [v for v in rows if v["gameDate"][:16] < gd[:16] and v.get("id") != eid]
+        if not prev:
+            continue
+        cur_team = p["t"]
+        prev_team = tri((prev[-1].get("team") or {}).get("abbreviation", cur_team))
+        if prev_team != cur_team:
+            out.append({"type": "new_team", "name": p["name"], "t": cur_team, "from": prev_team,
+                        "line": "%d PTS · %d REB · %d AST" % (p["pts"], p["reb"], p["ast"])})
+        opp = [t for t in tids if t != cur_team][0]
+        teams_before = {tri((v.get("team") or {}).get("abbreviation", "")) for v in prev}
+        vs_before = {tri((v.get("opponent") or {}).get("abbreviation", "")) for v in prev
+                     if tri((v.get("team") or {}).get("abbreviation", "")) == cur_team}
+        if prev_team != cur_team and opp == prev_team:
+            out[-1]["vs_former"] = True  # pierwszy mecz w nowych barwach i to od razu przeciw byłej drużynie
+        elif opp in teams_before and opp != cur_team and opp not in vs_before:
+            out.append({"type": "vs_former", "name": p["name"], "t": cur_team, "vs": opp,
+                        "line": "%d PTS · %d REB · %d AST" % (p["pts"], p["reb"], p["ast"])})
+        if prev_team == cur_team:
+            n = missed_before(p["id"], tids.get(cur_team), gd)
+            if n >= 3:
+                out.append({"type": "return", "name": p["name"], "t": cur_team, "missed": n,
+                            "line": "%d PTS w %d min" % (p["pts"], p["min"])})
+    return out
+
+
+def tonight(date):
+    """Mecze nadchodzącej nocy (data USA RRRRMMDD) z godziną w Polsce. early = start do 1:30 czasu polskiego."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    out = []
+    for ev in scoreboard(date):
+        c = ev["competitions"][0]
+        tm = {x["homeAway"]: tri(x["team"]["abbreviation"]) for x in c["competitors"]}
+        dt = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Europe/Warsaw"))
+        out.append({"a": tm["away"], "h": tm["home"], "pl": dt.strftime("%H:%M"), "day": dt.strftime("%Y-%m-%d"),
+                    "early": dt.hour < 1 or (dt.hour == 1 and dt.minute <= 30) or dt.hour >= 12})
+    return sorted(out, key=lambda x: (x["day"], x["pl"]))
+
+
 def season_highs(sm, top=8):
     """Rekordy sezonu (sprawdzone na gamelogu ESPN): dla najlepszych zawodników meczu porównuje PTS/REB/AST/3PM/BLK/STL
     z ich wcześniejszymi meczami w tym sezonie. Zwraca [{name, t, stat, value, prev_max, games}] tylko gdy value > prev_max."""
@@ -445,9 +520,8 @@ def season_highs(sm, top=8):
     out = []
     pl = sorted(box(sm), key=lambda p: -gmsc(p))[:top]
     for p in pl:
-        try:
-            gl = get(f"{BASE}/common/v3/sports/basketball/nba/athletes/{p['id']}/gamelog")
-        except Exception:
+        gl = gamelog(p["id"])
+        if not gl:
             continue
         lab = gl.get("labels", [])
         rows = [e_ for stt in gl.get("seasonTypes", []) if "Regular" in stt.get("displayName", "")
@@ -485,6 +559,10 @@ def night(date):
         g["_facts"] = facts(sm)
         g["_all_shots"] = shots(sm)  # wszyscy zawodnicy — do archiwum
         try:
+            g["_facts"]["stories"] = stories(sm)
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("stories: %s" % ex)
+        try:
             g["_facts"]["season_highs"] = season_highs(sm)
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("season_highs: %s" % ex)
@@ -508,6 +586,11 @@ def night(date):
                         p["back"] = n
         games.append(g)
     d = {"date": date, "games": games}
+    try:  # mecze nadchodzącej nocy (data USA + 1 dzień), godziny po polsku
+        from datetime import datetime, timedelta
+        d["tonight"] = tonight((datetime.strptime(date, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d"))
+    except Exception as ex:
+        reports["tonight"] = [str(ex)]
     try:
         d["standings"] = standings()
         stk = {r["t"]: r.pop("_streak") for rows in d["standings"].values() for r in rows}
