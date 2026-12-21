@@ -72,8 +72,12 @@ nie szukaj go i nie proś o niego).
 - ☕ Zagadka na kawę (od 22.12, na górze strony): build.py sam losuje mapę rzutów bez nazwiska i 3 odpowiedzi z danych nocy
   (ziarno = data, więc ponowny przebieg daje tę samą zagadkę). Nic nie dopisuj; nie usuwaj pola `iso` z danych espn.night.
   Przy nocy z jednym meczem zagadki nie ma. Wynik i serię dni pamięta przeglądarka użytkownika.
-- 📈 Przebieg meczu (prototyp 21.12, czeka na decyzję użytkownika): `g["wp"] = espn.wp_for(sm)` rysuje krzywą szans. NIE dodawaj
-  jej sam, dopóki ta linijka nie zmieni się na „włączone”.
+- 📈 Przebieg meczu — WŁĄCZONE (21.12): espn.night sam dodaje `wp` do meczów z wyrównaną końcówką albo dogrywką, z comebackiem
+  (zwycięzca miał ≤ 30% szans) albo z załamaniem (przegrany prowadził ≥ 10 pkt); build.py rysuje krzywą z plakietkami
+  (⚡ akcja meczu, 🏁 prowadzenie na stałe, 📉 najniżej/załamanie, 🔥 gorąca ręka, pasma serii ≥ 10:0). Nic nie dopisuj.
+  `wp.marks`/`wp.runs` to fakty z play-by-play — możesz z nich korzystać w `more`, ale nie przepisuj ich słowo w słowo.
+- 🤝 Mapa asyst (prototyp 21.12, czeka na decyzję użytkownika): `g["ast"] = espn.ast_map(mecz_pbp, typy)`. NIE dodawaj jej sam,
+  dopóki ta linijka nie zmieni się na „włączone”.
 - Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.
 - And-one: celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie.

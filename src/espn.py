@@ -701,13 +701,54 @@ def opis(r, prev, game, types):
     return p0 or team
 
 
+def _ft_phrase(k, n):
+    if n == 1:
+        return "trafia rzut wolny" if k else "nie trafia rzutu wolnego"
+    if k == n:
+        return "trafia oba rzuty wolne" if n == 2 else "trafia wszystkie %d rzuty wolne" % n
+    if k == 0:
+        return "nie trafia żadnego z %d rzutów wolnych" % n
+    return "trafia %d z %d rzutów wolnych" % (k, n)
+
+
+def opis_akcji(cl, prev, game, types):
+    """Akcja = wszystkie wiersze z tej samej sekundy (np. faul + zmiany + 2 rzuty wolne; rzut + faul + wolny = and-one)."""
+    tt = lambda r: types.get(str(r[3]), "")
+    nm = lambda i: game["players"][i][1] if i < len(game["players"]) else ""
+    fts = [r for r in cl if r[5] and "Free Throw" in tt(r)]
+    fgs = [r for r in cl if r[5] and "Free Throw" not in tt(r)]
+    fouls = [r for r in cl if "Foul" in tt(r) and not r[5]]
+    if fts and fts[0][4]:
+        who = fts[0][4][0]
+        k = sum(r[6] for r in fts)
+        own = [r for r in fts if r[4] and r[4][0] == who]
+        n = len(own)
+        k = sum(r[6] for r in own)
+        and1 = [r for r in fgs if r[6] and r[4] and r[4][0] == who]
+        if and1:
+            base = opis(and1[-1], prev, game, types)
+            return base.replace(" (asysta", " z faulem (asysta", 1) if " (asysta" in base else base + " z faulem", \
+                (" i dokłada rzut wolny" if k else ", ale nie trafia rzutu wolnego")
+        if any("Technical" in tt(r) for r in own):
+            return "%s: rzut wolny techniczny — %s" % (nm(who), "celny" if k else "niecelny"), ""
+        how = "po faulu taktycznym " if any("Take" in tt(r) for r in fouls) else ""
+        lead = ("wywalcza faul i " if not how else "")
+        return ("%s%s %s%s" % (how.capitalize() if how else "", nm(who), lead, _ft_phrase(k, n))).strip(), ""
+    for pick in (fgs, [r for r in cl if "Turnover" in tt(r) or "Traveling" in tt(r)], [r for r in cl if "Rebound" in tt(r)], fouls, cl):
+        if pick:
+            return opis(pick[-1], prev, game, types), ""
+    return "", ""
+
+
 def wp_curve(game, types, min_low=0.35):
-    """Krzywa szans na zwycięstwo (model ESPN) do sekcji „Przebieg meczu”.
+    """Krzywa szans na zwycięstwo (model ESPN) do sekcji „Przebieg meczu” + znaczniki.
     ESPN ma pojedyncze błędne wiersze (np. 58% przy +3 i 0,0 s, skoki przy końcach kwart i zmianach), więc:
-    bierzemy tylko prawdziwe akcje (bez zmian, przerw, końców kwart), mediana z 5 kolejnych wartości, ostatni punkt = wynik.
-    Zwraca None, gdy ESPN nie ma danych."""
+    bierzemy tylko prawdziwe akcje (zmiany, przerwy, końce kwart pomijamy — ich zmiana szans przechodzi na następną akcję),
+    mediana z 5 kolejnych wartości, ostatni punkt = wynik. Akcja = wszystko z tej samej sekundy (faul + zmiany + rzuty wolne
+    to jedna akcja), więc wywalczone rzuty wolne też mogą być akcją meczu. Zwraca None, gdy ESPN nie ma danych."""
     rows = game["plays"]
-    ev = [i for i, r in enumerate(rows) if r[11] is not None and not any(k in types.get(str(r[3]), "") for k in _NOEV)]
+    tt = lambda r: types.get(str(r[3]), "")
+    ev = [i for i, r in enumerate(rows) if r[11] is not None and not any(k in tt(r) for k in _NOEV)]
     if len(ev) < 50:
         return None
     raw = [rows[i][11] for i in ev]
@@ -716,6 +757,7 @@ def wp_curve(game, types, min_low=0.35):
     if fa == fh:
         return None
     home_won = fh > fa
+    win, los = (game["home"], game["away"]) if home_won else (game["away"], game["home"])
     med[-1] = 1.0 if home_won else 0.0
     W = [m if home_won else 1 - m for m in med]
     last_q = max(r[0] for r in rows)
@@ -728,42 +770,187 @@ def wp_curve(game, types, min_low=0.35):
             continue
         pts.append([t, round(med[k] * 1000), r[9], r[10]])
     pts.insert(0, [0, pts[0][1], 0, 0])
+    pos_of = {i: k for k, i in enumerate(ev)}
 
-    def at(k):
-        i = ev[k]
-        r = rows[i]
-        prev = rows[i - 1] if i else r
-        return {"t": round(_el(r[0], r[1])), "w": round(med[k] * 1000), "when": _when(r[0], r[1], last_q),
-                "txt": opis(r, prev, game, types), "a": r[9], "h": r[10]}
+    # akcje: kolejne wiersze z tą samą sekundą gry
+    clusters, cur = [], []
+    for i, r in enumerate(rows):
+        if cur and (r[0], r[1]) != (rows[cur[0]][0], rows[cur[0]][1]):
+            clusters.append(cur)
+            cur = []
+        cur.append(i)
+    if cur:
+        clusters.append(cur)
+    cl_of = {i: c for c in clusters for i in c}
 
-    win = game["home"] if home_won else game["away"]
+    def w_after(c):  # szansa zwycięzcy po akcji = po jej ostatnim prawdziwym wierszu
+        ks = [pos_of[i] for i in c if i in pos_of]
+        return W[ks[-1]] if ks else None
 
-    def fav(r):  # akcja sprzyjająca zwycięzcy (ESPN czasem przypisuje zmianę szans akcji obok — to odsiewa absurdy)
-        tt = types.get(str(r[3]), "")
-        if r[5]:
-            return (r[6] == 1) == (r[2] == win)  # jego trafienie albo pudło rywala
-        if "Turnover" in tt or "Traveling" in tt:
-            return r[2] not in ("", win)
-        if "Rebound" in tt:
-            return r[2] == win
+    def at_cluster(c, kind):
+        last = rows[c[-1]]
+        first = c[0]
+        prev = rows[first - 1] if first else rows[first]
+        ks = [pos_of[i] for i in c if i in pos_of]
+        txt, tail = opis_akcji([rows[i] for i in c], prev, game, types)
+        return {"k": kind, "t": round(_el(last[0], last[1])), "w": round(med[ks[-1]] * 1000) if ks else 500,
+                "when": _when(last[0], last[1], last_q), "txt": txt + tail, "a": last[9], "h": last[10]}
+
+    def fav(c):
+        cr = [rows[i] for i in c]
+        prev = rows[c[0] - 1] if c[0] else cr[0]
+        dw = (cr[-1][10] - prev[10], cr[-1][9] - prev[9]) if home_won else (cr[-1][9] - prev[9], cr[-1][10] - prev[10])
+        if dw[0] != dw[1]:
+            return dw[0] > dw[1]  # więcej punktów zwycięzcy w tej akcji
+        for r in cr:
+            if r[5] and not r[6] and r[2] == los:
+                return True  # pudło przegranego
+            if ("Turnover" in tt(r) or "Traveling" in tt(r)) and r[2] == los:
+                return True
+            if "Rebound" in tt(r) and r[2] == win:
+                return True
         return False
-    cand = [k for k in range(1, len(W) - 1) if fav(rows[ev[k]])] or list(range(1, len(W) - 1))
-    k = max(cand, key=lambda k: W[k] - W[k - 1])
-    key = dict(at(k), w0=round(W[k - 1] * 100), w1=round(W[k] * 100))
-    lead, lk = None, None  # kosz, po którym zwycięzca prowadził już do końca
+
+    final_c = cl_of[ev[-1]]
+    best, key = 0.0, None
+    prev_w = W[0]
+    for c in clusters:
+        wa = w_after(c)
+        if wa is None:
+            continue
+        dw = wa - prev_w
+        if c is not final_c and dw > best and fav(c):
+            best, key = dw, c
+        if c is not final_c:
+            prev_w = wa
+    marks = []
+    if key is not None:
+        m = at_cluster(key, "key")
+        ks = [pos_of[i] for i in key if i in pos_of]
+        before = [k for k in range(len(ev)) if ev[k] < key[0]]
+        m.update(w0=round((W[before[-1]] if before else W[0]) * 100), w1=round(W[ks[-1]] * 100))
+        marks.append(m)
+    lk = None  # akcja, po której zwycięzca prowadził już do końca
     for k2, i in enumerate(ev):
         r = rows[i]
         d = (r[10] - r[9]) * (1 if home_won else -1)
         if d > 0 and lk is None and r[6]:
-            lk = k2
+            lk = i
         if d <= 0:
             lk = None
-    if lk is not None and lk != k:
-        lead = at(lk)
+    if lk is not None and (key is None or cl_of[lk] is not key):
+        marks.append(at_cluster(cl_of[lk], "lead"))
     kl = min(range(len(W) - 1), key=lambda k: W[k])
-    low = dict(at(kl), pct=round(W[kl] * 100)) if W[kl] < min_low else None
-    return {"T": T, "p": ";".join(",".join(map(str, x)) for x in pts), "winner": win,
-            "key": key, "lead": lead, "low": low}
+    margin = lambda r: (r[9] - r[10]) * (1 if home_won else -1)  # >0: prowadzi przegrany
+    los_max = max([margin(r) for r in rows] + [0])
+    if W[kl] < min_low:
+        r = rows[ev[kl]]
+        marks.append({"k": "low", "t": round(_el(r[0], r[1])), "w": round(med[kl] * 1000), "when": _when(r[0], r[1], last_q),
+                      "a": r[9], "h": r[10], "pct": round(W[kl] * 100), "peak": round((1 - W[kl]) * 100), "lead": margin(r)})
+    # serie: punkty bez odpowiedzi (≥ 10), dwie największe
+    runs, cur_t, cur_p, r0, r1, sc0 = [], None, 0, None, None, (0, 0)
+    prev = (0, 0)
+    for r in rows:
+        if r[6] and r[5] and r[2]:
+            if r[2] == cur_t:
+                cur_p += r[5]
+                r1 = r
+            else:
+                if cur_t and cur_p >= 10:
+                    runs.append({"team": cur_t, "pts": cur_p, "t0": round(_el(r0[0], r0[1])), "t1": round(_el(r1[0], r1[1])),
+                                 "when": _span(r0, r1, last_q), "a0": sc0[0], "h0": sc0[1], "a1": r1[9], "h1": r1[10]})
+                cur_t, cur_p, r0, r1, sc0 = r[2], r[5], r, r, prev
+        prev = (r[9], r[10])
+    if cur_t and cur_p >= 10:
+        runs.append({"team": cur_t, "pts": cur_p, "t0": round(_el(r0[0], r0[1])), "t1": round(_el(r1[0], r1[1])),
+                     "when": _span(r0, r1, last_q), "a0": sc0[0], "h0": sc0[1], "a1": r1[9], "h1": r1[10]})
+    runs = sorted(sorted(runs, key=lambda x: (-x["pts"], x["t0"]))[:2], key=lambda x: x["t0"])
+    # gorąca ręka: najwięcej punktów jednego zawodnika w jednej kwarcie (≥ 12)
+    pq = {}
+    for r in rows:
+        if r[5] and r[4]:
+            d = pq.setdefault((r[4][0], r[0]), [0, 0, 0, 0, 0, None])
+            if r[6]:
+                d[0] += r[5]
+                d[5] = r
+            if "Free Throw" not in tt(r):
+                d[2] += 1
+                d[1] += r[6]
+                if r[5] == 3:
+                    d[4] += 1
+                    d[3] += r[6]
+    hot = max(pq.items(), key=lambda kv: (kv[1][0], -kv[0][1]), default=None)
+    if hot and hot[1][0] >= 12 and hot[1][5] is not None:
+        (pi, q), (p_, fgm, fga, tpm, tpa, lr) = hot
+        tm = round(_el(q, 360 if q <= 4 else 150))  # środek kwarty, której dotyczy (nie tłoczy się z końcówką)
+        k = max([kk for kk in range(len(ev)) if _el(rows[ev[kk]][0], rows[ev[kk]][1]) <= tm] or [0])
+        qn = ("%d. kwarcie" % q) if q <= 4 else ("dogrywce" if q == 5 else "%d. dogrywce" % (q - 4))
+        marks.append({"k": "hot", "t": tm, "w": round(med[k] * 1000), "name": game["players"][pi][1],
+                      "team": game["players"][pi][2], "pts": p_, "q": qn,
+                      "line": "%d/%d z gry" % (fgm, fga) + ((", %d/%d za 3" % (tpm, tpa)) if tpa else "")})
+    close = game.get("close", 0) or last_q > 4
+    show = bool(close or W[kl] <= 0.30 or los_max >= 10)  # końcówka/dogrywka, comeback (≤ 30%) albo załamanie (roztrwonione ≥ 10 pkt)
+    return {"T": T, "p": ";".join(",".join(map(str, x)) for x in pts), "winner": win, "loser": los,
+            "marks": sorted(marks, key=lambda m: m["t"]), "runs": runs, "show": show,
+            "why": {"close": int(bool(close)), "wmin": round(W[kl] * 100), "los_max": los_max}}
+
+
+_SUFFIX = {"Jr.", "Sr.", "II", "III", "IV", "V"}
+
+
+def short_name(n):
+    p = n.split()
+    if len(p) >= 2 and p[-1] in _SUFFIX:
+        return " ".join(p[-2:])
+    return p[-1] if p else n
+
+
+def ast_map(game, types, who=None, min_ast=8):
+    """Mapa asyst (prototyp 21.12): gdzie koledzy trafiali po podaniach najlepszego podającego meczu.
+    ESPN zapisuje miejsce rzutu (nie podania) i asystującego jako drugiego uczestnika celnego rzutu z gry."""
+    P = game["players"]
+    tt = lambda r: types.get(str(r[3]), "")
+    cnt, pts = {}, {}
+    for r in game["plays"]:
+        if r[5] and r[6] and len(r[4]) > 1 and "Free Throw" not in tt(r):
+            a = r[4][1]
+            cnt[a] = cnt.get(a, 0) + 1
+            pts[a] = pts.get(a, 0) + r[5]
+    if not cnt:
+        return None
+    if who:
+        ai = next((i for i in cnt if P[i][1] == who), None)
+        if ai is None:
+            return None
+    else:
+        ai = max(cnt, key=lambda i: (cnt[i], pts[i]))
+    if cnt[ai] < min_ast and not who:
+        return None
+    recs, shots, zones = {}, [], {"rim": 0, "mid": 0, "3": 0}
+    for r in game["plays"]:
+        if r[5] and r[6] and len(r[4]) > 1 and r[4][1] == ai and "Free Throw" not in tt(r):
+            rc = r[4][0]
+            d = recs.setdefault(rc, [P[rc][1], short_name(P[rc][1]), 0, 0])
+            d[2] += 1
+            d[3] += r[5]
+            if r[7] is None or r[8] is None:
+                continue
+            dist = ((r[7] - 25) ** 2 + r[8] ** 2) ** 0.5
+            z = "3" if r[5] == 3 else ("rim" if dist <= 5 else "mid")
+            zones[z] += 1
+            shots.append([round((r[7] - 25) * 10), round(r[8] * 10 - 2), r[5], rc])
+    order = sorted(recs, key=lambda i: (-recs[i][2], -recs[i][3], recs[i][0]))
+    idx = {i: k for k, i in enumerate(order)}
+    return {"name": P[ai][1], "t": P[ai][2], "n": cnt[ai], "pts": pts[ai], "zones": zones,
+            "rec": [recs[i] for i in order], "s": [[x, y, v, idx[rc]] for x, y, v, rc in shots]}
+
+
+def _span(r0, r1, last_q):
+    m = lambda s: "%d:%02d" % (int(s) // 60, int(s) % 60)
+    qn = lambda q: ("%d. kwarta" % q) if q <= 4 else ("dogrywka" if q == 5 else "%d. dogrywka" % (q - 4))
+    if r0[0] == r1[0]:
+        return "%s, %s–%s" % (qn(r0[0]), m(r0[1]), m(r1[1]))
+    return "%s, %s – %s, %s" % (qn(r0[0]), m(r0[1]), qn(r1[0]), m(r1[1]))
 
 
 def wp_for(sm):
@@ -791,6 +978,13 @@ def night(date):
         g["_facts"] = facts(sm)
         g["_all_shots"] = shots(sm)  # wszyscy zawodnicy — do archiwum
         g["_facts"]["clutch"] = {n: v for n, v in clutch(sm).items() if clutch_value(v) >= 4}  # np. „11 PTS w clutchu”
+        try:  # 📈 przebieg meczu (21.12, włączone): tylko końcówki/dogrywki, comebacki i załamania
+            gm, ty = pbp_compact(sm)
+            cw = wp_curve(gm, ty)
+            if cw and cw.get("show"):
+                g["wp"] = cw
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("wp: %s" % ex)
         try:
             g["_facts"]["stories"] = stories(sm)
         except Exception as ex:
