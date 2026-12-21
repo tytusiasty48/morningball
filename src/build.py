@@ -328,17 +328,19 @@ def shot_zone(v, d, ty):
     return "mid"
 
 
-def rating(g, name, t):
-    """Ocena występu tym samym wzorem co gracz meczu (espn.pog_score), z danych zapisanych w g."""
-    sys.path.insert(0, HERE)
-    import espn
-    side = g["away"] if g["away"]["t"] == t else g["home"]
-    p = next((x for x in side.get("box", []) if x["name"] == name), None)
-    if not p:
-        return 0.0
-    q = dict(p, t=t, dreb=p["reb"] - p.get("oreb", 0))
-    q.setdefault("oreb", 0); q.setdefault("pf", 0)
-    return espn.pog_score(q, ((g.get("_facts") or {}).get("clutch") or {}).get(name))
+def scorer(g, name, p, top_pts):
+    """Ocena strzelca do mapy (21.12, kompromis): kandydaci to ci z ≥80% punktów najlepszego strzelca drużyny;
+    wynik = punkty × skuteczność (TS% / 58%, 0,85–1,2) + połowa punktów w clutchu. Mapa ma pokazywać głównych strzelców,
+    ale skuteczny albo decydujący w końcówce wygrywa z tym, który tylko dużo rzucał."""
+    if p["pts"] < 0.8 * top_pts:
+        return -1.0
+    side = g["away"] if g["away"]["t"] == p["t"] else g["home"]
+    b = next((x for x in side.get("box", []) if x["name"] == name), None)
+    if not b or not b["fga"]:
+        return float(p["pts"])
+    ts = b["pts"] / (2 * (b["fga"] + 0.44 * b["fta"]))
+    cl = (((g.get("_facts") or {}).get("clutch") or {}).get(name) or {}).get("pts", 0)
+    return p["pts"] * max(0.85, min(1.2, ts / 0.58)) + 0.5 * cl
 
 
 def map_players(g):
@@ -356,12 +358,12 @@ def map_players(g):
     if not top:
         return {}
     # zasada (21.12): na mapie zawsze ktoś z każdej drużyny — jeśli dwaj najlepsi są z jednej,
-    # dochodzi trzeci z drugiej drużyny: najlepszy wg oceny gracza meczu spośród tych z ≥5 rzutami
+    # dochodzi trzeci z drugiej drużyny (≥5 rzutów), wybrany przez scorer(): główni strzelcy, z poprawką na skuteczność i clutch
     teams = {g["away"]["t"], g["home"]["t"]}
     for t in teams - {p["t"] for _, p in top}:
         other = [kv for kv in allp if kv[1]["t"] == t]
-        if other:  # wybór jak gracz meczu (espn.pog_score: Game Score + clutch × skuteczność), nie sztywno po punktach
-            top.append(max(other, key=lambda kv: (rating(g, kv[0], t), kv[1]["pts"])))
+        if other:
+            top.append(max(other, key=lambda kv: (scorer(g, kv[0], kv[1], other[0][1]["pts"]), kv[1]["pts"])))
     sc = dict(top)
     return sc
 
