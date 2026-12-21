@@ -169,6 +169,7 @@ def channel_subs(cids):
 # ale chce małe porządne kanały z prawdziwymi akcjami (np. CourtVision). Dopisuj tu kanały, które użytkownik zaakceptuje.
 TRUSTED = {"nba", "house of highlights", "bleacher report", "espn", "nba on tnt", "nba on prime", "nba on espn",
            "gametime highlights", "courtvision", "court vision", "freedawkins", "maxamillion711"}
+BLOCKED = {"behind the arc basketball"}  # 21.12: użytkownik nie chce klipów z tym prowadzącym — tylko skróty akcji
 BIG = 20000  # inne kanały tylko powyżej tylu subskrybentów (odcina świeże kanały ze slopem) i bez znamion slopu;
 #             kanały drużyn przechodzą zawsze, niezależnie od liczby subskrybentów
 
@@ -229,6 +230,8 @@ def candidates(away_name, home_name, after_iso, extra_queries=()):
             continue
         cid = sn["channelId"]
         chn = sn.get("channelTitle", "")
+        if chn.lower().strip() in BLOCKED:
+            continue
         is_trusted = (cid in trusted or chn.lower().strip() in TRUSTED
                       or chn.lower().strip() in (away_name.lower(), home_name.lower()))
         if not is_trusted and ((subs.get(cid) or 0) < BIG or slop(chn, title)):
