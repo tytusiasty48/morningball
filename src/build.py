@@ -464,19 +464,12 @@ def card(g):
     more = [(m["t"], '<div><b>%s</b><span>%s</span></div>' % (e(m["name"]), e(m["line"]))) for m in g.get("more", [])]
     note = '<p class="note">%s</p>' % e(g["note"]) if g.get("note") else ""
 
-    def sec(key, icon, title, hint, inner):  # zwijana sekcja (21.12): klipy zawsze widoczne, reszta pod paskami
+    def sec(key, icon, title, inner):  # zwijana sekcja (21.12): klipy zawsze widoczne, reszta pod paskami
         if not inner or not inner.strip():
             return ""
-        return ('<details class="sec s-%s"><summary><span class="si">%s</span><b>%s</b><small>%s</small><i class="chev"></i></summary>'
-                '<div class="sbody">%s</div></details>' % (key, icon, e(title), e(hint), inner))
-    qa, qh = a.get("q", []), h.get("q", [])
-    q_hint = " · ".join("%d:%d" % (x, y) for x, y in zip(qa, qh))
+        return ('<details class="sec s-%s"><summary><span class="si">%s</span><b>%s</b><i class="chev"></i></summary>'
+                '<div class="sbody">%s</div></details>' % (key, icon, e(title), inner))
     sc_html = shotchart(g)
-    sc_names = re.findall(r'(?:"|&quot;)([^"&]+)(?:"|&quot;): \{(?:"|&quot;)t(?:"|&quot;)', sc_html)
-    pg = g.get("pog") or {}
-    pog_hint = ("%s · %d PTS" % (pg["name"], pg["pts"])) if pg else ""
-    n_more = len(g.get("more", []))
-    panel_hint = "%d zawodników · %d %s" % (len(g["players"]), n_more, "fakt" if n_more == 1 else ("fakty" if 2 <= n_more % 10 <= 4 and not 12 <= n_more % 100 <= 14 else "faktów"))
     bx = boxscore(g) if a.get("box") else ""
     bx = bx.replace('<details class="box"><summary>Pełne statystyki zawodników</summary>', '<div class="box">', 1)
     if bx.rstrip().endswith("</details>"):
@@ -491,12 +484,12 @@ def card(g):
  {note}
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
- {sec("q", "📊", "Kwarty", q_hint, '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
- {sec("map", "🎯", "Mapa rzutów", ", ".join(sc_names), sc_html)}
- {sec("pog", "⭐", "Gracz meczu", pog_hint, pog(g))}
- {sec("tp", "💡", "Wyróżnieni i warto wiedzieć", panel_hint, panels(a["t"], h["t"], perf, more))}
- {sec("vs", "⚔️", "Pojedynek drużyn", "rzuty, zbiórki, straty, ławka", versus(g) if a.get("ts") else "")}
- {sec("box", "📋", "Pełne statystyki", "box score obu drużyn", bx)}
+ {sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
+ {sec("map", "🎯", "Mapa rzutów", sc_html)}
+ {sec("pog", "⭐", "Gracz meczu", pog(g))}
+ {sec("tp", "💡", "Wyróżnieni i warto wiedzieć", panels(a["t"], h["t"], perf, more))}
+ {sec("vs", "⚔️", "Pojedynek drużyn", versus(g) if a.get("ts") else "")}
+ {sec("box", "📋", "Pełne statystyki", bx)}
 </article>'''
 
 
@@ -755,10 +748,10 @@ main,.wrap{{max-width:760px}}
 .court .slam.a1{{font-size:21px;animation-delay:.14s}}.leg i.a1{{background:none;border:2px solid #c5ccd8}}
 .game details.sec{{border-top:1px solid #222a38;background:#10141d}}.game details.sec:last-of-type{{border-bottom:1px solid #222a38}}
 .sec>summary{{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;position:relative}}
-.sec>summary::-webkit-details-marker{{display:none}}.sec>summary::before{{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--ca),var(--ch))}}
+.sec>summary::-webkit-details-marker{{display:none}}
 .sec .si{{font-size:16px;width:22px;text-align:center;flex:none}}.sec>summary b{{font-weight:800;font-size:15px;flex:none}}
 .sec>summary small{{color:var(--mut);font-size:12px;margin-left:auto;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}}
-.sec .chev{{width:8px;height:8px;border-right:2px solid #8a94a6;border-bottom:2px solid #8a94a6;transform:rotate(45deg);flex:none;margin:0 2px 3px 4px;transition:transform .15s}}
+.sec .chev{{width:8px;height:8px;border-right:2px solid #8a94a6;border-bottom:2px solid #8a94a6;transform:rotate(45deg);flex:none;margin:0 2px 3px auto;transition:transform .15s}}
 .sec[open] .chev{{transform:rotate(-135deg);margin-bottom:-3px}}.sec[open]>summary{{background:#161c28}}
 .sec .sbody{{padding-bottom:10px}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
 .tonight .tnl{{display:grid;grid-template-columns:1fr;gap:6px}}@media(min-width:600px){{.tonight .tnl{{grid-template-columns:1fr 1fr}}}}
