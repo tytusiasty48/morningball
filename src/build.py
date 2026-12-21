@@ -414,6 +414,36 @@ def astnet(g):
             % ("".join(tabs), "".join(panes)))
 
 
+def asim(g):
+    """🎬 Asysty na boisku (21.12): animacja 2,5D najlepszego podającego nocy (sim.js, canvas). Jedna na stronę.
+    Z danych ESPN: kto podał, kto trafił, miejsce rzutu, rodzaj akcji, czas i wynik; tor ruchu i miejsce podania umowne."""
+    s = g.get("sim")
+    if not s or not s.get("plays"):
+        return ""
+    a, h = g["away"]["t"], g["home"]["t"]
+    me = s.get("t")
+    if me not in (a, h):
+        return ""
+    op = h if me == a else a
+    D = dict(s)
+    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(vis(me)))) > 120 else "#e5e7eb"
+    D.update(c=vis(me), c2=c2, co=vis(op), ch=vis(h), fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
+    side = "a" if me == a else "h"
+    return ('<div class="blk asim" data-j="%s"><div class="asw"><canvas role="img" aria-label="%s"></canvas>'
+            '<div class="asbug" data-me="%s">%s<b class="ba"></b><span>:</span><b class="bh"></b>%s<em class="bq"></em></div>'
+            '<span class="ascn"></span><span class="aswm">animacja poglądowa</span></div>'
+            '<div class="asctl" hidden><button type="button" class="asb" aria-label="Pauza"></button><div class="asg"></div>'
+            '<button type="button" class="ask">Podsumowanie <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 2.5v11l7-5.5zM9 2.5v11l7-5.5z" fill="currentColor"/></svg></button></div>'
+            '<div class="ascap"><p class="ast"></p><p class="asd"></p></div>'
+            '<div class="asum" hidden><div class="asf"></div><div class="asl"></div><button type="button" class="asp"></button></div>'
+            '<p class="wpn">Animacja poglądowa. Prawdziwe (ESPN): kto podał, kto trafił, miejsce i rodzaj akcji '
+            '(np. ścięcie pod kosz, alley-oop, step-back), czas i wynik. Tor ruchu i miejsce podania są umowne, bo ESPN ich '
+            'nie zapisuje; podanie zwykle startuje z okolic, z których %s najczęściej rzucał w tym meczu. '
+            'Dotknij boiska: pauza. W podsumowaniu dotknij kropki albo akcji, żeby ją powtórzyć.</p></div>'
+            % (e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
+               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"), e(s["short"])))
+
+
 def momentum(g):
     a, h = g["away"], g["home"]
     rows = []
@@ -539,8 +569,9 @@ def boxscore(g):
     return '<details class="box"><summary>Pełne statystyki zawodników</summary>%s</details>' % "".join(out)
 
 
-PL_TYPE = [("Alley Oop Dunk", "wsad po alley-oopie"), ("Alley Oop Layup", "dobitka po alley-oopie"), ("Dunk", "wsad"),
-           ("Finger Roll", "finger roll"), ("Floating", "floater"), ("Hook", "hak"), ("Fadeaway", "fadeaway"),
+PL_TYPE = [("Alley Oop Dunk", "wsad po alley-oopie"), ("Alley Oop Layup", "dwutakt po alley-oopie"), ("Dunk", "wsad"),
+           ("Tip", "dobitka"), ("Putback", "dobitka"),
+           ("Finger Roll", "finger roll"), ("Floating", "floater"), ("Hook", "hak"), ("Fade Away", "rzut z odchylenia"),
            ("Step Back", "step-back"), ("Pull", "rzut z kozła"), ("Turnaround", "rzut z obrotu"), ("Layup", "lay-up"),
            ("Jump", "rzut z wyskoku")]
 
@@ -822,6 +853,7 @@ def card(g):
  {"" if cv else sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
+ {sec("sim", "🎬", "Asysty na boisku: %s (%d)" % (g["sim"]["short"], g["sim"]["n"]) if g.get("sim") else "", asim(g))}
  {sec("net", "🕸️", "Sieć asyst", astnet(g))}
  {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
  {sec("vs", "⚔️", "Pojedynek drużyn", versus(g) if a.get("ts") else "")}
@@ -1105,6 +1137,22 @@ main,.wrap{{max-width:760px}}
 #sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:#0b0d12;box-shadow:0 2px 10px #0008;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
 #sb a{{display:flex;align-items:center;justify-content:center;gap:9px;height:40px;color:var(--ink);text-decoration:none;font-weight:800;font-variant-numeric:tabular-nums}}
 #sb .xs{{width:24px;height:24px;filter:drop-shadow(0 1px 3px #0009)}}#sb b{{font-size:13px;color:rgba(255,255,255,.85)}}#sb span{{font-size:18px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #0008}}#sb u{{text-decoration:none;color:#fff}}
+.asim{{padding-top:10px}}.asw{{position:relative}}.asw canvas{{display:block;width:100%;background:#0a0d13;touch-action:manipulation;cursor:pointer}}
+.asbug{{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:5px;background:rgba(8,10,15,.8);border:1px solid rgba(255,255,255,.12);padding:3px 8px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}}
+.asbug .xs{{width:18px;height:18px}}.asbug span{{color:var(--mut)}}.asbug .bq{{font-style:normal;font-weight:700;font-size:11px;color:#c5ccd8;margin-left:3px;padding-left:7px;border-left:1px solid rgba(255,255,255,.2);white-space:nowrap}}
+.asbug b{{transition:color .2s}}.asbug[data-me=a].hit .ba,.asbug[data-me=h].hit .bh{{color:#fbbf24;animation:asp .5s cubic-bezier(.3,1.6,.5,1)}}@keyframes asp{{from{{transform:scale(1.6)}}to{{transform:scale(1)}}}}
+.ascn{{position:absolute;right:8px;top:8px;font:800 12px Figtree,sans-serif;color:#c5ccd8;background:rgba(8,10,15,.75);padding:3px 7px;pointer-events:none;font-variant-numeric:tabular-nums}}.ascn:empty{{display:none}}
+.aswm{{position:absolute;left:8px;bottom:6px;font:700 10px Figtree,sans-serif;color:rgba(255,255,255,.42);letter-spacing:.3px;pointer-events:none}}
+.asctl{{display:flex;align-items:center;gap:8px;margin-top:8px}}.asb{{flex:none;width:34px;height:30px;display:grid;place-items:center;background:#1d2330;border:1px solid var(--line);color:#eef1f6;cursor:pointer;padding:0}}
+.asg{{flex:1;display:flex;gap:3px;align-items:center;height:30px}}.asg button{{flex:1;height:30px;padding:0;border:0;cursor:pointer;display:flex;align-items:center;background:linear-gradient(#2a3242,#2a3242) center/100% 4px no-repeat}}.asg i{{display:block;height:4px;width:0;background:#fbbf24}}
+.ask{{flex:none;display:inline-flex;align-items:center;gap:5px;font:700 12px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 9px;cursor:pointer;white-space:nowrap}}
+.ascap{{margin-top:7px;min-height:42px}}.ast{{margin:0;font-size:15px;line-height:1.3}}.ast b{{font-weight:800}}.asd{{margin:2px 0 0;font-size:12.5px;line-height:1.4;color:var(--mut)}}
+.asum{{margin-top:8px}}.asf{{display:flex;flex-wrap:wrap;gap:6px}}.asf button{{display:inline-flex;align-items:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 10px;cursor:pointer}}
+.asf button.on{{background:#eef1f6;color:#0b0d12}}.asf i,.asl i{{width:9px;height:9px;display:inline-block;flex:none;border-radius:50%!important}}
+.asl{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}}@media(min-width:560px){{.asl{{grid-template-columns:repeat(4,minmax(0,1fr))}}}}
+.asl button{{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 6px;text-align:left;font:600 13px Figtree,sans-serif;color:#eef1f6;background:#151a25;border:1px solid var(--line);padding:6px 8px;cursor:pointer}}
+.asl small{{grid-column:1/3;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}}.asl b{{display:flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.asl em{{font-style:normal;font-weight:800;color:#fbbf24}}
+.asp{{display:block;width:100%;margin-top:10px;font:800 14px Figtree,sans-serif;color:#0b0d12;background:#fbbf24;border:0;padding:10px 12px;cursor:pointer}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
 </style>
@@ -1161,7 +1209,7 @@ z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem �
 z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
 bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
 var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>') if any(g.get("sim") for g in d["games"]) else '') + '''
 </body></html>'''
 
 

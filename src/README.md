@@ -80,6 +80,11 @@ nie szukaj go i nie proś o niego).
   build.py sam podpina klip z `clips`, gdy jego tytuł zawiera nazwisko zawodnika i pasuje do akcji — dlatego tytuły klipów
   zawsze zostawiaj oryginalne (z nazwiskami). Zmiany prowadzenia w `_facts.lead_changes` to od 21.12 oficjalna liczba ESPN
   (liczy też zmianę przez remis) — wcześniej było zaniżone.
+- 🎬 Asysty na boisku — WŁĄCZONE (22.12): espn.night sam dodaje `sim` (espn.ast_sim) do meczu najlepszego podającego nocy
+  (najwięcej asyst, min. 6; jedna animacja na stronę), a build.py z `src/sim.js` rysuje animację 2,5D. Prawdziwe: podający,
+  strzelec, miejsce i rodzaj akcji (typ ESPN: ścięcie, wejście pod kosz, alley-oop…), czas, wynik; tor ruchu i miejsce podania
+  są umowne i strona to podpisuje. Nic nie dopisuj i nie zmieniaj pola `sim` (opisy akcji są generowane z danych);
+  nie usuwaj `src/sim.js`. Możesz wspomnieć najlepszego podającego w `more`, ale bez opisywania animacji.
 - 🕸️ Sieć asyst (prototyp 21.12, czeka na decyzję użytkownika): `g["net"] = espn.ast_net(mecz_pbp, typy)` — kto komu podawał,
   bez boiska. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się na „włączone”.
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).

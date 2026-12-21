@@ -985,35 +985,97 @@ def ast_net(game, types):
 _KIND = [("Dunk", "d"), ("Alley Oop", "d"), ("Tip", "t"), ("Putback", "t"), ("Hook", "h"), ("Layup", "l"), ("Finger Roll", "l")]
 
 
+_MOVES = [("Alley Oop", "oop", "alley-oop"), ("Cutting", "cut", "ścięcie pod kosz"), ("Driving", "drive", "wejście pod kosz"),
+          ("Running", "run", "w biegu"), ("Pullup", "pull", "z kozła"), ("Step Back", "step", "step-back"),
+          ("Turnaround", "turn", "z obrotu"), ("Fade Away", "fade", "z odchylenia"), ("Floating", "float", "floater"),
+          ("Reverse", "rev", "z drugiej strony kosza"), ("Bank", "bank", "z tablicy")]
+_FIRST = ("oop", "cut", "pull", "step", "turn", "fade", "drive", "run")  # która cecha prowadzi ruch strzelca
+
+
+def sim_move(tt):
+    """Typ akcji z opisu ESPN (np. „Cutting Dunk Shot”, „Running Pullup Jump Shot”) -> (ruch, wykończenie, cechy, opis PL).
+    Ruch: oop/cut/drive/run/pull/step/turn/fade albo umowny, gdy ESPN nic nie mówi (spot = rzut po złapaniu,
+    roll = zwykły dwutakt/wsad, post = hak, float = floater). Wykończenie: d wsad, l dwutakt, h hak, f floater, j rzut z wyskoku."""
+    fin = "d" if "Dunk" in tt else ("l" if any(k in tt for k in ("Layup", "Finger Roll", "Tip", "Putback")) else
+                                     ("h" if "Hook" in tt else ("f" if "Floating" in tt else "j")))
+    hit = [(m, pl) for k, m, pl in _MOVES if k in tt]
+    tags = [m for m, _ in hit]
+    mv = next((m for m in _FIRST if m in tags), None)
+    if mv is None:
+        mv = {"d": "roll", "l": "roll", "h": "post", "f": "float"}.get(fin, "spot")
+    return mv, fin, "".join(c for m, c in (("bank", "b"), ("rev", "r"), ("fade", "f")) if m in tags), ", ".join(pl for _, pl in hit)
+
+
 def ast_sim(game, types):
-    """Animacja asyst najlepszego podającego meczu (prototyp 21.12). PRAWDZIWE: kto podał, kto trafił, miejsce i rodzaj rzutu,
-    czas, wynik. UMOWNE (ESPN tego nie zapisuje): ruch zawodników i miejsce podania — start podania = średnie miejsce
-    rzutów podającego w tym meczu. x/y jak w ESPN: x 0-50 w poprzek, y = odległość od kosza wzdłuż boiska (stopy)."""
+    """🎬 Asysty na boisku (21.12): akcje najlepszego podającego meczu do animacji 2,5D.
+    PRAWDZIWE (ESPN): kto podał, kto trafił, miejsce rzutu, rodzaj akcji (np. ścięcie pod kosz, wejście z piłką, alley-oop,
+    rzut z kozła, z tablicy — z opisu ESPN), czas i wynik.
+    UMOWNE (ESPN tego nie zapisuje): tor ruchu zawodników i miejsce podania. Podanie zwykle startuje ze średniego miejsca
+    rzutów podającego w tym meczu (z drobnym rozrzutem), mniej więcej co trzecie — z typowej pozycji dla jego roli,
+    żeby animacja nie była przewidywalna (losowanie stałe dla danej akcji). Bez zasłon i obrońców (brak danych).
+    x/y jak w ESPN: x 0-50 w poprzek boiska, y = odległość od kosza wzdłuż boiska (stopy).
+    Akcja: q kwarta, s sekundy do końca, w czas po polsku, n strzelec, r nr odbiorcy (wg liczby asyst), p pkt, x/y rzut,
+    ox/oy podanie, a/h wynik gości/gospodarzy po koszu, d opis, m ruch, f wykończenie, fl cechy (b tablica, r druga strona
+    kosza, f odchylenie), l typ akcji po polsku (z ESPN), v A/B (skąd podanie)."""
+    import math
+    import random as _rnd
     P = game["players"]
     tt = lambda r: types.get(str(r[3]), "")
-    last_q = max(r[0] for r in game["plays"]) if game["plays"] else 4
-    cnt = {}
-    for r in game["plays"]:
-        if r[5] and r[6] and len(r[4]) > 1 and "Free Throw" not in tt(r) and r[7] is not None:
+    rows = game["plays"]
+    last_q = max(r[0] for r in rows) if rows else 4
+
+    def ast(r):
+        return (r[5] and r[6] and len(r[4]) > 1 and "Free Throw" not in tt(r) and r[7] is not None
+                and r[4][0] < len(P) and r[4][1] < len(P) and P[r[4][0]][2] == P[r[4][1]][2])
+    cnt, pts = {}, {}
+    for r in rows:
+        if ast(r):
             cnt[r[4][1]] = cnt.get(r[4][1], 0) + 1
+            pts[r[4][1]] = pts.get(r[4][1], 0) + r[5]
     if not cnt:
         return None
-    ai = max(cnt, key=lambda i: (cnt[i], P[i][1]))
-    own = [(r[7], r[8]) for r in game["plays"] if r[5] and r[4] and r[4][0] == ai and "Free Throw" not in tt(r) and r[7] is not None]
-    if own:
-        ox, oy = sum(x for x, _ in own) / len(own), sum(y for _, y in own) / len(own)
-    else:
-        ox, oy = 25.0, 22.0
-    plays = []
+    ai = max(cnt, key=lambda i: (cnt[i], pts[i], P[i][1]))
+    own = [(r[7], r[8]) for r in rows if r[5] and r[4] and r[4][0] == ai and "Free Throw" not in tt(r) and r[7] is not None]
+    cx, cy = (sum(x for x, _ in own) / len(own), sum(y for _, y in own) / len(own)) if own else (25.0, 22.0)
+    pos = (P[ai][3] or "G").upper()
+    role = "C" if pos.startswith("C") or pos == "F/C" else ("F" if "F" in pos else "G")
+    recv, plays = [], []
     prev = None
-    for r in game["plays"]:
-        if r[5] and r[6] and len(r[4]) > 1 and r[4][1] == ai and "Free Throw" not in tt(r) and r[7] is not None:
-            kind = "3" if r[5] == 3 else next((k for w, k in _KIND if w in tt(r)), "j")
-            plays.append([r[0], _when(r[0], r[1], last_q), short_name(P[r[4][0]][1]), kind, r[5],
-                          round(r[7], 1), round(r[8], 1), r[9], r[10], opis(r, prev or r, game, types)])
+    for r in rows:
+        if ast(r) and r[4][1] == ai:
+            sc = r[4][0]
+            name = short_name(P[sc][1])
+            if name not in recv:
+                recv.append(name)
+            sx, sy = float(r[7]), float(r[8])
+            rng = _rnd.Random("mb-sim-%s-%s-%s-%s" % (game.get("id"), r[0], r[1], sc))
+            var = "B" if (rng.random() < 0.33 or not own) else "A"
+            if var == "B":  # typowa pozycja dla roli podającego
+                if role == "C":
+                    ox, oy = (19.0 if rng.random() < 0.5 else 31.0), 14.0  # łokieć / wysoki post
+                elif role == "F":
+                    ox, oy = (8.0 if rng.random() < 0.5 else 42.0), 18.0  # skrzydło
+                else:
+                    ox, oy = 25.0 + rng.choice((-4.0, 4.0)), 26.0  # szczyt
+            else:  # średnie miejsce jego rzutów w tym meczu + drobny rozrzut
+                ox, oy = cx + rng.uniform(-2.4, 2.4), cy + rng.uniform(-2.4, 2.4)
+            if math.hypot(ox - sx, oy - sy) < 8:  # podanie nie z miejsca rzutu: przenieś na drugą stronę / dalej
+                ox = 50.0 - ox if abs(ox - 25) > 5 else ox + (9.0 if sx < 25 else -9.0)
+                if math.hypot(ox - sx, oy - sy) < 8:
+                    oy = oy + 9.0
+            ox, oy = min(47.0, max(3.0, ox)), min(38.0, max(2.0, oy))
+            mv, fin, fl, lab = sim_move(tt(r))
+            plays.append({"q": r[0], "s": r[1], "w": _when(r[0], r[1], last_q), "n": name, "r": 0, "p": r[5],
+                          "x": round(sx, 1), "y": round(sy, 1), "ox": round(ox, 1), "oy": round(oy, 1), "a": r[9], "h": r[10],
+                          "d": opis(r, prev or r, game, types).split(" (asysta:")[0], "m": mv, "f": fin, "fl": fl, "l": lab, "v": var})
         prev = r
-    return {"name": P[ai][1], "short": short_name(P[ai][1]), "t": P[ai][2], "n": cnt[ai],
-            "o": [round(ox, 1), round(oy, 1)], "plays": plays}
+    rc = {n: sum(1 for p in plays if p["n"] == n) for n in recv}
+    recv = sorted(recv, key=lambda n: (-rc[n], recv.index(n)))
+    for p in plays:
+        p["r"] = recv.index(p["n"])
+    return {"name": P[ai][1], "short": short_name(P[ai][1]), "t": P[ai][2], "side": "a" if P[ai][2] == game["away"] else "h",
+            "away": game["away"], "home": game["home"], "role": role, "n": cnt[ai], "pts": pts[ai],
+            "recv": [[n, rc[n]] for n in recv], "plays": plays}
 
 
 def _span(r0, r1, last_q):
@@ -1056,6 +1118,10 @@ def night(date):
                 g["wp"] = cw
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("wp: %s" % ex)
+        try:  # 🎬 asysty na boisku (21.12): kandydat z tego meczu; zostaje jeden — najlepszy podający nocy
+            g["_sim_c"] = ast_sim(gm, ty)
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("sim: %s" % ex)
         try:
             g["_facts"]["stories"] = stories(sm)
         except Exception as ex:
@@ -1083,6 +1149,11 @@ def night(date):
                     if n >= 2:
                         p["back"] = n
         games.append(g)
+    cands = [(g.pop("_sim_c", None), g) for g in games]
+    cands = [(s_, g) for s_, g in cands if s_ and s_.get("plays") and s_["n"] >= 6]  # jedna animacja: najlepszy podający nocy
+    if cands:
+        s_, g = max(cands, key=lambda x: (x[0]["n"], x[0]["pts"]))
+        g["sim"] = s_
     d = {"date": date, "iso": "%s-%s-%s" % (date[:4], date[4:6], date[6:]), "games": games}
     try:  # mecze nadchodzącej nocy (data USA + 1 dzień), godziny po polsku
         from datetime import datetime, timedelta
