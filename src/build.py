@@ -599,6 +599,9 @@ def build(d):
 
 
 def build_raw(d):
+    global BUILD_ID
+    import datetime as _dt
+    BUILD_ID = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
     for g in d["games"]:
         g["rating"] = check_rating(g)
     order = {"hot": 0, "good": 1, "meh": 2}
@@ -616,6 +619,7 @@ def build_raw(d):
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MorningBall">
 <meta name="theme-color" content="#0b0d12"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mb-version" content="{BUILD_ID}">
 <title>MorningBall · {e(d["date"])}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%80%3C/text%3E%3C/svg%3E">
 <meta name="claude:search" content="Poranny przegląd nocy NBA do przewijania na telefonie: karty meczów w barwach drużyn, przebieg kwart, najlepsi zawodnicy i linki do klipów z akcjami na YouTube. Ciemny, sportowy wygląd w stylu transmisji telewizyjnej.">
@@ -770,6 +774,12 @@ main,.wrap{{max-width:760px}}
 {tonight(d)}
 <a class="totop" href="#top">↑ Na górę</a>
 <footer>{e(d.get("footer",""))}</footer>
+<script>/* aplikacja z ekranu początkowego trzyma starą wersję w pamięci: przy otwarciu sprawdź, czy na serwerze jest nowsza */
+(function(){{var me=document.querySelector('meta[name="mb-version"]');if(!me||!window.fetch)return;var busy=0;
+ function chk(){{if(busy||document.hidden)return;busy=1;fetch(location.pathname+"?v="+Date.now(),{{cache:"no-store"}}).then(function(r){{return r.ok?r.text():""}})
+  .then(function(t){{var m=t.match(/name="mb-version" content="([0-9]+)"/);if(m&&m[1]>me.content)location.replace(location.pathname+"?v="+m[1]+location.hash)}})
+  .catch(function(){{}}).then(function(){{busy=0}})}}
+ document.addEventListener("visibilitychange",chk);window.addEventListener("pageshow",chk);chk()}})();</script>
 <div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
 <script>/* pasek z wynikiem meczu, który właśnie czytasz */
 (function(){{var sb=document.getElementById("sb"),cur=null,G=[].slice.call(document.querySelectorAll("article.game")),tk=0;

@@ -3,6 +3,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MorningBall">
 <meta name="theme-color" content="#0b0d12"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mb-version" content="20261221121320">
 <title>MorningBall · 20 grudnia</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%80%3C/text%3E%3C/svg%3E">
 <meta name="claude:search" content="Poranny przegląd nocy NBA do przewijania na telefonie: karty meczów w barwach drużyn, przebieg kwart, najlepsi zawodnicy i linki do klipów z akcjami na YouTube. Ciemny, sportowy wygląd w stylu transmisji telewizyjnej.">
@@ -642,6 +643,12 @@ main,.wrap{max-width:760px}
 <section class="night tonight"><h3>Dziś w nocy <small>godziny polskie · zielone = start do 1:30</small></h3><div class="tnl"><div class="tr e"><time>01:00</time><i class="xs lgo LPHI" role="img" aria-label="PHI"></i><b>PHI</b><span>@</span><i class="xs lgo LCHA" role="img" aria-label="CHA"></i><b>CHA</b></div><div class="tr e"><time>01:00</time><i class="xs lgo LNYK" role="img" aria-label="NYK"></i><b>NYK</b><span>@</span><i class="xs lgo LCLE" role="img" aria-label="CLE"></i><b>CLE</b></div><div class="tr e"><time>01:00</time><i class="xs lgo LSAC" role="img" aria-label="SAC"></i><b>SAC</b><span>@</span><i class="xs lgo LORL" role="img" aria-label="ORL"></i><b>ORL</b></div><div class="tr e"><time>01:30</time><i class="xs lgo LPOR" role="img" aria-label="POR"></i><b>POR</b><span>@</span><i class="xs lgo LBKN" role="img" aria-label="BKN"></i><b>BKN</b></div><div class="tr e"><time>01:30</time><i class="xs lgo LCHI" role="img" aria-label="CHI"></i><b>CHI</b><span>@</span><i class="xs lgo LMIA" role="img" aria-label="MIA"></i><b>MIA</b></div><div class="tr"><time>02:00</time><i class="xs lgo LPHX" role="img" aria-label="PHX"></i><b>PHX</b><span>@</span><i class="xs lgo LMIN" role="img" aria-label="MIN"></i><b>MIN</b></div><div class="tr"><time>02:00</time><i class="xs lgo LMEM" role="img" aria-label="MEM"></i><b>MEM</b><span>@</span><i class="xs lgo LNOP" role="img" aria-label="NOP"></i><b>NOP</b></div><div class="tr"><time>02:00</time><i class="xs lgo LMIL" role="img" aria-label="MIL"></i><b>MIL</b><span>@</span><i class="xs lgo LSAS" role="img" aria-label="SAS"></i><b>SAS</b></div><div class="tr"><time>04:00</time><i class="xs lgo LIND" role="img" aria-label="IND"></i><b>IND</b><span>@</span><i class="xs lgo LLAL" role="img" aria-label="LAL"></i><b>LAL</b></div><div class="tr"><time>04:30</time><i class="xs lgo LDEN" role="img" aria-label="DEN"></i><b>DEN</b><span>@</span><i class="xs lgo LLAC" role="img" aria-label="LAC"></i><b>LAC</b></div></div></section>
 <a class="totop" href="#top">↑ Na górę</a>
 <footer></footer>
+<script>/* aplikacja z ekranu początkowego trzyma starą wersję w pamięci: przy otwarciu sprawdź, czy na serwerze jest nowsza */
+(function(){var me=document.querySelector('meta[name="mb-version"]');if(!me||!window.fetch)return;var busy=0;
+ function chk(){if(busy||document.hidden)return;busy=1;fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""})
+  .then(function(t){var m=t.match(/name="mb-version" content="([0-9]+)"/);if(m&&m[1]>me.content)location.replace(location.pathname+"?v="+m[1]+location.hash)})
+  .catch(function(){}).then(function(){busy=0})}
+ document.addEventListener("visibilitychange",chk);window.addEventListener("pageshow",chk);chk()})();</script>
 <div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
 <script>/* pasek z wynikiem meczu, który właśnie czytasz */
 (function(){var sb=document.getElementById("sb"),cur=null,G=[].slice.call(document.querySelectorAll("article.game")),tk=0;
