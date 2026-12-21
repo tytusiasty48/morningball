@@ -66,6 +66,17 @@ def gmsc(p):  # Game Score (Hollinger) — tylko do wyboru gracza, nie pokazujem
             + 0.3 * p["dreb"] + p["stl"] + 0.7 * p["ast"] + 0.7 * p["blk"] - 0.4 * p["pf"] - p["to"])
 
 
+def ts_pct(p):
+    d = 2 * (p["fga"] + 0.44 * p["fta"])
+    return p["pts"] / d if d else 0.58
+
+
+def pog_score(p):
+    """Wybór gracza meczu (21.12): Game Score × poprawka na skuteczność (TS% / 58%, w granicach 0,85–1,2).
+    Sam Game Score za bardzo nagradzał objętość (Tatum 11/26 wygrywał z George'em 12/18). Plus/minus odrzucony — za losowy."""
+    return gmsc(p) * max(0.85, min(1.2, ts_pct(p) / 0.58))
+
+
 def and_ones(sm):
     """Celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie."""
     names = {p["id"]: p["name"] for p in box(sm)}
@@ -132,9 +143,7 @@ def role(pos, av, name=None):
     reb, blk, ast = av.get("reb", 0), av.get("blk", 0), av.get("ast", 0)
     if pos == "F":
         if reb >= 8 or blk >= 1.2:
-            return "F/C"
-        if ast >= 4:
-            return "G/F"
+            return "F/C"  # (bez G/F dla skrzydłowych z asystami — Tatum to F, nie G/F)
     if pos == "G" and reb >= 6 and ast < 5:
         return "G/F"
     if pos == "C" and ast >= 5 and av.get("tpa", 0) >= 3:
@@ -150,7 +159,7 @@ def pog(sm, a1=None):
     pl = box(sm)
     if not pl:
         return None
-    p = max(pl, key=lambda x: (gmsc(x), x["pts"]))
+    p = max(pl, key=lambda x: (pog_score(x), x["pts"]))
     opp = [t for t in sc if t != p["t"]][0]
     top = max(pl, key=lambda x: x["pts"])["pts"]
     if a1 is None:
@@ -320,6 +329,23 @@ def facts(sm):
             "lead_changes": sum(1 for i in range(1, len(lead_hist)) if lead_hist[i - 1][2] * lead_hist[i][2] < 0)}
 
 
+def last_results(team_id, t, n=5):
+    """Ostatnie n wyników drużyny, od najstarszego: np. "WWLWL" (terminarz ESPN)."""
+    try:
+        sc = get(f"{BASE}/site/v2/sports/basketball/nba/teams/{team_id}/schedule")
+    except Exception:
+        return ""
+    out = []
+    for ev in sc.get("events", []):
+        c = ev["competitions"][0]
+        if not c["status"]["type"].get("completed"):
+            continue
+        me = [x for x in c["competitors"] if x["team"]["id"] == str(team_id)]
+        if me and me[0].get("winner") is not None:
+            out.append("W" if me[0]["winner"] else "L")
+    return "".join(out[-n:])
+
+
 def standings():
     d = get(f"{BASE}/v2/sports/basketball/nba/standings")
     out = {}
@@ -330,7 +356,9 @@ def standings():
             s = {x["name"]: x.get("value") for x in e_["stats"]}
             sd = {x["name"]: x.get("displayValue") for x in e_["stats"]}
             rows.append({"t": tri(e_["team"]["abbreviation"]), "w": int(s["wins"]), "l": int(s["losses"]),
-                         "seed": int(s.get("playoffSeed") or 0), "_streak": sd.get("streak", "")})
+                         "seed": int(s.get("playoffSeed") or 0), "_streak": sd.get("streak", ""),
+                         "ppg": round(float(s.get("avgPointsFor") or 0), 1), "opp": round(float(s.get("avgPointsAgainst") or 0), 1),
+                         "last5": last_results(e_["team"]["id"], tri(e_["team"]["abbreviation"]))})
         rows.sort(key=lambda r: (r["seed"] or 99, -r["w"] / max(1, r["w"] + r["l"])))
         for i, r in enumerate(rows, 1):
             r["rank"] = i

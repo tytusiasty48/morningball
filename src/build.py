@@ -466,7 +466,7 @@ def card(g):
     more = [(m["t"], '<div><b>%s</b><span>%s</span></div>' % (e(m["name"]), e(m["line"]))) for m in g.get("more", [])]
     note = '<p class="note">%s</p>' % e(g["note"]) if g.get("note") else ""
     return f'''
-<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])}">
+<article class="game" id="{e(a["t"].lower() + "-" + h["t"].lower())}" style="--ca:{vis(a["t"])};--ch:{vis(h["t"])}" data-a="{e(a["t"])}" data-h="{e(h["t"])}" data-as="{a["s"]}" data-hs="{h["s"]}">
  <header style="background:linear-gradient(100deg,{ca} 0%,{ca} 28%,{ch} 72%,{ch} 100%)">
   <div class="side">{logo(a["t"])}<span class="tn">{e(NAMES[a["t"]])}</span><span class="sc{' w' if aw else ''}">{a["s"]}</span></div>
   <div class="mid"><span class="chip" style="background:{rc}">{e(lab)}</span><span class="fin">{e(g.get("status","Koniec"))}</span></div>
@@ -554,21 +554,20 @@ def standings(d):
             if res.get(r["t"]) == "L": l -= 1
             prev.append((r["t"], w / (w + l) if w + l else 0, w))
         prank = {t: i + 1 for i, (t, _, _) in enumerate(sorted(prev, key=lambda x: (-x[1], -x[2])))}
-        lead = rows[0]
         trs = []
         for r in rows:
             ch = prank.get(r["t"], r["rank"]) - r["rank"]
-            arrow = '<span class="up">▲%d</span>' % ch if ch > 0 else ('<span class="dn">▼%d</span>' % -ch if ch < 0 else '<span class="eq">–</span>')
-            gb = ((lead["w"] - r["w"]) + (r["l"] - lead["l"])) / 2
-            rs = res.get(r["t"])
-            badge = '<em class="%s">%s</em>' % ("rw" if rs == "W" else "rl", rs) if rs else ""
+            mv = '<i class="up">▲</i>' if ch > 0 else ('<i class="dn">▼</i>' if ch < 0 else '<i></i>')
+            l5 = r.get("last5") or (res.get(r["t"]) or "")
+            form = '<span class="f5">%s</span>' % "".join('<i class="%s"></i>' % ("w" if x == "W" else "l") for x in l5) if l5 else ""
             cls = ' class="cut6"' if r["rank"] == 6 else (' class="cut10"' if r["rank"] == 10 else "")
-            trs.append('<tr%s><td>%d</td><td>%s</td><td class="tm"><span>%s<b>%s</b>%s</span></td><td>%d-%d</td><td>%s</td></tr>'
-                       % (cls, r["rank"], arrow, logo(r["t"], "xs"), e(NAMES.get(r["t"], r["t"])), badge, r["w"], r["l"],
-                          "–" if gb == 0 else ("%g" % gb)))
-        out.append('<div class="conf"><h4>%s</h4><table><thead><tr><th>#</th><th></th><th>Drużyna</th><th>W-L</th><th>GB</th></tr></thead><tbody>%s</tbody></table></div>'
+            ppg = ("%.1f" % r["ppg"]) if r.get("ppg") else "–"
+            opp = ("%.1f" % r["opp"]) if r.get("opp") else "–"
+            trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<span class="tn"><b>%s</b>%s</span></span></td><td>%d-%d</td><td class="nm">%s</td><td class="nm">%s</td></tr>'
+                       % (cls, mv, r["rank"], logo(r["t"], "xs"), e(NAMES.get(r["t"], r["t"])), form, r["w"], r["l"], ppg, opp))
+        out.append('<div class="conf"><h4>%s</h4><table><thead><tr><th>#</th><th>Drużyna</th><th>W-L</th><th class="nm">PPG</th><th class="nm">OPP</th></tr></thead><tbody>%s</tbody></table></div>'
                    % (label, "".join(trs)))
-    return ('<section class="night stand"><h3>Tabela NBA <small>po tej nocy · strzałka = zmiana miejsca · W/L = wynik z nocy</small></h3>%s'
+    return ('<section class="night stand"><h3>Tabela NBA <small>po tej nocy · ▲▼ zmiana miejsca · kwadraty = ostatnie 5 meczów (ostatni z prawej) · PPG/OPP = punkty zdobyte/stracone na mecz</small></h3>%s'
             '<p class="lg2">1–6 play-off · 7–10 play-in</p></section>' % "".join(out))
 
 
@@ -695,11 +694,14 @@ main,.wrap{{max-width:760px}}
 .al .ak{{display:inline-block;font:800 12px Figtree,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--ac);color:#0b0d12;padding:4px 7px}}
 .al b{{display:flex;gap:6px;align-items:center;font:600 16px Figtree,sans-serif;flex-wrap:wrap}}.al p{{margin:4px 0 2px;color:#d0d6df;font-size:15px}}.al small{{color:var(--mut);font:12px Figtree,sans-serif}}
 .stand .conf{{margin:6px 0 16px}}.stand h4{{margin:10px 0 6px;font-size:15px;font-weight:800;border-left:4px solid #3d9cff;padding-left:8px}}
-.stand table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
-.stand td{{padding:6px 4px;border-top:1px solid #222a38}}.stand td.tm span{{display:flex;align-items:center;gap:7px}}.stand td.tm b{{font-weight:700}}
+.stand table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;table-layout:fixed}}.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:34px}}.stand th:nth-child(3){{width:48px}}.stand th.nm{{width:46px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
+.stand td{{padding:5px 4px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
 .stand tr.cut6 td{{border-bottom:2px solid #3d9cff}}.stand tr.cut10 td{{border-bottom:2px dashed #8c97a8}}
-.stand .up{{color:#5fd38d;font-weight:800;font-size:12px}}.stand .dn{{color:#ff7a7a;font-weight:800;font-size:12px}}.stand .eq{{color:#59606c}}
-.stand em{{font-style:normal;font-size:10px;font-weight:800;padding:1px 5px;margin-left:4px}}.stand em.rw{{background:#2f8f5b}}.stand em.rl{{background:#8a2f35}}
+.stand td.rk{{white-space:nowrap;width:34px}}.stand td.rk i{{display:inline-block;width:10px;font-style:normal;font-size:8px;vertical-align:2px}}
+.stand i.up{{color:#5fd38d}}.stand i.dn{{color:#ff7a7a}}.stand .nm{{text-align:right;color:#c5ccd8}}.stand th.nm{{text-align:right}}
+.stand td.tm{{overflow:hidden}}.stand td.tm b{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
+.stand .tn{{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}}.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{width:7px;height:7px;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
+.stand .f5 i:last-child{{outline:1px solid #fff;outline-offset:1px}}
 .stand .lg2{{color:var(--mut);font-size:12px;margin:0}}
 .pog .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
@@ -720,12 +722,26 @@ main,.wrap{{max-width:760px}}
 .game .tp .perf{{padding:0;margin:0;border-top:0}}.tp .perf li{{border-top:1px solid rgba(255,255,255,.14)}}.tp .perf span{{color:rgba(255,255,255,.82)}}
 .tpw .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.65);margin:10px 0 2px}}.tpw .perf b{{font-size:14px}}.tpw .perf span{{font-size:13px}}
 .court .slam.a1{{font-size:21px;animation-delay:.14s}}.leg i.a1{{background:none;border:2px solid #c5ccd8}}
+#sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:rgba(11,13,18,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+border-bottom:1px solid #222a38;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
+#sb a{{display:flex;align-items:center;justify-content:center;gap:9px;height:40px;color:var(--ink);text-decoration:none;font-weight:800;font-variant-numeric:tabular-nums}}
+#sb .xs{{width:22px;height:22px}}#sb b{{font-size:13px;color:var(--mut)}}#sb span{{font-size:17px;color:#8a94a6}}#sb u{{text-decoration:none;color:var(--ink)}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
 {standings(d)}
 <footer>{e(d.get("footer",""))}</footer>
+<div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
+<script>/* pasek z wynikiem meczu, który właśnie czytasz */
+(function(){{var sb=document.getElementById("sb"),cur=null,G=[].slice.call(document.querySelectorAll("article.game")),tk=0;
+ function upd(){{tk=0;var y=60,hit=null;for(var i=0;i<G.length;i++){{var r=G[i].getBoundingClientRect();if(r.top<y-40&&r.bottom>y){{hit=G[i];break}}}}
+  if(hit!==cur){{cur=hit;if(hit){{var a=hit.dataset.a,h=hit.dataset.h,as=+hit.dataset.as,hs=+hit.dataset.hs;
+   document.getElementById("sba").className="xs lgo L"+a;document.getElementById("sbh").className="xs lgo L"+h;
+   document.getElementById("sbat").textContent=a;document.getElementById("sbht").textContent=h;
+   document.getElementById("sbs").innerHTML=(as>hs?"<u>"+as+"</u>":as)+" : "+(hs>as?"<u>"+hs+"</u>":hs);
+   sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
+ window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
 <script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + f'''</script>
 </body></html>'''
 

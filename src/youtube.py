@@ -173,6 +173,13 @@ BIG = 20000  # inne kanały tylko powyżej tylu subskrybentów (odcina świeże 
 #             kanały drużyn przechodzą zawsze, niezależnie od liczby subskrybentów
 
 
+def clean_title(t):
+    """Oryginalny tytuł z YouTube bez hashtagów i dopisków kanału — NIC nie dopisujemy od siebie (21.12)."""
+    t = re.sub(r"#\w+", "", t)
+    t = re.sub(r"\s*[|│]\s*(NBA|Highlights|NBA Highlights|NBA on [A-Z]+)\s*$", "", t, flags=re.I)
+    return re.sub(r"\s{2,}", " ", t).strip(" -|·")
+
+
 def slop(channel, title):
     """Znamiona slopu: ozdobne litery Unicode (𝐀𝐁𝐂), emoji w nazwie kanału, „stat/edit/AI” w nazwie, tytuły-plansze statystyk."""
     if any(0x1D400 <= ord(ch) <= 0x1D7FF for ch in channel + title):
@@ -232,7 +239,7 @@ def candidates(away_name, home_name, after_iso, extra_queries=()):
         both = all(k in low for k in nick)
         full = 420 <= secs <= 1500 and both and ("full game" in low or "game highlights" in low or "highlights" in title.lower())
         url = "https://www.youtube.com/watch?v=%s" % v["id"]  # także Shorty: /shorts/ w aplikacji YT przycina obraz (19.12)
-        out.append({"cid": cid, "trusted": is_trusted, "id": v["id"], "url": url, "title_en": title, "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
+        out.append({"cid": cid, "trusted": is_trusted, "id": v["id"], "url": url, "title_en": title, "title": clean_title(title), "ch": sn.get("channelTitle", ""), "subs": subs.get(cid),
                     "secs": secs, "len": "%d:%02d" % (secs // 60, secs % 60), "short": secs <= 70, "full": full,
                     "both_teams": both, "published": sn.get("publishedAt"), "desc": sn.get("description", "")[:300]})
     out.sort(key=lambda c: (0 if c["full"] else 1 if c["short"] else 2 if c["secs"] <= 200 else 3,
