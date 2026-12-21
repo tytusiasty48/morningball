@@ -67,7 +67,7 @@ nie szukaj go i nie proś o niego).
    https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej.
 
 ## Ściąga techniczna
-- Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej (zawsze ktoś z każdej drużyny) — robi to build.py.
+- Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany wzorem gracza meczu (Game Score + clutch × skuteczność), nie po samych punktach — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.
 - And-one: celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie.
 - Gracz meczu (liczy espn.pog, nie Claude): Game Score × poprawka na skuteczność TS% (0,85–1,2) × 1,1 dla zwycięzców; do Game Score doliczana wartość w clutchu (ostatnie 5 min, różnica ≤ 12; strata w clutchu liczy się podwójnie: −1 w Game Score i −1 w clutchu) — nie oficjalny wybór NBA; średnie sprzed meczu; pozycja z `espn.role()`, poprawki użytkownika w `espn.KNOWN_POS`.
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy DraftKings, odpoczynek, sędziowie, frekwencja, prawdopodobieństwo wygranej.

@@ -111,12 +111,10 @@ def pog(g):
     if ll < 0.55:  # ciemne barwy (granat, bordo) rozjaśniamy z zachowaniem odcienia, żeby paski były czytelne
         col = "#%02x%02x%02x" % tuple(round(x * 255) for x in colorsys.hls_to_rgb(hh, 0.58, max(ss, 0.55) if ss > 0.15 else ss))
     num = lambda x: ("%.1f" % x).replace(".", ",")
-    pct = lambda a, b: (100.0 * a / b) if b else None
     tiles = []
     rows = [("pts", "PTS", p["pts"], False), ("reb", "REB", p["reb"], False), ("ast", "AST", p["ast"], False),
             ("stl", "STL", p["stl"], False), ("blk", "BLK", p["blk"], False), ("to", "TO", p["to"], False),
-            ("min", "MIN", p["min"], False), ("fg", "FG%", pct(p["fgm"], p["fga"]), True),
-            ("tp", "3P%", pct(p["tpm"], p["tpa"]), True), ("ft", "FT%", pct(p["ftm"], p["fta"]), True)]
+            ("min", "MIN", p["min"], False)]  # rzuty (FG/3P/FT) są na mapie — bez dublowania (21.12)
     for key, lab, v, isp in rows:
         ref = av.get(key) if av.get("gp") else None
         if isp:
@@ -140,17 +138,26 @@ def pog(g):
         medals.append(("silver", "▲", "+%s pkt ponad średnią" % num(p["pts"] - av["pts"])))
     med = "".join('<div class="md"><i class="%s">%s</i><span>%s</span></div>' % (c, e(s), e(t)) for c, s, t in medals)
     role = p.get("pos") or "—"
-    miss = p["fga"] - p["fgm"]
+    c = ((g.get("_facts") or {}).get("clutch") or {}).get(p["name"]) or {}
+    cpart = [("%d PTS" % c["pts"]) if c.get("pts") else "", ("%d AST" % c["ast"]) if c.get("ast") else "",
+             ("%d STL" % c["stl"]) if c.get("stl") else "", ("%d BLK" % c["blk"]) if c.get("blk") else "",
+             ("%d TO" % c["to"]) if c.get("to") else ""]
+    cpart = [x for x in cpart if x]
+    clu = ('<div class="pgc"><span class="k">W końcówce</span><div class="cl"><b>%s</b><span>ostatnie 5 min, gdy ważył się wynik</span></div></div>'
+           % " · ".join(cpart)) if cpart else ""
+    onmap = p["name"] in map_players(g)
+    tomap = ('<button type="button" class="tomap" data-p="%s">🎯 Zobacz jego rzuty na mapie</button>' % e(p["name"])) if onmap else ""
     return f'''<div class="blk pog" style="--pc:{col}">
 <h4>Gracz meczu</h4>
 <div class="pgh">
  <div class="pgc"><span class="k">Zawodnik</span><div class="pn">{logo(p["t"], "sm")}<div><b>{e(p["name"])}</b><span>{("#" + e(p["jersey"]) + " · ") if p.get("jersey") else ""}{"W" if p["res"] == "W" else "L"} {e(p["score"])} vs {e(p["opp"])}</span></div></div></div>
  <div class="pgc"><span class="k">Pozycja</span><div class="rl"><i>{e(role)}</i><span>{e(POS_PL.get(role, ""))}</span></div></div>
- <div class="pgc ov"><span class="k">Rzuty z gry</span><div class="ovr"><div><b><em class="mk">{p["fgm"]}</em> / <em class="ms">{miss}</em></b><span>celne / pudła</span></div><div><b>{p["min"]}</b><span>minut</span></div></div></div>
+ {clu}
  {('<div class="pgc"><span class="k">Wyróżnienia</span><div class="mds">' + med + '</div></div>') if med else ''}
 </div>
 <span class="k st">Statystyki meczu{(' <small>śr. = średnia z %d meczów przed tym</small>' % av["gp"]) if av.get("gp") else ""}</span>
 <div class="pgs">{"".join(tiles)}</div>
+{tomap}
 </div>'''
 
 
@@ -321,10 +328,24 @@ def shot_zone(v, d, ty):
     return "mid"
 
 
-def shotchart(g):
+def rating(g, name, t):
+    """Ocena występu tym samym wzorem co gracz meczu (espn.pog_score), z danych zapisanych w g."""
+    sys.path.insert(0, HERE)
+    import espn
+    side = g["away"] if g["away"]["t"] == t else g["home"]
+    p = next((x for x in side.get("box", []) if x["name"] == name), None)
+    if not p:
+        return 0.0
+    q = dict(p, t=t, dreb=p["reb"] - p.get("oreb", 0))
+    q.setdefault("oreb", 0); q.setdefault("pf", 0)
+    return espn.pog_score(q, ((g.get("_facts") or {}).get("clutch") or {}).get(name))
+
+
+def map_players(g):
+    """Zawodnicy na mapie rzutów: {nazwa: dane rzutów}."""
     sc = g.get("shots")
     if not sc:
-        return ""
+        return {}
     def worth(p):  # nie robimy map „na siłę”: słaby mecz (np. 1/9) odpada
         s = p["shots"]
         fga = len(s)
@@ -333,15 +354,22 @@ def shotchart(g):
     allp = sorted(sc.items(), key=lambda kv: -kv[1]["pts"])
     top = [kv for kv in allp if worth(kv[1])][:2]
     if not top:
-        return ""
+        return {}
     # zasada (21.12): na mapie zawsze ktoś z każdej drużyny — jeśli dwaj najlepsi są z jednej,
-    # dochodzi trzeci (najlepszy z drugiej drużyny; gdy nikt nie spełnia worth(), jej najlepszy strzelec z ≥5 rzutami)
+    # dochodzi trzeci z drugiej drużyny: najlepszy wg oceny gracza meczu spośród tych z ≥5 rzutami
     teams = {g["away"]["t"], g["home"]["t"]}
     for t in teams - {p["t"] for _, p in top}:
         other = [kv for kv in allp if kv[1]["t"] == t]
-        if other:
-            top.append(next((kv for kv in other if worth(kv[1])), other[0]))
+        if other:  # wybór jak gracz meczu (espn.pog_score: Game Score + clutch × skuteczność), nie sztywno po punktach
+            top.append(max(other, key=lambda kv: (rating(g, kv[0], t), kv[1]["pts"])))
     sc = dict(top)
+    return sc
+
+
+def shotchart(g):
+    sc = map_players(g)
+    if not sc:
+        return ""
     data = {}
     for name, p in sc.items():
         c3, c2 = shot_colors(p["t"])
@@ -447,8 +475,8 @@ def card(g):
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
  {sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
- {sec("map", "🎯", "Mapa rzutów", sc_html)}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
+ {sec("map", "🎯", "Mapa rzutów", sc_html)}
  {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
  {sec("vs", "⚔️", "Pojedynek drużyn", versus(g) if a.get("ts") else "")}
  {sec("box", "📋", "Pełne statystyki", bx)}
@@ -699,7 +727,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.ovr{{display:flex;gap:18px}}.ovr b{{display:block;font-weight:800;font-size:18px}}.ovr span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}.ovr .mk{{color:var(--pc);font-style:normal}}.ovr .ms{{color:#8a94a6;font-style:normal}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -745,6 +773,8 @@ main,.wrap{{max-width:760px}}
   .then(function(t){{var m=t.match(/name="mb-version" content="([0-9]+)"/);if(m&&m[1]>me.content)location.replace(location.pathname+"?v="+m[1]+location.hash)}})
   .catch(function(){{}}).then(function(){{busy=0}})}}
  document.addEventListener("visibilitychange",chk);window.addEventListener("pageshow",chk);chk()}})();</script>
+<script>document.addEventListener("click",function(ev){{var b=ev.target.closest(".tomap");if(!b)return;var a=b.closest("article"),d=a&&a.querySelector("details.s-map");if(!d)return;d.open=true;
+var n=b.getAttribute("data-p");[].forEach.call(d.querySelectorAll(".sbtn button[data-p]"),function(x){{if(x.getAttribute("data-p")===n)x.click()}});d.scrollIntoView({{behavior:"smooth",block:"start"}})}});</script>
 <div id="sb" aria-hidden="true"><a href="#top"><i class="xs lgo" id="sba"></i><b id="sbat"></b><span id="sbs"></span><b id="sbht"></b><i class="xs lgo" id="sbh"></i></a></div>
 <script>/* pasek z wynikiem meczu, który właśnie czytasz */
 (function(){{var sb=document.getElementById("sb"),cur=null,G=[].slice.call(document.querySelectorAll("article.game")),tk=0;
