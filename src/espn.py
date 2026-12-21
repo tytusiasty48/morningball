@@ -269,7 +269,7 @@ def shots(sm):
             [q, clk, made, v, x * 10, y * 10 - 2, d, p["type"]["text"], is_a1])
     for p in box(sm):
         if p["name"] in out:
-            out[p["name"]].update(pts=p["pts"], ft="%d/%d" % (p["ftm"], p["fta"]))
+            out[p["name"]].update(pts=p["pts"], ft="%d/%d" % (p["ftm"], p["fta"]), pos=KNOWN_POS.get(p["name"], p["pos"]))
     return out
 
 
@@ -589,6 +589,188 @@ def season_highs(sm, top=8):
     return out
 
 
+# ---------------------------------------------------------------------------
+# PLAY-BY-PLAY (21.12): zwarty zapis WSZYSTKICH akcji meczu — materiał do nauki (końcówki z widoku trenera, symulacje rzutów)
+# i źródło krzywej meczu. Plik na noc: data/pbp/RRRR-MM-DD.json.gz (opis kolumn: data/pbp/README.md).
+PBP_COLS = ["q", "sec", "team", "type", "who", "pts_att", "made", "x", "y", "away", "home", "wp"]
+_NOEV = ("Substitution", "Timeout", "End Period", "End Game", "Jumpball", "Challenge", "Replay", "Ejection")
+_SM = {}  # espn_id -> summary z night(), żeby save_archive nie pobierało drugi raz
+
+
+def pbp_compact(sm):
+    """Mecz jako zwarta tabela akcji (kolumny PBP_COLS). Zwraca (mecz, {id typu: nazwa typu ESPN})."""
+    comp = sm["header"]["competitions"][0]
+    tid = {c["team"]["id"]: tri(c["team"]["abbreviation"]) for c in comp["competitors"]}
+    ha = {c["homeAway"]: tri(c["team"]["abbreviation"]) for c in comp["competitors"]}
+    players, idx = [], {}
+    for t in sm["boxscore"]["players"]:
+        for a in t["statistics"][0]["athletes"]:
+            ath = a["athlete"]
+            idx[ath["id"]] = len(players)
+            players.append([ath["id"], ath["displayName"], tri(t["team"]["abbreviation"]),
+                            (ath.get("position") or {}).get("abbreviation", ""), 1 if a.get("starter") else 0])
+    wp = {w["playId"]: w.get("homeWinPercentage") for w in sm.get("winprobability") or []}
+    types, rows = {}, []
+    for p in sm.get("plays", []):
+        ty = p["type"]
+        types[ty["id"]] = ty["text"].replace("\n", " ")
+        who = []
+        for x in p.get("participants", []):
+            aid = x["athlete"]["id"]
+            if aid not in idx:
+                idx[aid] = len(players)
+                players.append([aid, "", tid.get((p.get("team") or {}).get("id"), ""), "", 0])
+            who.append(idx[aid])
+        shot = bool(p.get("shootingPlay"))
+        co = p.get("coordinate") or {}
+        ok = shot and co.get("x") is not None and co["x"] > -100 and "Free Throw" not in ty["text"]
+        sec = _secs(p["clock"]["displayValue"])
+        w = wp.get(p["id"])
+        rows.append([p["period"]["number"], int(sec) if sec == int(sec) else round(sec, 1),
+                     tid.get((p.get("team") or {}).get("id"), ""), int(ty["id"]), who,
+                     (p.get("pointsAttempted") or (3 if "three point" in p.get("text", "").lower() else 2 if shot else 0)) if shot else 0,
+                     1 if (shot and p.get("scoringPlay")) else 0,
+                     co["x"] if ok else None, co["y"] if ok else None,
+                     p.get("awayScore", 0), p.get("homeScore", 0), round(w, 3) if w is not None else None])
+    fa, fh = (rows[-1][9], rows[-1][10]) if rows else (0, 0)
+    close = 0
+    for r in rows:  # wyrównana końcówka: ostatnie 2 min 4. kwarty przy różnicy ≤ 5 albo dogrywka
+        if (r[0] == 4 and r[1] <= 120 and abs(r[9] - r[10]) <= 5) or r[0] > 4:
+            close = 1
+            break
+    pts = {ha.get("away"): 0, ha.get("home"): 0}
+    for r in rows:
+        if r[6] and r[2] in pts:
+            pts[r[2]] += r[5]
+    check = 1 if [pts[ha.get("away")], pts[ha.get("home")]] == [fa, fh] else 0  # ok. 3% meczów: błędy kolejności/punktów u ESPN
+    game = {"id": comp.get("id") or sm["header"].get("id"), "date": comp.get("date", ""), "away": ha.get("away"), "home": ha.get("home"),
+            "final": [fa, fh], "close": close, "check": check, "players": players, "plays": rows}
+    return game, types
+
+
+def _el(q, sec):
+    """Czas od początku meczu w sekundach (kwarty po 12 min, dogrywki po 5)."""
+    return (q - 1) * 720 + 720 - sec if q <= 4 else 2880 + (q - 5) * 300 + 300 - sec
+
+
+def _when(q, sec, last_q):
+    if q == last_q and q >= 4 and sec < 60:
+        return "%d s przed końcem" % max(1, round(sec))
+    m = "%d:%02d" % (int(sec) // 60, int(sec) % 60)
+    if q <= 4:
+        return "%d. kwarta, %s" % (q, m)
+    return ("dogrywka, %s" % m) if q == 5 else ("%d. dogrywka, %s" % (q - 4, m))
+
+
+# rodzaj rzutu po polsku: (słowo w typie ESPN, „trafia …”, „nie trafia …”)
+_SHOT_PL = [("Free Throw", "trafia rzut wolny", "nie trafia rzutu wolnego"),
+            ("Heave", "trafia z połowy boiska", "nie trafia z połowy boiska"),
+            ("Dunk", "kończy wsadem", "nie trafia wsadu"),
+            ("Tip", "dobija piłkę", "nie trafia dobitki"), ("Putback", "dobija piłkę", "nie trafia dobitki"),
+            ("Hook", "trafia rzutem hakiem", "nie trafia rzutu hakiem"),
+            ("Layup", "kończy dwutaktem", "nie trafia dwutaktu"), ("Finger Roll", "kończy dwutaktem", "nie trafia dwutaktu")]
+
+
+def opis(r, prev, game, types):
+    """Akcja po polsku z danych (bez angielskiego opisu ESPN). r/prev = wiersze PBP_COLS (prev: akcja przed nią)."""
+    q, sec, team, ty, who, pa, made = r[:7]
+    tt = types.get(str(ty), "")
+    nm = lambda i: game["players"][i][1] if i < len(game["players"]) else ""
+    p0 = nm(who[0]) if who else ""
+    p1 = nm(who[1]) if len(who) > 1 else ""
+    if pa:
+        if pa == 3 and "Free Throw" not in tt:
+            hit, miss = "trafia trójkę", "nie trafia trójki"
+        else:
+            hit, miss = next(((h, m) for k, h, m in _SHOT_PL if k in tt), ("trafia z półdystansu", "nie trafia z półdystansu"))
+        if made:
+            return "%s %s" % (p0, hit) + ((" (asysta: %s)" % p1) if p1 and "Free Throw" not in tt else "")
+        if p1:
+            return "blok: %s (rzucał %s)" % (p1, p0)
+        own, opp = (prev[9], prev[10]) if team == game["away"] else (prev[10], prev[9])
+        gap = opp - own  # ile brakowało przed rzutem
+        tail = " na remis" if gap > 0 and pa == gap else (" na prowadzenie" if 0 <= gap < pa else "")
+        return "%s %s%s" % (p0, miss, tail)
+    if "Turnover" in tt or "Traveling" in tt:
+        return ("przechwyt: %s (strata: %s)" % (p1, p0)) if p1 else ("strata: %s" % (p0 or team))
+    if "Rebound" in tt:
+        kind = "w ataku" if "Offensive" in tt else "w obronie"
+        return ("zbiórka %s: %s" % (kind, p0)) if p0 else ("zbiórka %s (%s)" % (kind, team))
+    if "Foul" in tt:
+        return "faul: %s" % (p0 or team)
+    return p0 or team
+
+
+def wp_curve(game, types, min_low=0.35):
+    """Krzywa szans na zwycięstwo (model ESPN) do sekcji „Przebieg meczu”.
+    ESPN ma pojedyncze błędne wiersze (np. 58% przy +3 i 0,0 s, skoki przy końcach kwart i zmianach), więc:
+    bierzemy tylko prawdziwe akcje (bez zmian, przerw, końców kwart), mediana z 5 kolejnych wartości, ostatni punkt = wynik.
+    Zwraca None, gdy ESPN nie ma danych."""
+    rows = game["plays"]
+    ev = [i for i, r in enumerate(rows) if r[11] is not None and not any(k in types.get(str(r[3]), "") for k in _NOEV)]
+    if len(ev) < 50:
+        return None
+    raw = [rows[i][11] for i in ev]
+    med = [sorted(raw[max(0, k - 2):k + 3])[len(raw[max(0, k - 2):k + 3]) // 2] for k in range(len(raw))]
+    fa, fh = game["final"]
+    if fa == fh:
+        return None
+    home_won = fh > fa
+    med[-1] = 1.0 if home_won else 0.0
+    W = [m if home_won else 1 - m for m in med]
+    last_q = max(r[0] for r in rows)
+    T = _el(last_q, 0)
+    pts = []
+    for k, i in enumerate(ev):
+        r = rows[i]
+        t = round(_el(r[0], r[1]))
+        if pts and k < len(ev) - 1 and abs(med[k] - pts[-1][1] / 1000) < 0.004 and (r[9], r[10]) == tuple(pts[-1][2:]):
+            continue
+        pts.append([t, round(med[k] * 1000), r[9], r[10]])
+    pts.insert(0, [0, pts[0][1], 0, 0])
+
+    def at(k):
+        i = ev[k]
+        r = rows[i]
+        prev = rows[i - 1] if i else r
+        return {"t": round(_el(r[0], r[1])), "w": round(med[k] * 1000), "when": _when(r[0], r[1], last_q),
+                "txt": opis(r, prev, game, types), "a": r[9], "h": r[10]}
+
+    win = game["home"] if home_won else game["away"]
+
+    def fav(r):  # akcja sprzyjająca zwycięzcy (ESPN czasem przypisuje zmianę szans akcji obok — to odsiewa absurdy)
+        tt = types.get(str(r[3]), "")
+        if r[5]:
+            return (r[6] == 1) == (r[2] == win)  # jego trafienie albo pudło rywala
+        if "Turnover" in tt or "Traveling" in tt:
+            return r[2] not in ("", win)
+        if "Rebound" in tt:
+            return r[2] == win
+        return False
+    cand = [k for k in range(1, len(W) - 1) if fav(rows[ev[k]])] or list(range(1, len(W) - 1))
+    k = max(cand, key=lambda k: W[k] - W[k - 1])
+    key = dict(at(k), w0=round(W[k - 1] * 100), w1=round(W[k] * 100))
+    lead, lk = None, None  # kosz, po którym zwycięzca prowadził już do końca
+    for k2, i in enumerate(ev):
+        r = rows[i]
+        d = (r[10] - r[9]) * (1 if home_won else -1)
+        if d > 0 and lk is None and r[6]:
+            lk = k2
+        if d <= 0:
+            lk = None
+    if lk is not None and lk != k:
+        lead = at(lk)
+    kl = min(range(len(W) - 1), key=lambda k: W[k])
+    low = dict(at(kl), pct=round(W[kl] * 100)) if W[kl] < min_low else None
+    return {"T": T, "p": ";".join(",".join(map(str, x)) for x in pts), "winner": win,
+            "key": key, "lead": lead, "low": low}
+
+
+def wp_for(sm):
+    gm, types = pbp_compact(sm)
+    return wp_curve(gm, types)
+
+
 def night(date):
     """Surowe dane całej nocy (data USA RRRRMMDD). Zwraca (d, raporty) — d w schemacie build.py bez części redakcyjnej."""
     games, reports = [], {}
@@ -596,6 +778,7 @@ def night(date):
         if not ev["status"]["type"].get("completed"):
             continue
         sm = summary(ev["id"])
+        _SM[ev["id"]] = sm
         g = {"espn_id": ev["id"], "away": team_side(sm, "away"), "home": team_side(sm, "home")}
         nq = len(g["away"]["q"])
         g["status"] = PL_STATUS.get(nq, "Po %d dogrywkach" % (nq - 4))
@@ -635,7 +818,7 @@ def night(date):
                     if n >= 2:
                         p["back"] = n
         games.append(g)
-    d = {"date": date, "games": games}
+    d = {"date": date, "iso": "%s-%s-%s" % (date[:4], date[4:6], date[6:]), "games": games}
     try:  # mecze nadchodzącej nocy (data USA + 1 dzień), godziny po polsku
         from datetime import datetime, timedelta
         d["tonight"] = tonight((datetime.strptime(date, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d"))
@@ -719,4 +902,67 @@ def save_archive(d, iso_date, path):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
         json.dump(archive(d, iso_date), f, ensure_ascii=False, separators=(",", ":"))
+    try:  # play-by-play obok archiwum (data/pbp/); błąd tutaj nigdy nie blokuje publikacji
+        pdir = os.path.join(os.path.dirname(path) or ".", "pbp")
+        before = count_close(pdir, skip=iso_date)
+        save_pbp([g.get("espn_id") for g in d["games"]], iso_date, os.path.join(pdir, iso_date + ".json.gz"))
+        msg = pbp_milestone(before, count_close(pdir))
+        if msg:
+            print("MorningBall MILESTONE: " + msg)
+    except Exception as ex:
+        print("pbp: nie zapisano (%s)" % ex)
     return path
+
+
+PBP_ABOUT = ("Play-by-play ESPN, jeden wiersz = jedna akcja. q kwarta (5+ = dogrywki), sec sekundy do końca kwarty, team drużyna akcji, "
+             "type id typu (nazwy w types), who indeksy w players [id ESPN, nazwisko, drużyna, pozycja, w pierwszej piątce], "
+             "pts_att za ile był rzut (0 = nie rzut), made celny, x/y miejsce rzutu w stopach (x 0-50 w poprzek, kosz x=25; y od linii końcowej), "
+             "away/home wynik po akcji, wp szansa gospodarzy wg ESPN (surowa). close=1: wyrównana końcówka (2 min, różnica ≤ 5) albo dogrywka. "
+             "check=1: suma punktów z akcji = wynik końcowy (ok. 3% meczów ESPN ma drobne błędy kolejności/punktów — przy analizie odfiltruj check=0).")
+PBP_GOAL = 300  # wyrównanych końcówek = „dobry materiał” do nauki (widok trenera, symulacje rzutów)
+
+
+def save_pbp(eids, iso_date, path):
+    import gzip, os
+    games, types = [], {}
+    for eid in eids:
+        if not eid:
+            continue
+        gm, ty = pbp_compact(_SM.get(eid) or summary(eid))
+        games.append(gm)
+        types.update(ty)
+    if not games:
+        return None
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        json.dump({"v": 1, "date": iso_date, "about": PBP_ABOUT, "cols": PBP_COLS, "types": types, "games": games},
+                  f, ensure_ascii=False, separators=(",", ":"))
+    return path
+
+
+def load_pbp(path):
+    """Do nauki: wczytaj noc z data/pbp. Przykład: n = load_pbp("data/pbp/2026-12-20.json.gz"); n["games"][0]["plays"][:5]"""
+    import gzip
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def count_close(pdir, skip=None):
+    """Ile wyrównanych końcówek jest już w data/pbp (skip = noc, którą właśnie nadpisujemy)."""
+    import glob, os
+    n = 0
+    for p in glob.glob(os.path.join(pdir, "*.json.gz")):
+        if skip and os.path.basename(p).startswith(skip):
+            continue
+        try:
+            n += sum(g.get("close", 0) for g in load_pbp(p)["games"])
+        except Exception:
+            pass
+    return n
+
+
+def pbp_milestone(before, after):
+    if before < PBP_GOAL <= after:
+        return ("w danych play-by-play jest już %d wyrównanych końcówek — to dobry materiał do nauki "
+                "(końcówki z widoku trenera, symulacje rzutów); napisz, kiedy chcesz zacząć." % after)
+    return None

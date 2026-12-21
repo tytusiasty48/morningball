@@ -1,7 +1,7 @@
 """MorningBall scroll: night.json -> index.html (jedna strona do porannego przewijania)."""
 import json
 import os
-import re, html, sys, colorsys
+import re, html, sys, colorsys, random
 
 C = {
     "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#2B2B2B", "#777D84"),
@@ -159,6 +159,60 @@ def pog(g):
 <div class="pgs">{"".join(tiles)}</div>
 {tomap}
 </div>'''
+
+
+def curve(g):
+    """Sekcja „Przebieg meczu” (21.12): szanse na zwycięstwo minuta po minucie (model ESPN, oczyszczony w espn.wp_curve),
+    akcja meczu, prowadzenie na stałe, najniższy punkt zwycięzcy. Dotyk/mysz: suwak z czasem, wynikiem i szansami."""
+    c = g.get("wp")
+    if not c:
+        return ""
+    A, H = g["away"]["t"], g["home"]["t"]
+    ca, ch = pairv(A, H)
+    T, VW, top, bot = c["T"], 400.0, 4.0, 146.0
+    yc = (top + bot) / 2
+    pts = [list(map(int, x.split(","))) for x in c["p"].split(";")]
+    X = lambda t: round(t / T * VW, 1)
+    Y = lambda w: round(yc - (w - 500) / 500.0 * (yc - top), 1)
+    line = " ".join("%s,%s" % (X(p[0]), Y(p[1])) for p in pts)
+    area = "M0,%s L%s L%s,%s Z" % (yc, line, X(pts[-1][0]), yc)
+    gid = (A + "-" + H).lower()
+    qs = [720, 1440, 2160] + [2880 + 300 * i for i in range(max(0, (T - 2880) // 300))]
+    grid = "".join('<line x1="%s" x2="%s" y1="0" y2="150" stroke="#ffffff22" stroke-dasharray="2 4"/>' % (X(t), X(t)) for t in qs)
+    labs = [(360, "Q1"), (1080, "Q2"), (1800, "Q3"), (2520, "Q4")] + \
+           [(2880 + 150 + 300 * i, "OT" if i == 0 else "OT%d" % (i + 1)) for i in range(max(0, (T - 2880) // 300))]
+    ql = "".join('<span style="left:%.2f%%">%s</span>' % (100.0 * t / T, l) for t, l in labs)
+    win = c["winner"]
+    wn = NAMES.get(win, win)
+    sc = lambda m: "%s %d:%d %s" % (A, m["a"], m["h"], H)
+    marks, items = [], []
+    for kind, m in (("n", c.get("low")), ("l", c.get("lead")), ("k", c.get("key"))):
+        if not m:
+            continue
+        r = {"k": 6, "l": 5, "n": 4.5}[kind]
+        marks.append('<circle class="mk%s" cx="%s" cy="%s" r="%s"/>' % (kind, min(VW - r - 1, max(r + 1, X(m["t"]))), Y(m["w"]), r))
+        if kind == "k":
+            body = "<b>Akcja meczu</b> · %s · %s · %s · szanse %s %d%% → %d%%" % (e(m["when"]), e(m["txt"]), sc(m), e(wn), m["w0"], m["w1"])
+            if not c.get("lead"):
+                body = body.replace("<b>Akcja meczu</b>", "<b>Akcja meczu</b> (od niej prowadzili do końca)", 1)
+        elif kind == "l":
+            body = "<b>Prowadzenie na stałe</b> · %s · %s · %s" % (e(m["when"]), e(m["txt"]), sc(m))
+        else:
+            body = "<b>Najniżej</b> · %s mieli tylko %d%% szans · %s · %s" % (e(wn), m["pct"], e(m["when"]), sc(m))
+        items.append((m["t"], '<li><i class="wd wd-%s"></i>%s</li>' % (kind, body)))
+    items.sort()
+    return (f'''<div class="blk"><div class="wpc" data-p="{c["p"]}" data-t="{T}" data-a="{A}" data-h="{H}">
+<div class="wpw"><svg viewBox="0 0 400 150" role="img" aria-label="Szanse na zwycięstwo w trakcie meczu">
+<defs><path id="wa-{gid}" d="{area}"/><clipPath id="wt-{gid}"><rect x="0" y="0" width="400" height="{yc}"/></clipPath><clipPath id="wb-{gid}"><rect x="0" y="{yc}" width="400" height="{150 - yc}"/></clipPath></defs>
+<rect x="0" y="0" width="400" height="{yc}" fill="{ch}" opacity=".08"/><rect x="0" y="{yc}" width="400" height="{150 - yc}" fill="{ca}" opacity=".08"/>
+{grid}<line x1="0" x2="400" y1="{yc}" y2="{yc}" stroke="#ffffff55" stroke-dasharray="3 3"/>
+<use href="#wa-{gid}" fill="{ch}" opacity=".6" clip-path="url(#wt-{gid})"/><use href="#wa-{gid}" fill="{ca}" opacity=".6" clip-path="url(#wb-{gid})"/>
+<polyline points="{line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+{"".join(marks)}<line class="wcur" x1="0" x2="0" y1="0" y2="150" stroke="#fff" stroke-width="1"/></svg>
+<span class="wl h">{logo(H, "xs")}</span><span class="wl a">{logo(A, "xs")}</span><div class="wtip"></div></div>
+<div class="wpq">{ql}</div></div>
+<ul class="wpk">{"".join(x for _, x in items)}</ul>
+<p class="wpn">Szanse na zwycięstwo według modelu ESPN (wygładzone). Przesuń palcem po wykresie, żeby zobaczyć wynik w danej chwili.</p></div>''')
 
 
 def momentum(g):
@@ -343,6 +397,102 @@ def scorer(g, name, p, top_pts):
     return p["pts"] * max(0.85, min(1.2, ts / 0.58)) + 0.5 * cl
 
 
+COURT = """<rect x="-250" y="-47.5" width="500" height="367.5" fill="#101521"/>
+<g fill="none" stroke="#3b4558" stroke-width="2">
+<rect x="-80" y="-47.5" width="160" height="190" fill="#151c2b"/><line x1="-60" x2="-60" y1="-47.5" y2="142.5"/><line x1="60" x2="60" y1="-47.5" y2="142.5"/>
+<path d="M-60,142.5 A60,60 0 0 0 60,142.5"/><path d="M-60,142.5 A60,60 0 0 1 60,142.5" stroke-dasharray="7 7"/>
+<path d="M-40,0 A40,40 0 0 0 40,0"/><line x1="-30" x2="30" y1="-7.5" y2="-7.5" stroke="#8c97a8" stroke-width="3"/>
+<circle cx="0" cy="0" r="7.5" stroke="#ff7a3d" stroke-width="2.5"/>
+<line x1="-220" x2="-220" y1="-47.5" y2="89.5"/><line x1="220" x2="220" y1="-47.5" y2="89.5"/>
+<path d="M-220,89.5 A237.5,237.5 0 0 0 220,89.5"/>
+<rect x="-250" y="-47.5" width="500" height="367.5" stroke="#4a5568"/></g>"""
+
+
+PL_MONTHS = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "czerwca": 6, "lipca": 7, "sierpnia": 8,
+             "września": 9, "października": 10, "listopada": 11, "grudnia": 12}
+
+
+def night_key(d):
+    """Data nocy RRRR-MM-DD (d["iso"] z espn.night; zapasowo z „20 grudnia” + rok)."""
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", str(d.get("iso", ""))):
+        return d["iso"]
+    if re.match(r"^\d{8}$", str(d.get("date", ""))):
+        s = d["date"]
+        return "%s-%s-%s" % (s[:4], s[4:6], s[6:])
+    import datetime as _dt
+    m = re.match(r"^(\d{1,2}) (\w+)", str(d.get("date", "")))
+    now = _dt.date.today()
+    if m and m.group(2) in PL_MONTHS:
+        mo = PL_MONTHS[m.group(2)]
+        y = now.year - 1 if (mo == 12 and now.month == 1) else now.year
+        return "%04d-%02d-%02d" % (y, mo, int(m.group(1)))
+    return now.isoformat()
+
+
+def quiz(d):
+    """☕ Zagadka na kawę (21.12): mapa rzutów bez nazwiska, 3 odpowiedzi. Losowanie stałe dla danej nocy (ziarno = data),
+    więc ponowny przebieg daje tę samą zagadkę. Odpowiedzi: jedna o podobnym profilu rzutów (trudna) i jedna o innym
+    (do wyeliminowania z mapy) — da się zgadnąć, czytając mapę. Wszystko z danych nocy, nic dopisanego."""
+    if d.get("quiz") is False:
+        return ""
+    try:
+        key = night_key(d)
+        cands = []
+        for g in d["games"]:
+            gid = (g["away"]["t"] + "-" + g["home"]["t"]).lower()
+            for n, p in map_players(g).items():
+                s = p["shots"]
+                if len(s) < 10:
+                    continue
+                fga = len(s)
+                cands.append({"n": n, "t": p["t"], "g": gid, "fga": fga, "p": p, "game": g,
+                              "th": sum(1 for r in s if r[3] == 3) / fga,
+                              "rim": sum(1 for r in s if r[3] == 2 and r[6] <= 4) / fga})
+        if len(cands) < 3:
+            return ""
+        rnd = random.Random("morningball-quiz-" + key)
+        pool = [c for c in cands if c["fga"] >= 12] or cands
+        ans = rnd.choice(sorted(pool, key=lambda c: c["n"]))
+        prof = lambda c: abs(c["th"] - ans["th"]) + abs(c["rim"] - ans["rim"])
+        others = [c for c in cands if c["g"] != ans["g"] and c["n"] != ans["n"]]
+        sim = [c for c in others if 0.6 <= c["fga"] / ans["fga"] <= 1.6] or others
+        if len(others) < 2:
+            others = [c for c in cands if c["n"] != ans["n"]]
+            sim = others
+        near = min(sim, key=lambda c: (prof(c), c["n"]))
+        rest = [c for c in (sim if len(sim) > 1 else others) if c["n"] != near["n"] and c["t"] != near["t"]] or \
+               [c for c in others if c["n"] != near["n"]]
+        far = max(rest, key=lambda c: (prof(c), c["n"]))
+        opts = [ans, near, far]
+        rnd.shuffle(opts)
+        ai = opts.index(ans)
+        p, g = ans["p"], ans["game"]
+        dots_x = "".join('<path d="M%s,%sl10,10m0,-10l-10,10" stroke="#8c97a8" stroke-width="3.2" stroke-linecap="round"/>'
+                         % (round(r[4] - 5, 1), round(r[5] - 5, 1)) for r in p["shots"] if not r[2])
+        dots_o = "".join('<circle cx="%s" cy="%s" r="7.5" fill="#ffb547" stroke="#0b0d12" stroke-width="1.5"/>'
+                         % (round(r[4], 1), round(r[5], 1)) for r in p["shots"] if r[2])
+        fgm = sum(1 for r in p["shots"] if r[2])
+        tpa = sum(1 for r in p["shots"] if r[3] == 3)
+        tpm = sum(1 for r in p["shots"] if r[3] == 3 and r[2])
+        pos = POS_PL.get(p.get("pos", ""), "")
+        hint = ((pos + " · ") if pos else "") + "%d pkt, %d/%d z gry" % (p["pts"], fgm, len(p["shots"]))
+        A, H = g["away"]["t"], g["home"]["t"]
+        btns = "".join('<button type="button" data-i="%d">%s</button>' % (i, e(o["n"])) for i, o in enumerate(opts))
+        reveal = ('<div class="qwho">%s<div><b>%s</b> <span>%s</span><small>%d PTS · %d/%d FG · %d/%d 3PT</small></div></div>'
+                  '<a class="qgo" href="#%s">Zobacz mecz %s–%s ↓</a>'
+                  % (logo(ans["t"], "xs"), e(ans["n"]), e(NAMES.get(ans["t"], ans["t"])), p["pts"], fgm, len(p["shots"]), tpm, tpa,
+                     e(ans["g"]), e(NAMES.get(A, A)), e(NAMES.get(H, H))))
+        return f'''<section class="quiz"><div class="qz" data-k="{key}" data-a="{ai}">
+<span class="qk">☕ Zagadka na kawę</span><h3>Czyja to mapa rzutów?</h3>
+<div class="qg"><svg viewBox="-250 -47.5 500 367.5" class="court" role="img" aria-label="Mapa rzutów bez nazwiska: {len(p["shots"])} rzutów z gry">{COURT}{dots_x}{dots_o}</svg>
+<div class="qo">{btns}<button type="button" class="qhint">💡 Podpowiedź</button><span class="qht" hidden>{e(hint)}</span></div></div>
+<div class="qleg"><span><i class="qm"></i>celny</span><span><i class="qx">×</i>pudło</span><span>{len(p["shots"])} rzutów z gry, bez wolnych</span></div>
+<div class="qr" hidden><p class="qv"></p>{reveal}<p class="qs"></p></div></div></section>'''
+    except Exception as ex:  # zagadka nigdy nie może zepsuć strony
+        print("quiz: pominięta (%s)" % ex, file=sys.stderr)
+        return ""
+
+
 def map_players(g):
     """Zawodnicy na mapie rzutów: {nazwa: dane rzutów}."""
     sc = g.get("shots")
@@ -382,18 +532,10 @@ def shotchart(g):
     btns = "".join('<button type="button" data-p="%s"%s>%s</button>' % (e(n), ' class="on"' if i == 0 else "", e(n.split(" ", 1)[-1]))
                    for i, n in enumerate(names))
     # boisko: jednostki NBA (1/10 stopy), kosz w (0,0); widok od linii końcowej do ~32 stóp
-    court = """<rect x="-250" y="-47.5" width="500" height="367.5" fill="#101521"/>
-<g fill="none" stroke="#3b4558" stroke-width="2">
-<rect x="-80" y="-47.5" width="160" height="190" fill="#151c2b"/><line x1="-60" x2="-60" y1="-47.5" y2="142.5"/><line x1="60" x2="60" y1="-47.5" y2="142.5"/>
-<path d="M-60,142.5 A60,60 0 0 0 60,142.5"/><path d="M-60,142.5 A60,60 0 0 1 60,142.5" stroke-dasharray="7 7"/>
-<path d="M-40,0 A40,40 0 0 0 40,0"/><line x1="-30" x2="30" y1="-7.5" y2="-7.5" stroke="#8c97a8" stroke-width="3"/>
-<circle cx="0" cy="0" r="7.5" stroke="#ff7a3d" stroke-width="2.5"/>
-<line x1="-220" x2="-220" y1="-47.5" y2="89.5"/><line x1="220" x2="220" y1="-47.5" y2="89.5"/>
-<path d="M-220,89.5 A237.5,237.5 0 0 0 220,89.5"/>
-<rect x="-250" y="-47.5" width="500" height="367.5" stroke="#4a5568"/></g>"""
+
     return f'''<div class="blk shot" data-shots='{e(json.dumps(data, ensure_ascii=False))}'>
 <h4>Mapa rzutów <small>▶ odtwarza rzuty po kolei</small></h4><div class="sbtn">{btns}<button type="button" class="rp" aria-label="Odtwórz animację">▶ Odtwórz</button></div>
-<div class="sgrid"><svg viewBox="-250 -47.5 500 367.5" class="court" role="img" aria-label="Mapa rzutów">{court}<g class="dots"></g><g class="fly"></g></svg>
+<div class="sgrid"><svg viewBox="-250 -47.5 500 367.5" class="court" role="img" aria-label="Mapa rzutów">{COURT}<g class="dots"></g><g class="fly"></g></svg>
 <div class="spanel"><div class="snm"></div><div class="sbig"><div><b class="v-pts">0</b><small>PTS</small></div><div><b class="v-fg">0/0</b><small>FG</small></div><div><b class="v-3p">0/0</b><small>3PT</small></div><div><b class="v-ft">0/0</b><small>FT</small></div></div>
 <div class="zones"></div><div class="tick"></div>
 <div class="leg"><span><i class="m2"></i>celny za 2</span><span><i class="m3"></i>celny za 3</span><span><i class="mx">×</i>pudło</span></div></div></div></div>'''
@@ -476,6 +618,7 @@ def card(g):
  {note}
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
+ {sec("wp", "📈", "Przebieg meczu", curve(g))}
  {sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
@@ -637,7 +780,7 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 <section class="top"><small>MorningBall · {e(d["date"])} · {len(games)} {e(d.get("games_word","mecze"))}</small>
 <h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}</section>
 {alerts(d)}
-<nav class="nav">{nav}</nav>\n{night(d)}
+<nav class="nav">{nav}</nav>\n{quiz(d)}\n{night(d)}
 <style>
 main{{max-width:720px;margin:auto;padding:0}}
 .game{{background:var(--card);border-radius:18px;margin:16px 0;overflow:hidden;border:1px solid var(--line)}}
@@ -697,7 +840,7 @@ main{{max-width:720px;margin:auto;padding:0}}
 footer{{max-width:720px;margin:auto;padding:0 16px;color:var(--mut);font-size:13px}}footer:empty{{display:none}}
 
 /* — wygląd v2: bez zaokrągleń, mocniejsze sekcje w barwach drużyn — */
-*{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i{{border-radius:50%!important}}
+*{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i,.wd,.qm{{border-radius:50%!important}}
 main,.wrap{{max-width:760px}}
 .game{{margin:0;border:0;border-top:6px solid var(--cw);background:#10141c}}
 .game header{{margin:0;padding:18px 14px}}
@@ -729,7 +872,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:18px;margin-top:3px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:18px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wd{{position:absolute;left:0;top:5px;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1.5px #0b0d12}}.wd-k{{background:#fbbf24}}.wd-l{{background:#fff}}.wd-n{{background:#f87171}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -788,6 +931,26 @@ var n=b.getAttribute("data-p");[].forEach.call(d.querySelectorAll(".sbtn button[
    sb.style.background="linear-gradient(100deg,"+hit.dataset.ga+" 0%,"+hit.dataset.ga+" 28%,"+hit.dataset.gh+" 72%,"+hit.dataset.gh+" 100%)";
    sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
  window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
+<script>/* przebieg meczu: suwak (dotyk przesuwa w poziomie, pionowe przewijanie działa dalej) */
+(function(){{function fm(t,T){{var q,r;if(t<2880){{q=Math.floor(t/720)+1;r=q*720-t}}else{{var o=Math.min(Math.floor((t-2880)/300),Math.max(0,Math.floor((T-2880)/300)-1));q=5+o;r=2880+(o+1)*300-t}}
+var l=q<=4?"Q"+q:(q===5?"OT":"OT"+(q-4)),m=Math.floor(r/60),s=Math.floor(r%60);return l+" "+m+":"+(s<10?"0":"")+s}}
+document.querySelectorAll(".wpc").forEach(function(w){{var P=w.getAttribute("data-p").split(";").map(function(x){{return x.split(",").map(Number)}}),T=+w.getAttribute("data-t"),A=w.getAttribute("data-a"),H=w.getAttribute("data-h");
+var sv=w.querySelector("svg"),cur=w.querySelector(".wcur"),tip=w.querySelector(".wtip"),hd=null;
+function show(ev){{var r=sv.getBoundingClientRect();if(!r.width)return;var f=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width)),t=f*T,lo=0,hi=P.length-1;
+while(lo<hi){{var md=(lo+hi+1)>>1;if(P[md][0]<=t)lo=md;else hi=md-1}}var p=P[lo],x=(f*400).toFixed(1);cur.setAttribute("x1",x);cur.setAttribute("x2",x);cur.style.opacity=.85;
+tip.textContent=fm(t,T)+" · "+A+" "+p[2]+":"+p[3]+" "+H+" · "+(p[1]>=500?H+" "+Math.round(p[1]/10):A+" "+Math.round((1000-p[1])/10))+"%";tip.style.opacity=1;
+var tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(r.width-tw,f*r.width-tw/2))+"px";clearTimeout(hd);hd=setTimeout(function(){{cur.style.opacity=0;tip.style.opacity=0}},2500)}}
+sv.addEventListener("pointerdown",show);sv.addEventListener("pointermove",show)}})}})();</script>
+<script>/* ☕ zagadka: wynik zapamiętany w tej przeglądarce, seria trafionych dni z rzędu */
+(function(){{var z=document.querySelector(".qz");if(!z)return;var K=z.getAttribute("data-k"),A=+z.getAttribute("data-a"),bs=z.querySelectorAll(".qo button[data-i]"),r=z.querySelector(".qr"),hb=z.querySelector(".qhint"),ht=z.querySelector(".qht");
+function ld(){{try{{return JSON.parse(localStorage.getItem("mbquiz")||"{{}}")||{{}}}}catch(e){{return{{}}}}}}function sv(o){{try{{localStorage.setItem("mbquiz",JSON.stringify(o))}}catch(e){{}}}}
+function prev(k){{var d=new Date(k+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}}
+function done(i,fresh){{var s=ld(),ok=i===A;bs.forEach(function(b){{var j=+b.getAttribute("data-i");b.disabled=true;if(j===A)b.classList.add("ok");else if(j===i)b.classList.add("no")}});
+if(fresh){{s.streak=ok?((s.last===prev(K)&&s.lastok)?(s.streak||0)+1:1):0;s.last=K;s.lastok=ok;s.ans=s.ans||{{}};s.ans[K]=i;var ks=Object.keys(s.ans).sort();while(ks.length>30)delete s.ans[ks.shift()];sv(s)}}
+z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem — to on:";var n=(s.last===K&&s.lastok)?(s.streak||0):0;
+z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
+bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
+var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
 <script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>
 </body></html>'''
 

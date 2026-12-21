@@ -23,7 +23,7 @@ nie szukaj go i nie proś o niego).
    - `rep` = kontrola sum (PTS = wynik, kwarty = wynik, FG/3PM, minuty, rzuty = FGA/FGM). Każdy błąd zbadaj i popraw; jeśli się nie da,
      usuń dany element (np. mapę). Nie publikuj sprzecznych liczb.
    - Mecz: `away`/`home` (t, s, q, box, dnp z powodem, ts = [pomalowane, 3PM, 3PA, kontry, ławka, REB, TO], record, `_streak`), `status`,
-     `shots`, `pog` (karta „Gracz meczu”), `_facts` (quarters, runs, max_lead, lead_changes, season_highs, ejections), `_ctx`, `_inj`.
+     `shots` (z pozycją `pos`), `pog` (karta „Gracz meczu”), `iso` (data nocy RRRR-MM-DD — zostaw), `_facts` (quarters, runs, max_lead, lead_changes, season_highs, ejections), `_ctx`, `_inj`.
      Pola z `_` są tylko dla Ciebie. ❄️/🩹/🔥, double-double, mapy rzutów, obniżanie oceny blowoutów — build.py robi sam.
 3. Poprzednia strona (bez powtórek): przeczytaj `<repo>/index.html` (ostatnia noc). Wypisz jej alerty (`.al`) i adresy klipów.
    Nie powtarzaj alertu o tym samym wydarzeniu (chyba że jest nowy fakt — wtedy „Aktualizacja: …”) ani wczorajszych klipów.
@@ -57,16 +57,24 @@ nie szukaj go i nie proś o niego).
      Lepiej 0 klipów niż slop. Nie szukaj klipów innymi drogami.
    - Mecz bez klipu: zanotuj przyczynę w podsumowaniu sesji. `potd` = najlepsza akcja nocy {t, title, url, ch}.
 6. `python3 src/build.py night.json index.html`. Jeśli jest playwright: 390 px bez przewijania w bok, brak błędów JS.
-7. Archiwum: `espn.save_archive(d, "RRRR-MM-DD", "<repo>/data/RRRR-MM-DD.json")` (po części redakcyjnej).
+7. Archiwum: `espn.save_archive(d, "RRRR-MM-DD", "<repo>/data/RRRR-MM-DD.json")` (po części redakcyjnej). Zapisuje też
+   play-by-play nocy do `<repo>/data/pbp/RRRR-MM-DD.json.gz` (materiał do nauki użytkownika). Jeśli wypisze linię
+   `MorningBall MILESTONE: …`, przepisz ją jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
-   - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json` i `data/yt/…json`.
+   - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json` i `data/pbp/…json.gz`.
      Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`, `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` z `index.html` i `data/RRRR-MM-DD.json`,
      `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny tytuł. Nie zmieniaj udostępniania.
 9. Mail (Gmail `send_message`, adres z polecenia zadania): jeden, temat „MorningBall · <data> 🏀”, 1–2 zdania + link
-   https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej.
+   https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej — poza zdaniem z linii MILESTONE (krok 7), gdy się pojawi.
 
 ## Ściąga techniczna
+- ☕ Zagadka na kawę (od 22.12, na górze strony): build.py sam losuje mapę rzutów bez nazwiska i 3 odpowiedzi z danych nocy
+  (ziarno = data, więc ponowny przebieg daje tę samą zagadkę). Nic nie dopisuj; nie usuwaj pola `iso` z danych espn.night.
+  Przy nocy z jednym meczem zagadki nie ma. Wynik i serię dni pamięta przeglądarka użytkownika.
+- 📈 Przebieg meczu (prototyp 21.12, czeka na decyzję użytkownika): `g["wp"] = espn.wp_for(sm)` rysuje krzywą szans. NIE dodawaj
+  jej sam, dopóki ta linijka nie zmieni się na „włączone”.
+- Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.
 - And-one: celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie.
 - Gracz meczu (liczy espn.pog, nie Claude): Game Score × poprawka na skuteczność TS% (0,85–1,2) × 1,1 dla zwycięzców; do Game Score doliczana wartość w clutchu (ostatnie 5 min, różnica ≤ 12; strata w clutchu liczy się podwójnie: −1 w Game Score i −1 w clutchu) — nie oficjalny wybór NBA; średnie sprzed meczu; pozycja z `espn.role()`, poprawki użytkownika w `espn.KNOWN_POS`.
