@@ -29,7 +29,7 @@ nie szukaj go i nie proś o niego).
    - `date` („18 grudnia”), `headline` (najmocniejsza historia nocy), `sub` (1–2 zdania).
    - Mecz: `rating` hot/good/meh; `note` (1 zdanie); `players` 4–6 zawodników z obu drużyn {t, name, line, tag?} — `tag` tylko „z ławki”;
      `more` = „Warto wiedzieć” 6–9 pozycji {t, name, line}. Przejdź po kolei: `_facts.season_highs` („30 PTS — season-high, dotąd 27”; pisz „season-high”, nie „max/rekord w sezonie”),
-     `_facts.clutch` (kto zrobił różnicę w końcówce: „11 PTS w ostatnich 5 min przy wyniku na styku”), `_facts.quarters` (wybuchy i zera w kwartach), `_facts.runs`, `max_lead`/`lead_changes` (comebacki, „ani razu nie prowadzili”),
+     `_facts.clutch` (kto zrobił różnicę w końcówce: „11 PTS w ostatnich 5 min, gdy ważył się wynik” — okno: ostatnie 5 min, różnica ≤ 12, więc liczy też zatrzymanie comebacku), `_facts.quarters` (wybuchy i zera w kwartach), `_facts.runs`, `max_lead`/`lead_changes` (comebacki, „ani razu nie prowadzili”),
      `ts` (różnice: ławka, zbiórki, kontry, pomalowane), skuteczność gwiazd, DNP gwiazd z powodem, `_streak`. Więcej faktów, nie przymiotników.
      NAJPIERW `_facts.stories` (użytkownik lubi je najbardziej): `new_team` → „pierwszy mecz w barwach X po wymianie z Y”
      (`vs_former` = i od razu przeciw byłej drużynie), `vs_former` → „pierwszy mecz przeciw byłej drużynie”, `return` → „wrócił po N
@@ -66,7 +66,7 @@ nie szukaj go i nie proś o niego).
 ## Ściąga techniczna
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA).
 - And-one: celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie.
-- Gracz meczu (liczy espn.pog, nie Claude): Game Score × poprawka na skuteczność TS% (0,85–1,2) × 1,1 dla zwycięzców; do Game Score doliczana wartość w clutchu (ostatnie 5 min, różnica ≤ 5) — nie oficjalny wybór NBA; średnie sprzed meczu; pozycja z `espn.role()`, poprawki użytkownika w `espn.KNOWN_POS`.
+- Gracz meczu (liczy espn.pog, nie Claude): Game Score × poprawka na skuteczność TS% (0,85–1,2) × 1,1 dla zwycięzców; do Game Score doliczana wartość w clutchu (ostatnie 5 min, różnica ≤ 12; strata w clutchu liczy się podwójnie: −1 w Game Score i −1 w clutchu) — nie oficjalny wybór NBA; średnie sprzed meczu; pozycja z `espn.role()`, poprawki użytkownika w `espn.KNOWN_POS`.
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy DraftKings, odpoczynek, sędziowie, frekwencja, prawdopodobieństwo wygranej.
 - Linki do klipów zawsze `watch?v=` (także Shorty — `/shorts/` przycina obraz w aplikacji YouTube).
 - Tabela: miejsce + mała strzałka ▲▼ (zmiana po nocy), ostatnie 5 meczów (kwadraty), W-L, PPG/OPP (średnie punkty zdobyte/stracone) — z espn.standings().

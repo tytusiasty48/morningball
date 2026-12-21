@@ -84,15 +84,18 @@ def _secs(c):
     return float(c)
 
 
+CLUTCH_MARGIN = 12
+
+
 def clutch(sm):
-    """Statystyki w clutchu (definicja NBA: ostatnie 5 min 4. kwarty/dogrywki, różnica ≤ 5 pkt przed akcją), z play-by-play ESPN.
+    """Statystyki w clutchu (ostatnie 5 min 4. kwarty/dogrywki, różnica ≤ 12 pkt przed akcją — szerzej niż NBA (≤ 5), żeby liczyć też zatrzymanie comebacku), z play-by-play ESPN.
     {zawodnik: {pts, ast, stl, blk, to, miss}}"""
     names = {p["id"]: p["name"] for p in box(sm)}
     out, pa, ph = {}, 0, 0
     for p in sm.get("plays", []):
         q, c = p["period"]["number"], _secs(p["clock"]["displayValue"])
         part = [a["athlete"]["id"] for a in p.get("participants", [])]
-        if q >= 4 and c <= 300 and abs(pa - ph) <= 5 and part:
+        if q >= 4 and c <= 300 and abs(pa - ph) <= CLUTCH_MARGIN and part:
             txt, ty = p.get("text", "").lower(), p["type"]["text"]
             def add(pid, k, v=1):
                 if pid in names:
