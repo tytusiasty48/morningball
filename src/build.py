@@ -330,10 +330,18 @@ def shotchart(g):
         fga = len(s)
         fgm = sum(1 for x in s if x[2])
         return p["pts"] >= 30 or (fga >= 5 and fgm / fga >= 0.40 and p["pts"] >= 15)
-    sc = {n: p for n, p in sc.items() if worth(p)}
-    sc = dict(sorted(sc.items(), key=lambda kv: -kv[1]["pts"])[:2])
-    if not sc:
+    allp = sorted(sc.items(), key=lambda kv: -kv[1]["pts"])
+    top = [kv for kv in allp if worth(kv[1])][:2]
+    if not top:
         return ""
+    # zasada (21.12): na mapie zawsze ktoś z każdej drużyny — jeśli dwaj najlepsi są z jednej,
+    # dochodzi trzeci (najlepszy z drugiej drużyny; gdy nikt nie spełnia worth(), jej najlepszy strzelec z ≥5 rzutami)
+    teams = {g["away"]["t"], g["home"]["t"]}
+    for t in teams - {p["t"] for _, p in top}:
+        other = [kv for kv in allp if kv[1]["t"] == t]
+        if other:
+            top.append(next((kv for kv in other if worth(kv[1])), other[0]))
+    sc = dict(top)
     data = {}
     for name, p in sc.items():
         c3, c2 = shot_colors(p["t"])
