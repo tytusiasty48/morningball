@@ -72,7 +72,7 @@ nie szukaj go i nie proś o niego).
 - Gracz meczu (liczy espn.pog, nie Claude): Game Score × poprawka na skuteczność TS% (0,85–1,2) × 1,1 dla zwycięzców; do Game Score doliczana wartość w clutchu (ostatnie 5 min, różnica ≤ 12; strata w clutchu liczy się podwójnie: −1 w Game Score i −1 w clutchu) — nie oficjalny wybór NBA; średnie sprzed meczu; pozycja z `espn.role()`, poprawki użytkownika w `espn.KNOWN_POS`.
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy DraftKings, odpoczynek, sędziowie, frekwencja, prawdopodobieństwo wygranej.
 - Linki do klipów zawsze `watch?v=` (także Shorty — `/shorts/` przycina obraz w aplikacji YouTube).
-- Tabela: miejsce + mała strzałka ▲▼ (zmiana po nocy), ostatnie 5 meczów (kwadraty), W-L, PPG/OPP (średnie punkty zdobyte/stracone) — z espn.standings().
+- Tabela: miejsce + mała strzałka ▲▼ (zmiana po nocy), ostatnie 5 meczów (kwadraty, ostatni odsunięty), W-L, PCT, DIFF (średnia różnica punktów; PPG/OPP zostają w danych) — z espn.standings(). Dom/wyjazd pomijamy (decyzja użytkownika).
 - Pasek u góry z wynikiem meczu, który się czyta (build.py, sam JS) — nic nie trzeba robić.
 - Strona (21.12): klipy zawsze widoczne; od „Kwart” w dół każda sekcja zwinięta pod paskiem (build.py). „Dziś w nocy” (na samym dole, pod tabelą, potem „↑ Na górę”) = `d["tonight"]`
   z espn.night (godziny polskie, zielone = start do 1:30). Karta gracza meczu bez medalu AND ONE.

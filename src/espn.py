@@ -71,10 +71,12 @@ def ts_pct(p):
     return p["pts"] / d if d else 0.58
 
 
-def pog_score(p):
-    """Wybór gracza meczu (21.12): Game Score × poprawka na skuteczność (TS% / 58%, w granicach 0,85–1,2); w pog() ×1,1 dla zwycięzców.
-    Sam Game Score za bardzo nagradzał objętość (Tatum 11/26 wygrywał z George'em 12/18). Plus/minus odrzucony — za losowy."""
-    return gmsc(p) * max(0.85, min(1.2, ts_pct(p) / 0.58))
+def pog_score(p, cl=None, win=None):
+    """Ocena do wyboru gracza meczu (21.12): (Game Score + wartość w clutchu) × poprawka na skuteczność (TS% / 58%, 0,85–1,2)
+    × 1,1 dla zwycięzców. Sam Game Score za bardzo nagradzał objętość (Tatum 11/26 wygrywał z George'em 12/18).
+    Straty: −1 w Game Score, w clutchu jeszcze −1 (razem podwójnie). Plus/minus odrzucony — za losowy."""
+    return ((gmsc(p) + clutch_value(cl or {})) * max(0.85, min(1.2, ts_pct(p) / 0.58))
+            * (1.1 if win and p["t"] == win else 1.0))
 
 
 def _secs(c):
@@ -199,7 +201,7 @@ def role(pos, av, name=None):
 
 
 def pog(sm, a1=None):
-    """Gracz meczu = najwyższy Game Score. Zwraca dane karty dla build.py (g["pog"])."""
+    """Gracz meczu = najwyższa pog_score(). Zwraca dane karty dla build.py (g["pog"])."""
     eid = sm["header"]["id"]
     comp = sm["header"]["competitions"][0]
     sc = {tri(c["team"]["abbreviation"]): int(c["score"]) for c in comp["competitors"]}
@@ -208,8 +210,7 @@ def pog(sm, a1=None):
         return None
     win = max(sc, key=sc.get)  # premia 10% za zwycięstwo (21.12) — zwycięzca ma przewagę, ale nie wygrywa automatycznie
     cl = clutch(sm)  # premia za clutch (21.12): wartość w końcówce dodana do Game Score przed mnożnikami
-    p = max(pl, key=lambda x: ((gmsc(x) + clutch_value(cl.get(x["name"], {})))
-                               * max(0.85, min(1.2, ts_pct(x) / 0.58)) * (1.1 if x["t"] == win else 1.0), x["pts"]))
+    p = max(pl, key=lambda x: (pog_score(x, cl.get(x["name"]), win), x["pts"]))
     opp = [t for t in sc if t != p["t"]][0]
     top = max(pl, key=lambda x: x["pts"])["pts"]
     if a1 is None:

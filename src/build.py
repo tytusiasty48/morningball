@@ -100,7 +100,7 @@ def panels(a, h, P, M):
 POS_PL = {"G": "Obrońca", "PG": "Rozgrywający", "SG": "Rzucający obrońca", "F": "Skrzydłowy", "F/C": "Silny skrzydłowy / środkowy", "G/F": "Obrońca / skrzydłowy", "SF": "Niski skrzydłowy", "PF": "Silny skrzydłowy", "C": "Środkowy"}
 
 def pog(g):
-    """Karta „Gracz meczu” (styl: Player Hero Stats Big). Dane: espn.pog(); pasek: połowa = średnia sprzed meczu."""
+    """Karta „Gracz meczu” (styl: Player Hero Stats Big). Dane: espn.pog(); kafelki: wynik + średnia sprzed meczu."""
     p = g.get("pog")
     if not p:
         return ""
@@ -112,19 +112,6 @@ def pog(g):
         col = "#%02x%02x%02x" % tuple(round(x * 255) for x in colorsys.hls_to_rgb(hh, 0.58, max(ss, 0.55) if ss > 0.15 else ss))
     num = lambda x: ("%.1f" % x).replace(".", ",")
     pct = lambda a, b: (100.0 * a / b) if b else None
-    FIX = {"pts": 50, "reb": 20, "ast": 16, "stl": 6, "blk": 6, "to": 8, "min": 48, "fg": 100, "tp": 100, "ft": 100}
-
-    def dots(v, ref, key):
-        n = 16
-        if v is None:
-            return '<span class="dt"></span>'
-        if ref:  # połowa paska = średnia sprzed meczu
-            k = round(min(1.0, v / (2.0 * ref)) * n)
-        else:
-            k = round(min(1.0, v / FIX[key]) * n)
-        return '<span class="dt">' + "".join('<i class="%s"></i>' % (("bad" if key == "to" else "hi") if i < k and i >= n // 2 and ref else "on" if i < k else "")
-                                           for i in range(n)) + '</span>'
-
     tiles = []
     rows = [("pts", "PTS", p["pts"], False), ("reb", "REB", p["reb"], False), ("ast", "AST", p["ast"], False),
             ("stl", "STL", p["stl"], False), ("blk", "BLK", p["blk"], False), ("to", "TO", p["to"], False),
@@ -154,7 +141,6 @@ def pog(g):
     med = "".join('<div class="md"><i class="%s">%s</i><span>%s</span></div>' % (c, e(s), e(t)) for c, s, t in medals)
     role = p.get("pos") or "—"
     miss = p["fga"] - p["fgm"]
-    note = ("pasek: połowa = średnia z %d meczów przed tym" % av["gp"]) if av.get("gp") else "pierwszy mecz w sezonie — bez średniej"
     return f'''<div class="blk pog" style="--pc:{col}">
 <h4>Gracz meczu</h4>
 <div class="pgh">
@@ -180,38 +166,6 @@ def momentum(g):
         rows.append('<div class="mq"><span>%s</span><div class="mt"><i class="%s" style="width:%d%%;background:%s"></i></div>'
                     '<b>%d:%d</b></div>' % (lab, side, w // 2, col, qa, qh))
     return '<div class="mom">%s</div>' % "".join(rows)
-
-
-def flow(g):
-    """Stan meczu po każdej kwarcie (narastająco): nad linią prowadzą goście, pod linią gospodarze."""
-    a, h = g["away"], g["home"]
-    ca, ch = pairv(a["t"], h["t"])
-    m, s = [0], 0
-    for qa, qh in zip(a["q"], h["q"]):
-        s += qa - qh
-        m.append(s)
-    W, H, pad = 320, 110, 16
-    mx = max(10, max(abs(x) for x in m))
-    xs = [pad + i * (W - 2 * pad) / (len(m) - 1) for i in range(len(m))]
-    ys = [H / 2 - x / mx * (H / 2 - 20) for x in m]
-    pts = " ".join("%.1f,%.1f" % p for p in zip(xs, ys))
-    area = "M%.1f,%.1f L%s L%.1f,%.1f Z" % (xs[0], H / 2, pts.replace(" ", " L"), xs[-1], H / 2)
-    labs = ["0"] + [("Q%d" % i if i <= 4 else ("OT" if i == 5 else "OT%d" % (i - 4))) for i in range(1, len(m))]
-    dots = "".join('<circle cx="%.1f" cy="%.1f" r="3.2" fill="%s"/>' % (x, y, ca if v > 0 else ch if v < 0 else "#8c97a8")
-                   for x, y, v in zip(xs, ys, m))
-    ticks = "".join('<text x="%.1f" y="%d" text-anchor="middle">%s</text>' % (x, H + 12, l) for x, l in zip(xs[1:], labs[1:]))
-    vals = "".join('<text x="%.1f" y="%.1f" text-anchor="%s" class="v" style="fill:%s">%s</text>'
-                   % (x + (6 if x == xs[-1] else 0), y - 8 if v >= 0 else y + 16, "end" if x == xs[-1] else "middle", ca if v > 0 else ch if v < 0 else "#eef1f6",
-                      ("%s +%d" % (a["t"] if v > 0 else h["t"], abs(v))) if v else "remis") for x, y, v in zip(xs[1:], ys[1:], m[1:]))
-    big = max(m, key=abs)
-    lead = "Największe prowadzenie po kwarcie: %s +%d" % (NAMES[a["t"]] if big > 0 else NAMES[h["t"]], abs(big)) if big else ""
-    return f'''<div class="blk"><h4>Stan po kwartach <small>{e(lead)}</small></h4>
-<svg viewBox="0 0 {W} {H + 16}" class="flow" role="img" aria-label="Przewaga po kolejnych kwartach">
-<defs><clipPath id="up{id(g)}"><rect x="0" y="0" width="{W}" height="{H / 2}"/></clipPath><clipPath id="dn{id(g)}"><rect x="0" y="{H / 2}" width="{W}" height="{H / 2}"/></clipPath></defs>
-<text x="2" y="12" class="t">{e(a["t"])}</text><text x="2" y="{H - 4}" class="t">{e(h["t"])}</text>
-<line x1="{pad}" x2="{W - pad}" y1="{H / 2}" y2="{H / 2}" stroke="#3a4354"/>
-<path d="{area}" fill="{ca}" opacity=".55" clip-path="url(#up{id(g)})"/><path d="{area}" fill="{ch}" opacity=".55" clip-path="url(#dn{id(g)})"/>
-<polyline points="{pts}" fill="none" stroke="#eef1f6" stroke-width="1.6"/>{dots}{vals}{ticks}</svg></div>'''
 
 
 VS = [("FG", "fg", False), ("3PT", 1, False), ("PAINT PTS", 0, False), ("FAST BREAK PTS", 3, False),
@@ -320,7 +274,7 @@ def boxscore(g):
                 tr += '<tr class="grp"><td colspan="9">%s</td></tr>' % e(gl)
             tr += "".join(row(p, gi == 1) for p in sorted(ps, key=lambda p: (-p["pts"], -p["reb"])))
         # +/- zostaje w danych (do oceny występu), ale nie jest pokazywane
-        out.append(f'''<div class="bx"><div class="bxh">{logo(t["t"], "sm")}<b>{e(NAMES[t["t"]])}</b></div>
+        out.append(f'''<div class="bx" style="--tb:{deep(C[t["t"]][0])}"><div class="bxh">{logo(t["t"], "sm")}<b>{e(NAMES[t["t"]])}</b></div>
 <table><thead><tr><th>Zawodnik</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG</th><th>3PT</th></tr></thead><tbody>{tr}</tbody></table></div>''')
     return '<details class="box"><summary>Pełne statystyki zawodników</summary>%s</details>' % "".join(out)
 
@@ -536,16 +490,6 @@ def alerts(d):
     return '<section class="alerts">%s</section>' % "".join(out)
 
 
-TEAM_TRI = {"Atlanta Hawks": "ATL", "Boston Celtics": "BOS", "Brooklyn Nets": "BKN", "Charlotte Hornets": "CHA", "Chicago Bulls": "CHI",
-            "Cleveland Cavaliers": "CLE", "Dallas Mavericks": "DAL", "Denver Nuggets": "DEN", "Detroit Pistons": "DET",
-            "Golden State Warriors": "GSW", "Houston Rockets": "HOU", "Indiana Pacers": "IND", "LA Clippers": "LAC",
-            "Los Angeles Clippers": "LAC", "Los Angeles Lakers": "LAL", "Memphis Grizzlies": "MEM", "Miami Heat": "MIA",
-            "Milwaukee Bucks": "MIL", "Minnesota Timberwolves": "MIN", "New Orleans Pelicans": "NOP", "New York Knicks": "NYK",
-            "Oklahoma City Thunder": "OKC", "Orlando Magic": "ORL", "Philadelphia 76ers": "PHI", "Phoenix Suns": "PHX",
-            "Portland Trail Blazers": "POR", "Sacramento Kings": "SAC", "San Antonio Spurs": "SAS", "Toronto Raptors": "TOR",
-            "Utah Jazz": "UTA", "Washington Wizards": "WAS"}
-
-
 SHORT = {"MIN": "Wolves", "POR": "Blazers"}  # tylko w tabeli, żeby zmieściła się na telefonie
 
 
@@ -578,7 +522,7 @@ def standings(d):
             cls = ' class="cut6"' if r["rank"] == 6 else (' class="cut10"' if r["rank"] == 10 else "")
             if r.get("ppg") and r.get("opp"):
                 dv = r["ppg"] - r["opp"]
-                diff = '<td class="nm %s">%+.1f</td>' % ("pos" if dv > 0.05 else ("neg" if dv < -0.05 else ""), dv)
+                diff = ('<td class="nm %s">%+.1f</td>' % ("pos" if dv > 0 else "neg", dv)) if abs(dv) >= 0.05 else '<td class="nm">0.0</td>'
             else:
                 diff = '<td class="nm">–</td>'
             trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<b>%s</b></span></td><td class="fm">%s</td><td>%d-%d</td><td class="nm">%s</td>%s</tr>'
@@ -657,7 +601,7 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 {alerts(d)}
 <nav class="nav">{nav}</nav>\n{night(d)}
 <style>
-main{{max-width:720px;margin:auto;padding:0 0 40px}}
+main{{max-width:720px;margin:auto;padding:0}}
 .game{{background:var(--card);border-radius:18px;margin:16px 0;overflow:hidden;border:1px solid var(--line)}}
 .game header{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:18px 10px 16px;text-align:center}}
 .side{{display:flex;flex-direction:column;align-items:center;gap:4px}}.lg{{width:56px;height:56px;filter:drop-shadow(0 3px 8px #0008)}}
@@ -676,7 +620,7 @@ main{{max-width:720px;margin:auto;padding:0 0 40px}}
 .clip .ct{{display:flex;flex-direction:column}}.clip b{{font-size:13px;line-height:1.2}}.clip small{{color:#ffffffa0;font-size:11px;line-height:1.3}}
 .blk{{padding:12px 16px 4px}}.blk h4{{margin:0 0 6px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut)}}.blk h4 small{{text-transform:none;letter-spacing:0;font-weight:500;margin-left:6px}}
 .blk .mom{{padding:0}}
-.flow{{width:100%;height:auto;display:block}}.flow text{{fill:#8c97a8;font:600 10px Inter,sans-serif}}.flow text.v{{fill:#eef1f6;font-size:11px}}.flow text.t{{font-size:9px}}
+
 .vs{{display:grid;grid-template-columns:44px 1fr auto 1fr 44px;align-items:center;gap:6px;font-size:12px;margin:5px 0}}
 .vs span{{color:var(--mut);text-align:center;font-size:11px;min-width:92px}}.vs b{{font-weight:600;color:#b8c1cf;font-size:13px}}.vs b:last-child{{text-align:right}}.vs b.w{{color:#fff;font-weight:800}}
 .vb{{height:7px;background:#1d2330;border-radius:9px;position:relative;overflow:hidden}}.vb i{{position:absolute;top:0;bottom:0;left:0;border-radius:9px}}.vb.l i{{left:auto;right:0}}
@@ -728,20 +672,20 @@ main,.wrap{{max-width:760px}}
 .game{{background:linear-gradient(180deg,color-mix(in srgb,var(--ca) 26%,#0b0e14) 0,color-mix(in srgb,var(--ca) 12%,#0b0e14) 38%,color-mix(in srgb,var(--ch) 14%,#0b0e14) 100%)}}
 .game .clip{{background:#0e121acc}}.game .spanel,.game .court{{background:#0a0d13cc}}.game .box{{background:#0a0d1399}}
 .night:nth-of-type(odd){{background:#121722}}.night{{padding-bottom:12px}}
-.night{{border-top:4px solid #2a3344;margin-top:26px;padding-top:6px}}
+.night{{border-top:4px solid #2a3344;margin-top:26px;padding-top:6px}}main+.night.stand{{margin-top:0}}.stand h3{{margin-top:10px}}
 .alerts{{max-width:720px;margin:14px auto 0;padding:0 16px}}
 .al{{display:block;background:#140d0f;border-left:6px solid var(--ac);padding:12px 14px;margin:8px 0}}.al .ab{{margin-top:8px}}
 .al .ak{{display:inline-block;font:800 12px Figtree,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--ac);color:#0b0d12;padding:4px 7px}}
 .al b{{display:flex;gap:6px;align-items:center;font:600 16px Figtree,sans-serif;flex-wrap:wrap}}.al p{{margin:4px 0 2px;color:#d0d6df;font-size:15px}}.al small{{color:var(--mut);font:12px Figtree,sans-serif}}
 .stand .conf{{margin:6px 0 16px}}.stand h4{{margin:10px 0 6px;font-size:15px;font-weight:800;border-left:4px solid #3d9cff;padding-left:8px}}
 .stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:0;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}}.stand td.tm b{{font-size:14px}}
-.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:32px}}.stand th.fm{{width:90px}}.stand th:nth-child(4){{width:46px}}.stand th.nm{{width:46px}}.stand td.pos{{color:#4ade80}}.stand td.neg{{color:#f87171}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
-.stand td{{padding:6px 4px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
+.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:30px}}.stand th:nth-child(n+3),.stand td:nth-child(n+3){{width:1%}}.stand th:nth-child(n+4),.stand td:nth-child(n+4){{padding-left:var(--sg);text-align:right}}.stand td.pos{{color:#4ade80}}.stand td.neg{{color:#f87171}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
+.stand table{{--sg:clamp(4px,calc(100vw - 417px),11px)}}.stand td{{padding:6px 4px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
 .stand tr.cut6 td{{border-bottom:2px solid #3d9cff}}.stand tr.cut10 td{{border-bottom:2px dashed #8c97a8}}
 .stand td.rk{{white-space:nowrap;width:34px}}.stand td.rk i{{display:inline-block;width:10px;font-style:normal;font-size:8px;vertical-align:2px}}
 .stand i.up{{color:#5fd38d}}.stand i.dn{{color:#ff7a7a}}.stand .nm{{text-align:right;color:#c5ccd8}}.stand th.nm{{text-align:right}}
 .stand td.tm b{{white-space:nowrap}}
-.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:17px;width:15px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
+.stand .f5{{display:flex;gap:2px}}.stand .f5 i:last-child{{margin-left:4px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:17px;width:15px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
 .stand .lg2{{color:var(--mut);font-size:12px;margin:0}}
 .pog .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
@@ -754,8 +698,8 @@ main,.wrap{{max-width:760px}}
 .pog .st{{margin:12px 0 10px}}.pog .st small{{text-transform:none;letter-spacing:0;font-weight:500}}
 .pgs{{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}}
 .pgs b{{display:block;font-weight:800;font-size:17px;margin-bottom:2px}}.pgs b em{{font-style:normal;font-weight:600;font-size:11px;color:var(--mut)}}
-.pgs .dt{{display:flex;gap:2px;margin:5px 0 4px;height:7px}}.pgs .dt i{{flex:1;background:#1f2533}}.pgs .dt i.on{{background:var(--pc);opacity:.7}}.pgs .dt i.hi{{background:color-mix(in srgb,var(--pc) 70%,#fff);box-shadow:0 0 6px var(--pc)}}.pgs .dt i.bad{{background:#ff6b6b}}@media(min-width:600px){{.pgs{{grid-template-columns:repeat(5,1fr)}}}}
-.pgs .dt i:nth-child(8){{margin-right:2px}}.pgs .l{{font-size:10px;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}}.pgs .l small{{text-transform:none;letter-spacing:0;color:#7d8798}}
+.pgs .pgs .pgs .pgs .pgs @media(min-width:600px){{.pgs{{grid-template-columns:repeat(5,1fr)}}}}
+.pgs .pgs .l{{font-size:10px;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}}.pgs .l small{{text-transform:none;letter-spacing:0;color:#7d8798}}
 .tps{{display:grid;gap:0;padding:0}}@media(min-width:700px){{.tps{{grid-template-columns:1fr 1fr;align-items:start}}}}
 .tp{{background:linear-gradient(160deg,var(--tb),color-mix(in srgb,var(--tb) 40%,#0b0d12));padding:14px 16px 8px;border-top:0}}
 .tph{{display:flex;align-items:center;gap:10px;padding-bottom:8px}}.tph b{{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.04em}}.tl{{width:38px;height:38px;filter:drop-shadow(0 2px 5px #0007)}}
@@ -769,7 +713,7 @@ main,.wrap{{max-width:760px}}
 .sec>summary small{{color:var(--mut);font-size:12px;margin-left:auto;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}}
 .sec .chev{{width:8px;height:8px;border-right:2px solid #8a94a6;border-bottom:2px solid #8a94a6;transform:rotate(45deg);flex:none;margin:0 2px 3px auto;transition:transform .15s}}
 .sec[open] .chev{{transform:rotate(-135deg);margin-bottom:-3px}}.sec[open]>summary{{background:#161c28}}
-.sec .sbody{{padding-bottom:10px}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
+.sec .sbody{{padding-bottom:10px}}.sec.s-box .sbody,.sec.s-tp .sbody{{padding-bottom:0}}.game .sec .box{{margin:0;border:0;border-radius:0;background:none}}.sec .bx{{background:linear-gradient(160deg,var(--tb),color-mix(in srgb,var(--tb) 40%,#0b0d12));padding:12px 12px 8px}}.sec .bx td,.sec .bx th{{border-color:rgba(255,255,255,.14)}}.sec .sbody>.blk>h4:first-child{{display:none}}.sec .sbody>.blk{{border-top:0}}
 .night.tonight{{padding-top:0}}.tonight h3{{margin-top:6px;line-height:1.2}}
 .totop{{display:block;max-width:720px;margin:14px auto 6px;padding:14px 16px;text-align:center;color:var(--ink);text-decoration:none;font-weight:800;background:#121722;border:1px solid #222a38}}
 .tonight .tnl{{display:grid;grid-template-columns:1fr;gap:6px}}@media(min-width:600px){{.tonight .tnl{{grid-template-columns:1fr 1fr}}}}
@@ -804,7 +748,7 @@ main,.wrap{{max-width:760px}}
    sb.style.background="linear-gradient(100deg,"+hit.dataset.ga+" 0%,"+hit.dataset.ga+" 28%,"+hit.dataset.gh+" 72%,"+hit.dataset.gh+" 100%)";
    sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
  window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + f'''</script>
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>
 </body></html>'''
 
 
