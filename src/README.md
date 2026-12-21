@@ -76,7 +76,7 @@ nie szukaj go i nie proś o niego).
   (zwycięzca miał ≤ 30% szans) albo z załamaniem (przegrany prowadził ≥ 10 pkt); build.py rysuje krzywą z plakietkami
   (same emoji: ⚡ akcja meczu, 🏁 prowadzenie na stałe, 📉 najniżej/załamanie, 🔥 gorąca ręka; pasma serii ≥ 10:0). Nic nie dopisuj.
   `wp.marks`/`wp.runs` to fakty z play-by-play — możesz z nich korzystać w `more`, ale nie przepisuj ich słowo w słowo.
-  Pod krzywą: statystyki przebiegu (zmiany prowadzenia, remisy, najwyższe prowadzenie, czas prowadzenia) i słupki kwart. Przy ⚡/🏁/🔥
+  Pod krzywą: statystyki przebiegu (zmiany prowadzenia, remisy, najwyższe prowadzenie, czas prowadzenia) i słupki różnicy punktów w kwartach (w górę gospodarze, w dół goście, obok „+N”; zmiana użytkownika z 22.12). Przy ⚡/🏁/🔥
   build.py sam podpina klip z `clips`, gdy jego tytuł zawiera nazwisko zawodnika i pasuje do akcji — dlatego tytuły klipów
   zawsze zostawiaj oryginalne (z nazwiskami). Zmiany prowadzenia w `_facts.lead_changes` to od 21.12 oficjalna liczba ESPN
   (liczy też zmianę przez remis) — wcześniej było zaniżone.
