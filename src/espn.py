@@ -905,44 +905,33 @@ def short_name(n):
     return p[-1] if p else n
 
 
-def ast_map(game, types, who=None, min_ast=8):
-    """Mapa asyst (prototyp 21.12): gdzie koledzy trafiali po podaniach najlepszego podającego meczu.
-    ESPN zapisuje miejsce rzutu (nie podania) i asystującego jako drugiego uczestnika celnego rzutu z gry."""
+def ast_net(game, types):
+    """Sieć asyst (prototyp 21.12): dla każdej drużyny kto komu podawał przy celnych rzutach z gry.
+    ESPN zapisuje asystującego jako drugiego uczestnika celnego rzutu. Węzły: [nazwisko, krótkie, pozycja, pkt, asysty, kosze po podaniu],
+    krawędzie: [od, do, ile]."""
     P = game["players"]
     tt = lambda r: types.get(str(r[3]), "")
-    cnt, pts = {}, {}
-    for r in game["plays"]:
-        if r[5] and r[6] and len(r[4]) > 1 and "Free Throw" not in tt(r):
-            a = r[4][1]
-            cnt[a] = cnt.get(a, 0) + 1
-            pts[a] = pts.get(a, 0) + r[5]
-    if not cnt:
-        return None
-    if who:
-        ai = next((i for i in cnt if P[i][1] == who), None)
-        if ai is None:
-            return None
-    else:
-        ai = max(cnt, key=lambda i: (cnt[i], pts[i]))
-    if cnt[ai] < min_ast and not who:
-        return None
-    recs, shots, zones = {}, [], {"rim": 0, "mid": 0, "3": 0}
-    for r in game["plays"]:
-        if r[5] and r[6] and len(r[4]) > 1 and r[4][1] == ai and "Free Throw" not in tt(r):
-            rc = r[4][0]
-            d = recs.setdefault(rc, [P[rc][1], short_name(P[rc][1]), 0, 0])
-            d[2] += 1
-            d[3] += r[5]
-            if r[7] is None or r[8] is None:
+    out = {}
+    for side in (game["away"], game["home"]):
+        pts, edges, fgm = {}, {}, 0
+        for r in game["plays"]:
+            if not (r[5] and r[6] and r[4] and r[2] == side):
                 continue
-            dist = ((r[7] - 25) ** 2 + r[8] ** 2) ** 0.5
-            z = "3" if r[5] == 3 else ("rim" if dist <= 5 else "mid")
-            zones[z] += 1
-            shots.append([round((r[7] - 25) * 10), round(r[8] * 10 - 2), r[5], rc])
-    order = sorted(recs, key=lambda i: (-recs[i][2], -recs[i][3], recs[i][0]))
-    idx = {i: k for k, i in enumerate(order)}
-    return {"name": P[ai][1], "t": P[ai][2], "n": cnt[ai], "pts": pts[ai], "zones": zones,
-            "rec": [recs[i] for i in order], "s": [[x, y, v, idx[rc]] for x, y, v, rc in shots]}
+            s = r[4][0]
+            pts[s] = pts.get(s, 0) + r[5]
+            if "Free Throw" in tt(r):
+                continue
+            fgm += 1
+            if len(r[4]) > 1:
+                edges[(r[4][1], s)] = edges.get((r[4][1], s), 0) + 1
+        ids = sorted({i for e_ in edges for i in e_}, key=lambda i: (-pts.get(i, 0), P[i][1]))
+        ix = {i: k for k, i in enumerate(ids)}
+        given = {i: sum(k for (a, _), k in edges.items() if a == i) for i in ids}
+        got = {i: sum(k for (_, b), k in edges.items() if b == i) for i in ids}
+        out[side] = {"nodes": [[P[i][1], short_name(P[i][1]), P[i][3], pts.get(i, 0), given[i], got[i]] for i in ids],
+                     "edges": [[ix[a], ix[b], k] for (a, b), k in sorted(edges.items(), key=lambda kv: -kv[1])],
+                     "ast": sum(edges.values()), "fgm": fgm}
+    return out
 
 
 def _span(r0, r1, last_q):

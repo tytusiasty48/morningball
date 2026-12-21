@@ -183,7 +183,16 @@ def curve(g):
     grid = "".join('<line x1="%s" x2="%s" y1="0" y2="150" stroke="#ffffff22" stroke-dasharray="2 4"/>' % (X(t), X(t)) for t in qs)
     labs = [(360, "Q1"), (1080, "Q2"), (1800, "Q3"), (2520, "Q4")] + \
            [(2880 + 150 + 300 * i, "OT" if i == 0 else "OT%d" % (i + 1)) for i in range(max(0, (T - 2880) // 300))]
-    ql = "".join('<span style="left:%.2f%%">%s</span>' % (100.0 * t / T, l) for t, l in labs)
+    qa, qh = g["away"].get("q") or [], g["home"].get("q") or []
+
+    def qsc(i):  # wynik kwarty pod jej podpisem; wygrany w kwarcie w kolorze drużyny
+        if i >= len(qa) or i >= len(qh):
+            return ""
+        a_, h_ = qa[i], qh[i]
+        fa = ' style="color:%s"' % ca if a_ > h_ else ""
+        fh = ' style="color:%s"' % ch if h_ > a_ else ""
+        return '<em><b%s>%d</b>:<b%s>%d</b></em>' % (fa, a_, fh, h_)
+    ql = "".join('<span style="left:%.2f%%">%s%s</span>' % (100.0 * t / T, l, qsc(i)) for i, (t, l) in enumerate(labs))
     wn, ln = NAMES.get(c["winner"], c["winner"]), NAMES.get(c["loser"], c["loser"])
     sc = lambda a, h: "%s %d:%d %s" % (A, a, h, H)
     pkt = lambda n: "punktem" if n == 1 else "punktami"
@@ -208,10 +217,9 @@ def curve(g):
             if all((bx - ox) ** 2 + (by - oy) ** 2 >= 19 ** 2 for ox, oy in placed):
                 break
         placed.append((bx, by))
-        stem = ('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1"/><circle cx="%s" cy="%s" r="2.2" fill="%s"/>'
-                % (px, py, bx, by, stc, px, py, stc)) if (abs(bx - px) > 1 or abs(by - py) > 1) else ""
-        pins.append('%s<circle cx="%s" cy="%s" r="9.5" fill="#0b0d12" stroke="%s" stroke-width="1.6"/>'
-                    '<text x="%s" y="%s" class="wem">%s</text>' % (stem, bx, by, stc, bx, round(by + 0.5, 1), em))
+        stem = ('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#ffffffaa" stroke-width="1"/><circle cx="%s" cy="%s" r="2" fill="#fff"/>'
+                % (px, py, bx, by, px, py)) if (abs(bx - px) > 1 or abs(by - py) > 1) else ""
+        pins.append('%s<text x="%s" y="%s" class="wem" filter="url(#ws-%s)">%s</text>' % (stem, bx, round(by + 0.5, 1), gid, em))
         if m["k"] == "key":
             body = "<b>Akcja meczu</b>%s · %s · %s · %s · szanse %s %d%% → %d%%" % (
                 "" if any(x["k"] == "lead" for x in c["marks"]) else " (od niej prowadzili do końca)",
@@ -226,11 +234,11 @@ def curve(g):
                 body = "<b>Najniżej</b> · %s mieli tylko %d%% szans · %s · %s" % (e(wn), m["pct"], e(m["when"]), sc(m["a"], m["h"]))
         else:
             body = "<b>Gorąca ręka</b> · %s: %d pkt w %s (%s)" % (e(m["name"]), m["pts"], e(m["q"]), e(m["line"]))
-        items.append((m["t"], '<li><i class="wb" style="border-color:%s">%s</i>%s</li>' % (stc, em, body)))
+        items.append((m["t"], '<li><i class="wb">%s</i>%s</li>' % (em, body)))
     items.sort(key=lambda x: x[0])
     return (f'''<div class="blk"><div class="wpc" data-p="{c["p"]}" data-t="{T}" data-a="{A}" data-h="{H}">
 <div class="wpw"><svg viewBox="0 0 400 150" role="img" aria-label="Szanse na zwycięstwo w trakcie meczu">
-<defs><path id="wa-{gid}" d="{area}"/><clipPath id="wt-{gid}"><rect x="0" y="0" width="400" height="{yc}"/></clipPath><clipPath id="wb-{gid}"><rect x="0" y="{yc}" width="400" height="{150 - yc}"/></clipPath></defs>
+<defs><filter id="ws-{gid}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.3"/><feComponentTransfer><feFuncA type="linear" slope="1.6"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><path id="wa-{gid}" d="{area}"/><clipPath id="wt-{gid}"><rect x="0" y="0" width="400" height="{yc}"/></clipPath><clipPath id="wb-{gid}"><rect x="0" y="{yc}" width="400" height="{150 - yc}"/></clipPath></defs>
 <rect x="0" y="0" width="400" height="{yc}" fill="{ch}" opacity=".08"/><rect x="0" y="{yc}" width="400" height="{150 - yc}" fill="{ca}" opacity=".08"/>
 {"".join(bands)}{grid}<line x1="0" x2="400" y1="{yc}" y2="{yc}" stroke="#ffffff55" stroke-dasharray="3 3"/>
 <use href="#wa-{gid}" fill="{ch}" opacity=".6" clip-path="url(#wt-{gid})"/><use href="#wa-{gid}" fill="{ca}" opacity=".6" clip-path="url(#wb-{gid})"/>
@@ -242,27 +250,101 @@ def curve(g):
 <p class="wpn">Szanse na zwycięstwo według modelu ESPN (wygładzone). Pasma = serie punktów bez odpowiedzi. Przesuń palcem po wykresie, żeby zobaczyć wynik w danej chwili.</p></div>''')
 
 
-AM_COL = ["#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#22d3ee", "#fb923c", "#e879f9"]
+def _pl(n, one, few, many):
+    return one if n == 1 else (few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many)
 
 
-def astmap(g):
-    """Mapa asyst (prototyp 21.12): celne rzuty kolegów po podaniach najlepszego podającego; kolor = kto trafił.
-    Dotknięcie zawodnika podświetla tylko jego kosze."""
-    m = g.get("ast")
-    if not m or not m.get("s"):
+def astnet(g):
+    """🕸️ Sieć asyst (prototyp 21.12): kto komu podawał — strzałka od podającego do trafiającego, grubość = ile razy,
+    wielkość kółka = punkty zawodnika. Celowo bez boiska (to nie mapa rzutów). Przełącznik drużyn, dotknięcie zawodnika
+    pokazuje jego podania (złote = oddane, niebieskie = otrzymane)."""
+    import math
+    net = g.get("net")
+    if not net:
         return ""
-    col = lambda i: AM_COL[i] if i < len(AM_COL) else "#8c97a8"
-    asy = "asysta" if m["n"] == 1 else ("asysty" if m["n"] % 10 in (2, 3, 4) and m["n"] % 100 not in (12, 13, 14) else "asyst")
-    dots = "".join('<circle data-r="%d" cx="%s" cy="%s" r="%s" fill="%s" fill-opacity=".92" stroke="#0b0d12" stroke-width="2.5"/>'
-                   % (s[3], s[0], s[1], 15 if s[2] == 3 else 13.5, col(s[3])) for s in m["s"])
-    chips = "".join('<button type="button" data-r="%d"><i style="background:%s"></i>%s <b>%d</b></button>'
-                    % (i, col(i), e(r[1]), r[2]) for i, r in enumerate(m["rec"]))
-    z = m["zones"]
-    return f'''<div class="blk am"><div class="amh">{logo(m["t"], "xs")}<div><b>{e(m["name"])}</b><span>{m["n"]} {asy} → {m["pts"]} pkt kolegów</span></div></div>
-<div class="amg"><svg viewBox="-250 -47.5 500 367.5" class="court" role="img" aria-label="Mapa asyst: {e(m["name"])}">{COURT}<g class="amd">{dots}</g></svg>
-<div class="amr">{chips}</div></div>
-<div class="amz"><span>Pod koszem <b>{z["rim"]}</b></span><span>Półdystans <b>{z["mid"]}</b></span><span>Za 3 <b>{z["3"]}</b></span></div>
-<p class="wpn">Kropka = celny rzut kolegi po jego podaniu, kolor = kto trafił. ESPN zapisuje miejsce rzutu, nie podania. Dotknij zawodnika, żeby zobaczyć tylko jego kosze.</p></div>'''
+    sides = [s for s in (g["away"]["t"], g["home"]["t"]) if (net.get(s) or {}).get("edges")]
+    if not sides:
+        return ""
+    top = max(sides, key=lambda s: max((n[4] for n in net[s]["nodes"]), default=0))
+    tabs, panes = [], []
+    for s in sides:
+        N, E = net[s]["nodes"], net[s]["edges"]
+        tc = vis(s)
+        w = {}
+        for a, b_, k in E:
+            w[(a, b_)] = k
+        hub = max(range(len(N)), key=lambda i: (N[i][4], N[i][3]))
+        # najlepszy podający u góry; jego najczęstsi partnerzy naprzeciwko (długie, czytelne linie przez środek),
+        # najrzadsi obok niego
+        others = sorted(set(range(len(N))) - {hub}, key=lambda j: (-(w.get((hub, j), 0) + w.get((j, hub), 0)), -N[j][3], j))
+        slots = sorted(range(1, len(N)), key=lambda k: (-min(k, len(N) - k), k))
+        order = [hub] + [None] * (len(N) - 1)
+        for j, k in zip(others, slots):
+            order[k] = j
+        cx, cy, RX, RY = 200.0, 150.0, 118.0, 100.0
+        pos = {}
+        mp = max([n[3] for n in N] + [1])
+        for k, i in enumerate(order):
+            ang = -math.pi / 2 + 2 * math.pi * k / len(order)
+            pos[i] = (cx + RX * math.cos(ang), cy + RY * math.sin(ang), 9 + 12 * math.sqrt(N[i][3] / mp), math.sin(ang))
+        edges = []
+        for a, b_, k in sorted(E, key=lambda x: x[2]):
+            ax, ay, ar, _ = pos[a]
+            bx, by, br, _ = pos[b_]
+            dx, dy = bx - ax, by - ay
+            L = math.hypot(dx, dy) or 1
+            ux, uy = dx / L, dy / L
+            mx, my = (ax + bx) / 2 - uy * 0.2 * L, (ay + by) / 2 + ux * 0.2 * L  # łuk: A→B i B→A po różnych stronach
+            def toward(px, py, qx, qy, d):
+                vx, vy = qx - px, qy - py
+                vl = math.hypot(vx, vy) or 1
+                return px + vx / vl * d, py + vy / vl * d
+            sx, sy = toward(ax, ay, mx, my, ar + 2)
+            ex, ey = toward(bx, by, mx, my, br + 3)
+            hx, hy = ex - mx, ey - my
+            hl = math.hypot(hx, hy) or 1
+            hx, hy = hx / hl, hy / hl
+            sw = 1.2 + 1.3 * k
+            hs = 6 + sw * 0.9  # grot rośnie z grubością linii, żeby nie ginął pod nią
+            hw = max(hs * 0.55, sw * 0.95)
+            tip = (ex, ey)
+            l1 = (ex - hx * hs - hy * hw, ey - hy * hs + hx * hw)
+            l2 = (ex - hx * hs + hy * hw, ey - hy * hs - hx * hw)
+            lab = ""
+            if k >= 2:
+                lx, ly = 0.25 * sx + 0.5 * mx + 0.25 * ex, 0.25 * sy + 0.5 * my + 0.25 * ey
+                lab = '<text x="%.1f" y="%.1f" class="anl">%d</text>' % (lx, ly, k)
+            edges.append('<g class="ane" data-a="%d" data-b="%d"><path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="currentColor" stroke-width="%.1f" fill="none" stroke-linecap="round"/>'
+                         '<path d="M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" fill="currentColor"/>%s</g>'
+                         % (a, b_, sx, sy, mx, my, ex - hx * hs * 0.6, ey - hy * hs * 0.6, sw, tip[0], tip[1], l1[0], l1[1], l2[0], l2[1], lab))
+        nodes = []
+        for i, n in enumerate(N):
+            x, y, r, sn = pos[i]
+            gv = sorted([(k, N[b_][1]) for a, b_, k in E if a == i], reverse=True)
+            gt = sorted([(k, N[a][1]) for a, b_, k in E if b_ == i], reverse=True)
+            txt = "%s: %d %s" % (n[0], n[4], _pl(n[4], "asysta", "asysty", "asyst"))
+            if gv:
+                txt += " (" + ", ".join("%d× %s" % (k, nm) for k, nm in gv[:4]) + (", …" if len(gv) > 4 else "") + ")"
+            txt += "; %d %s po podaniu" % (n[5], _pl(n[5], "kosz", "kosze", "koszy"))
+            if gt:
+                txt += " (od: " + ", ".join("%s %d" % (nm, k) for k, nm in gt[:4]) + (", …" if len(gt) > 4 else "") + ")"
+            txt += " · %d pkt" % n[3]
+            ly = (y - r - 7) if sn < -0.2 else (y + r + 13)
+            nodes.append('<g class="ann%s" data-i="%d" data-x="%s"><circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                         '<text x="%.1f" y="%.1f" class="ant">%s</text></g>'
+                         % (" hub" if i == hub else "", i, e(txt), x, y, r, tc, x, ly, e(n[1])))
+        ast = net[s]["ast"]
+        best = max(E, key=lambda x: x[2])
+        info = "Najczęściej: %s → %s ×%d · %d %s przy %d celnych rzutach z gry (%d%%)" % (
+            N[best[0]][1], N[best[1]][1], best[2], ast, _pl(ast, "asysta", "asysty", "asyst"), net[s]["fgm"],
+            round(100.0 * ast / net[s]["fgm"]) if net[s]["fgm"] else 0)
+        tabs.append('<button type="button" data-t="%s"%s>%s%s · %d %s</button>'
+                    % (s, ' class="on"' if s == top else "", logo(s, "xs"), e(NAMES.get(s, s)), ast, _pl(ast, "asysta", "asysty", "asyst")))
+        panes.append('<div class="anw" data-t="%s"%s><svg viewBox="0 0 400 300" role="img" aria-label="Sieć asyst: %s">%s%s</svg>'
+                     '<p class="anx">%s</p></div>' % (s, "" if s == top else " hidden", e(NAMES.get(s, s)), "".join(edges), "".join(nodes), e(info)))
+    return ('<div class="blk an"><div class="ans">%s</div>%s<p class="wpn">Strzałka = podanie, po którym padł kosz, grubość = ile razy. '
+            'Wielkość kółka = punkty zawodnika. Dotknij zawodnika: złote strzałki to jego podania, niebieskie to podania do niego.</p></div>'
+            % ("".join(tabs), "".join(panes)))
 
 
 def momentum(g):
@@ -654,6 +736,7 @@ def card(g):
         return ('<details class="sec s-%s"><summary><span class="si">%s</span><b>%s</b><i class="chev"></i></summary>'
                 '<div class="sbody">%s</div></details>' % (key, icon, e(title), inner))
     sc_html = shotchart(g)
+    cv = curve(g)  # z krzywą wyniki kwart są pod jej osią — bez osobnej sekcji „Kwarty” (21.12)
     bx = boxscore(g) if a.get("box") else ""
     bx = bx.replace('<details class="box"><summary>Pełne statystyki zawodników</summary>', '<div class="box">', 1)
     if bx.rstrip().endswith("</details>"):
@@ -668,11 +751,11 @@ def card(g):
  {note}
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
- {sec("wp", "📈", "Przebieg meczu", curve(g))}
- {sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
+ {sec("wp", "📈", "Przebieg meczu", cv)}
+ {"" if cv else sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
- {sec("ast", "🤝", "Mapa asyst", astmap(g))}
+ {sec("net", "🕸️", "Sieć asyst", astnet(g))}
  {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
  {sec("vs", "⚔️", "Pojedynek drużyn", versus(g) if a.get("ts") else "")}
  {sec("box", "📋", "Pełne statystyki", bx)}
@@ -891,7 +974,7 @@ main{{max-width:720px;margin:auto;padding:0}}
 footer{{max-width:720px;margin:auto;padding:0 16px;color:var(--mut);font-size:13px}}footer:empty{{display:none}}
 
 /* — wygląd v2: bez zaokrągleń, mocniejsze sekcje w barwach drużyn — */
-*{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i,.wb,.qm,.amr button i{{border-radius:50%!important}}
+*{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i,.qm{{border-radius:50%!important}}
 main,.wrap{{max-width:760px}}
 .game{{margin:0;border:0;border-top:6px solid var(--cw);background:#10141c}}
 .game header{{margin:0;padding:18px 14px}}
@@ -923,7 +1006,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:18px;margin-top:3px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;border:1.6px solid;border-radius:50%;background:#0b0d12;display:grid;place-items:center;font-style:normal;font-size:11px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:11px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.am .amh{{display:flex;gap:10px;align-items:center;margin-bottom:10px}}.am .amh .xs{{width:30px;height:30px;flex:none}}.am .amh b{{display:block;font-size:16px}}.am .amh span{{font-size:13px;color:#c5ccd8}}.amg{{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:start}}.amg svg{{display:block;width:100%;height:auto}}.amr{{display:flex;flex-direction:column;gap:6px}}.amr button{{display:flex;align-items:center;gap:7px;font:600 13px Figtree,sans-serif;color:#dfe4ec;background:#1d2330;border:1px solid var(--line);padding:7px 9px;cursor:pointer;text-align:left}}.amr button i{{width:11px;height:11px;flex:none}}.amr button b{{margin-left:auto;font-weight:800}}.amr button.on{{border-color:#fff;background:#283043}}.amd circle{{transition:opacity .15s}}.amd circle.dim{{opacity:.12}}.amz{{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mut)}}.amz b{{color:#fff;margin-left:3px}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:36px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#fff;opacity:.5;transition:opacity .15s}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#fbbf24;opacity:1}}.anw.f .ane.in{{color:#60a5fa;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:700 12px Figtree,sans-serif;fill:#eef1f6;text-anchor:middle;dominant-baseline:central;stroke:#0f1420;stroke-width:3.5px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -982,9 +1065,13 @@ var n=b.getAttribute("data-p");[].forEach.call(d.querySelectorAll(".sbtn button[
    sb.style.background="linear-gradient(100deg,"+hit.dataset.ga+" 0%,"+hit.dataset.ga+" 28%,"+hit.dataset.gh+" 72%,"+hit.dataset.gh+" 100%)";
    sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
  window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
-<script>/* mapa asyst: dotknięcie zawodnika podświetla jego kosze */
-document.querySelectorAll(".am").forEach(function(m){{var on=null;m.querySelectorAll(".amr button").forEach(function(b){{b.addEventListener("click",function(){{var r=b.getAttribute("data-r");on=(on===r)?null:r;
-m.querySelectorAll(".amd circle").forEach(function(c){{c.classList.toggle("dim",on!==null&&c.getAttribute("data-r")!==on)}});m.querySelectorAll(".amr button").forEach(function(x){{x.classList.toggle("on",x.getAttribute("data-r")===on)}})}})}})}});</script>
+<script>/* sieć asyst: przełącznik drużyn + dotknięcie zawodnika (złote = jego podania, niebieskie = do niego) */
+document.querySelectorAll(".an").forEach(function(a){{a.querySelectorAll(".ans button").forEach(function(b){{b.addEventListener("click",function(){{var t=b.getAttribute("data-t");
+a.querySelectorAll(".ans button").forEach(function(x){{x.classList.toggle("on",x===b)}});a.querySelectorAll(".anw").forEach(function(w){{w.hidden=w.getAttribute("data-t")!==t}})}})}});
+a.querySelectorAll(".anw").forEach(function(w){{var on=null,info=w.querySelector(".anx"),def=info.textContent;w.querySelectorAll(".ann").forEach(function(n){{n.addEventListener("click",function(){{var i=n.getAttribute("data-i");on=(on===i)?null:i;
+w.classList.toggle("f",on!==null);var nb={{}};w.querySelectorAll(".ane").forEach(function(e){{var o=on!==null&&e.getAttribute("data-a")===on,r=on!==null&&e.getAttribute("data-b")===on;e.classList.toggle("out",o);e.classList.toggle("in",r);
+if(o)nb[e.getAttribute("data-b")]=1;if(r)nb[e.getAttribute("data-a")]=1}});w.querySelectorAll(".ann").forEach(function(x){{var j=x.getAttribute("data-i");x.classList.toggle("on",j===on);x.classList.toggle("nb",!!nb[j])}});
+info.textContent=on===null?def:n.getAttribute("data-x")}})}})}})}});</script>
 <script>/* przebieg meczu: suwak (dotyk przesuwa w poziomie, pionowe przewijanie działa dalej) */
 (function(){{function fm(t,T){{var q,r;if(t<2880){{q=Math.floor(t/720)+1;r=q*720-t}}else{{var o=Math.min(Math.floor((t-2880)/300),Math.max(0,Math.floor((T-2880)/300)-1));q=5+o;r=2880+(o+1)*300-t}}
 var l=q<=4?"Q"+q:(q===5?"OT":"OT"+(q-4)),m=Math.floor(r/60),s=Math.floor(r%60);return l+" "+m+":"+(s<10?"0":"")+s}}
