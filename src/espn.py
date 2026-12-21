@@ -1006,7 +1006,7 @@ def sim_move(tt):
     return mv, fin, "".join(c for m, c in (("bank", "b"), ("rev", "r"), ("fade", "f")) if m in tags), ", ".join(pl for _, pl in hit)
 
 
-def ast_sim(game, types):
+def ast_sim(game, types, jersey=None):
     """🎬 Asysty na boisku (21.12): akcje najlepszego podającego meczu do animacji 2,5D.
     PRAWDZIWE (ESPN): kto podał, kto trafił, miejsce rzutu, rodzaj akcji (np. ścięcie pod kosz, wejście z piłką, alley-oop,
     rzut z kozła, z tablicy — z opisu ESPN), czas i wynik.
@@ -1016,7 +1016,9 @@ def ast_sim(game, types):
     x/y jak w ESPN: x 0-50 w poprzek boiska, y = odległość od kosza wzdłuż boiska (stopy).
     Akcja: q kwarta, s sekundy do końca, w czas po polsku, n strzelec, r nr odbiorcy (wg liczby asyst), p pkt, x/y rzut,
     ox/oy podanie, a/h wynik gości/gospodarzy po koszu, d opis, m ruch, f wykończenie, fl cechy (b tablica, r druga strona
-    kosza, f odchylenie), l typ akcji po polsku (z ESPN), v A/B (skąd podanie)."""
+    kosza, f odchylenie), l typ akcji po polsku (z ESPN), v A/B (skąd podanie), j numer koszulki strzelca (ESPN).
+    jersey: {id zawodnika ESPN: numer} z box score (night() podaje go z podsumowania meczu)."""
+    jn = lambda i: str((jersey or {}).get(str(P[i][0]), "")) if i < len(P) else ""
     import math
     import random as _rnd
     P = game["players"]
@@ -1067,7 +1069,8 @@ def ast_sim(game, types):
             mv, fin, fl, lab = sim_move(tt(r))
             plays.append({"q": r[0], "s": r[1], "w": _when(r[0], r[1], last_q), "n": name, "r": 0, "p": r[5],
                           "x": round(sx, 1), "y": round(sy, 1), "ox": round(ox, 1), "oy": round(oy, 1), "a": r[9], "h": r[10],
-                          "d": opis(r, prev or r, game, types).split(" (asysta:")[0], "m": mv, "f": fin, "fl": fl, "l": lab, "v": var})
+                          "d": opis(r, prev or r, game, types).split(" (asysta:")[0], "m": mv, "f": fin, "fl": fl, "l": lab, "v": var,
+                          "j": jn(sc)})
         prev = r
     rc = {n: sum(1 for p in plays if p["n"] == n) for n in recv}
     recv = sorted(recv, key=lambda n: (-rc[n], recv.index(n)))
@@ -1075,7 +1078,7 @@ def ast_sim(game, types):
         p["r"] = recv.index(p["n"])
     return {"name": P[ai][1], "short": short_name(P[ai][1]), "t": P[ai][2], "side": "a" if P[ai][2] == game["away"] else "h",
             "away": game["away"], "home": game["home"], "role": role, "n": cnt[ai], "pts": pts[ai],
-            "recv": [[n, rc[n]] for n in recv], "plays": plays}
+            "recv": [[n, rc[n], next((p["j"] for p in plays if p["n"] == n), "")] for n in recv], "plays": plays, "j": jn(ai)}
 
 
 def _span(r0, r1, last_q):
@@ -1119,7 +1122,19 @@ def night(date):
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("wp: %s" % ex)
         try:  # 🎬 asysty na boisku (21.12): kandydat z tego meczu; zostaje jeden — najlepszy podający nocy
-            g["_sim_c"] = ast_sim(gm, ty)
+            jr = {}
+            for tm_ in (sm.get("boxscore") or {}).get("players") or []:
+                for st_ in tm_.get("statistics") or []:
+                    for a_ in st_.get("athletes") or []:
+                        at_ = a_.get("athlete") or {}
+                        if at_.get("id") and str(at_.get("jersey") or "").strip():
+                            jr[str(at_["id"])] = str(at_["jersey"]).strip()
+            sc_ = ast_sim(gm, ty, jr)
+            if sc_:
+                vn_ = (sm.get("gameInfo") or {}).get("venue") or {}
+                sc_["arena"] = vn_.get("fullName", "")
+                sc_["city"] = (vn_.get("address") or {}).get("city", "")
+            g["_sim_c"] = sc_
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("sim: %s" % ex)
         try:

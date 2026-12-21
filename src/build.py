@@ -414,9 +414,13 @@ def astnet(g):
             % ("".join(tabs), "".join(panes)))
 
 
+WOOD = ("#c48a52", "#b97e47", "#cd9560")  # własne odcienie parkietu (nie kopiujemy prawdziwych parkietów)
+
+
 def asim(g):
-    """🎬 Asysty na boisku (21.12): animacja 2,5D najlepszego podającego nocy (sim.js, canvas). Jedna na stronę.
-    Z danych ESPN: kto podał, kto trafił, miejsce rzutu, rodzaj akcji, czas i wynik; tor ruchu i miejsce podania umowne."""
+    """🎬 Asysty na boisku (21.12, 22.12): animacja 2,5D najlepszego podającego nocy (sim.js, canvas). Jedna na stronę.
+    Z danych ESPN: kto podał, kto trafił, numery koszulek, miejsce i rodzaj akcji, czas, wynik, nazwa hali.
+    Umowne: tor ruchu, miejsce podania, obrońcy i strona boiska w 1. połowie. Parkiet: nasz wzór w barwach gospodarzy."""
     s = g.get("sim")
     if not s or not s.get("plays"):
         return ""
@@ -425,23 +429,35 @@ def asim(g):
     if me not in (a, h):
         return ""
     op = h if me == a else a
+    c, co = vis(me), vis(op)
+    if sum(abs(x - y) for x, y in zip(rgb(c), rgb(co))) < 150:  # obrońcy muszą się odróżniać od atakujących
+        co = C[op][1] if lum(C[op][1]) > 0.14 and sum(abs(x - y) for x, y in zip(rgb(c), rgb(C[op][1]))) >= 150 else "#e5e7eb"
+    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(c))) > 120 else "#e5e7eb"
+    co2 = C[op][1] if sum(abs(x - y) for x, y in zip(rgb(C[op][1]), rgb(co))) > 120 else "#e5e7eb"
+    jt = "#ffffff" if lum(c) < 0.6 else "#0b0d12"
+    hs = sum(map(ord, h))
+    hc, hc2 = C[h][0], C[h][1]
+    led = [[x, col] for x, col in ((s.get("arena", "").upper(), "#ffffff"), (s.get("city", "").upper(), "#9aa4b5"),
+                                  (NAMES.get(h, h).upper(), vis(h)), ("MORNINGBALL", "#fbbf24")) if x]
     D = dict(s)
-    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(vis(me)))) > 120 else "#e5e7eb"
-    D.update(c=vis(me), c2=c2, co=vis(op), ch=vis(h), fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
+    D.update(c=c, c2=c2, co=co, co2=co2, jt=jt, hc=hc, hc2=hc2, cv=hs % 3, wood=WOOD[(hs // 3) % 3], led=led,
+             fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
     side = "a" if me == a else "h"
-    return ('<div class="blk asim" data-j="%s"><div class="asw"><canvas role="img" aria-label="%s"></canvas>'
+    hala = ", nazwa hali" if s.get("arena") else ""
+    return ('<div class="blk asim" style="--tc:%s;--tj:%s" data-j="%s"><div class="asw"><canvas role="img" aria-label="%s"></canvas>'
             '<div class="asbug" data-me="%s">%s<b class="ba"></b><span>:</span><b class="bh"></b>%s<em class="bq"></em></div>'
             '<span class="ascn"></span><span class="aswm">animacja poglądowa</span></div>'
             '<div class="asctl" hidden><button type="button" class="asb" aria-label="Pauza"></button><div class="asg"></div>'
             '<button type="button" class="ask">Podsumowanie <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 2.5v11l7-5.5zM9 2.5v11l7-5.5z" fill="currentColor"/></svg></button></div>'
             '<div class="ascap"><p class="ast"></p><p class="asd"></p></div>'
             '<div class="asum" hidden><div class="asf"></div><div class="asl"></div><button type="button" class="asp"></button></div>'
-            '<p class="wpn">Animacja poglądowa. Prawdziwe (ESPN): kto podał, kto trafił, miejsce i rodzaj akcji '
-            '(np. ścięcie pod kosz, alley-oop, step-back), czas i wynik. Tor ruchu i miejsce podania są umowne, bo ESPN ich '
-            'nie zapisuje; podanie zwykle startuje z okolic, z których %s najczęściej rzucał w tym meczu. '
-            'Dotknij boiska: pauza. W podsumowaniu dotknij kropki albo akcji, żeby ją powtórzyć.</p></div>'
-            % (e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
-               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"), e(s["short"])))
+            '<p class="wpn">Animacja poglądowa. Z ESPN: podający, strzelec, numery koszulek, miejsce i rodzaj akcji '
+            '(np. ścięcie pod kosz, alley-oop, step-back), czas, wynik%s. Umowne: tor ruchu, miejsce podania (zwykle okolice, '
+            'z których %s najczęściej rzucał) i obrońcy, bo ESPN nie zapisuje, kto kogo krył. Kosze zmieniają się po przerwie '
+            'jak w NBA; stronę w 1. połowie wybierają goście, a ESPN jej nie podaje, więc tu 1. połowa idzie w prawo. '
+            'Parkiet i trybuny to nasz własny wzór w barwach gospodarzy. Dotknij boiska: pauza.</p></div>'
+            % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
+               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"), e(hala), e(s["short"])))
 
 
 def momentum(g):
@@ -1148,7 +1164,7 @@ main,.wrap{{max-width:760px}}
 .ask{{flex:none;display:inline-flex;align-items:center;gap:5px;font:700 12px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 9px;cursor:pointer;white-space:nowrap}}
 .ascap{{margin-top:7px;min-height:42px}}.ast{{margin:0;font-size:15px;line-height:1.3}}.ast b{{font-weight:800}}.asd{{margin:2px 0 0;font-size:12.5px;line-height:1.4;color:var(--mut)}}
 .asum{{margin-top:8px}}.asf{{display:flex;flex-wrap:wrap;gap:6px}}.asf button{{display:inline-flex;align-items:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 10px;cursor:pointer}}
-.asf button.on{{background:#eef1f6;color:#0b0d12}}.asf i,.asl i{{width:9px;height:9px;display:inline-block;flex:none;border-radius:50%!important}}
+.asf button.on{{background:#eef1f6;color:#0b0d12}}.asim .nb{{display:inline-grid;place-items:center;min-width:20px;height:17px;padding:0 3px;flex:none;font:900 11px Figtree,sans-serif;font-style:normal;background:var(--tc);color:var(--tj);font-variant-numeric:tabular-nums}}
 .asl{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}}@media(min-width:560px){{.asl{{grid-template-columns:repeat(4,minmax(0,1fr))}}}}
 .asl button{{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 6px;text-align:left;font:600 13px Figtree,sans-serif;color:#eef1f6;background:#151a25;border:1px solid var(--line);padding:6px 8px;cursor:pointer}}
 .asl small{{grid-column:1/3;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}}.asl b{{display:flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.asl em{{font-style:normal;font-weight:800;color:#fbbf24}}
