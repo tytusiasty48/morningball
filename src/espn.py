@@ -329,6 +329,26 @@ def check(g):
     return err
 
 
+def _lead_changes(sm, lead_hist):
+    """Zmiany prowadzenia: oficjalna liczba ESPN (leadChanges) — liczy też zmianę przez remis, jak NBA.
+    (Do 21.12 liczyliśmy tylko bezpośrednie przeskoki, np. Jazz–Cavs 20.12: 10 zamiast 12.) Zapasowo to samo z akcji."""
+    for t in (sm.get("boxscore") or {}).get("teams", []):
+        for s in t.get("statistics", []):
+            if s.get("name") == "leadChanges":
+                try:
+                    return int(s.get("displayValue"))
+                except (TypeError, ValueError):
+                    pass
+    lc, side = 0, 0
+    for x in lead_hist:
+        s_ = (x[2] > 0) - (x[2] < 0)
+        if s_ and side and s_ != side:
+            lc += 1
+        if s_:
+            side = s_
+    return lc
+
+
 def facts(sm):
     """Surowe fakty do „Warto wiedzieć” — tylko policzone z play-by-play, Claude wybiera i opisuje."""
     names = {p["id"]: (p["name"], p["t"]) for p in box(sm)}
@@ -377,7 +397,7 @@ def facts(sm):
     return {"quarters": {n: {q: dict(zip(("pts", "fgm", "fga", "tpm", "tpa"), v)) for q, v in qs.items()} for n, qs in pq.items()},
             "runs": sorted(runs, key=lambda r: -r["run"])[:5],
             "max_lead": {a: max_a, h: max_h}, "ejections": ejected,
-            "lead_changes": sum(1 for i in range(1, len(lead_hist)) if lead_hist[i - 1][2] * lead_hist[i][2] < 0)}
+            "lead_changes": _lead_changes(sm, lead_hist)}
 
 
 def last_results(team_id, t, n=5):
@@ -712,7 +732,8 @@ def _ft_phrase(k, n):
 
 
 def opis_akcji(cl, prev, game, types):
-    """Akcja = wszystkie wiersze z tej samej sekundy (np. faul + zmiany + 2 rzuty wolne; rzut + faul + wolny = and-one)."""
+    """Akcja = wszystkie wiersze z tej samej sekundy (np. faul + zmiany + 2 rzuty wolne; rzut + faul + wolny = and-one).
+    Zwraca (opis, dopisek, wykonawca)."""
     tt = lambda r: types.get(str(r[3]), "")
     nm = lambda i: game["players"][i][1] if i < len(game["players"]) else ""
     fts = [r for r in cl if r[5] and "Free Throw" in tt(r)]
@@ -720,24 +741,27 @@ def opis_akcji(cl, prev, game, types):
     fouls = [r for r in cl if "Foul" in tt(r) and not r[5]]
     if fts and fts[0][4]:
         who = fts[0][4][0]
-        k = sum(r[6] for r in fts)
         own = [r for r in fts if r[4] and r[4][0] == who]
         n = len(own)
         k = sum(r[6] for r in own)
         and1 = [r for r in fgs if r[6] and r[4] and r[4][0] == who]
         if and1:
             base = opis(and1[-1], prev, game, types)
-            return base.replace(" (asysta", " z faulem (asysta", 1) if " (asysta" in base else base + " z faulem", \
-                (" i dokłada rzut wolny" if k else ", ale nie trafia rzutu wolnego")
+            base = base.replace(" (asysta", " z faulem (asysta", 1) if " (asysta" in base else base + " z faulem"
+            return base, (" i dokłada rzut wolny" if k else ", ale nie trafia rzutu wolnego"), nm(who)
         if any("Technical" in tt(r) for r in own):
-            return "%s: rzut wolny techniczny — %s" % (nm(who), "celny" if k else "niecelny"), ""
+            return "%s: rzut wolny techniczny — %s" % (nm(who), "celny" if k else "niecelny"), "", nm(who)
         how = "po faulu taktycznym " if any("Take" in tt(r) for r in fouls) else ""
         lead = ("wywalcza faul i " if not how else "")
-        return ("%s%s %s%s" % (how.capitalize() if how else "", nm(who), lead, _ft_phrase(k, n))).strip(), ""
+        return ("%s%s %s%s" % (how.capitalize() if how else "", nm(who), lead, _ft_phrase(k, n))).strip(), "", nm(who)
     for pick in (fgs, [r for r in cl if "Turnover" in tt(r) or "Traveling" in tt(r)], [r for r in cl if "Rebound" in tt(r)], fouls, cl):
         if pick:
-            return opis(pick[-1], prev, game, types), ""
-    return "", ""
+            r = pick[-1]
+            actor = ""
+            if r[4]:
+                actor = nm(r[4][1]) if (len(r[4]) > 1 and (("Turnover" in tt(r) or "Traveling" in tt(r)) or (r[5] and not r[6]))) else nm(r[4][0])
+            return opis(r, prev, game, types), "", actor
+    return "", "", ""
 
 
 def wp_curve(game, types, min_low=0.35):
@@ -792,9 +816,9 @@ def wp_curve(game, types, min_low=0.35):
         first = c[0]
         prev = rows[first - 1] if first else rows[first]
         ks = [pos_of[i] for i in c if i in pos_of]
-        txt, tail = opis_akcji([rows[i] for i in c], prev, game, types)
+        txt, tail, actor = opis_akcji([rows[i] for i in c], prev, game, types)
         return {"k": kind, "t": round(_el(last[0], last[1])), "w": round(med[ks[-1]] * 1000) if ks else 500,
-                "when": _when(last[0], last[1], last_q), "txt": txt + tail, "a": last[9], "h": last[10]}
+                "when": _when(last[0], last[1], last_q), "txt": txt + tail, "who": actor, "a": last[9], "h": last[10]}
 
     def fav(c):
         cr = [rows[i] for i in c]
@@ -888,10 +912,34 @@ def wp_curve(game, types, min_low=0.35):
         marks.append({"k": "hot", "t": tm, "w": round(med[k] * 1000), "name": game["players"][pi][1],
                       "team": game["players"][pi][2], "pts": p_, "q": qn,
                       "line": "%d/%d z gry" % (fgm, fga) + ((", %d/%d za 3" % (tpm, tpa)) if tpa else "")})
+    lc = ties = 0
+    lead_t = {game["away"]: 0, game["home"]: 0}
+    mx = {game["away"]: 0, game["home"]: 0}
+    side, prev_t, prev_m = 0, 0, 0
+    for r in rows:
+        t = _el(r[0], r[1])
+        if prev_m:
+            lead_t[game["home"] if prev_m > 0 else game["away"]] += max(0, t - prev_t)
+        prev_t = t
+        m = r[10] - r[9]
+        if m != prev_m:
+            if m == 0 and (r[9] or r[10]):
+                ties += 1
+            s_ = (m > 0) - (m < 0)
+            if s_ and side and s_ != side:
+                lc += 1
+            if s_:
+                side = s_
+            prev_m = m
+        if m > 0:
+            mx[game["home"]] = max(mx[game["home"]], m)
+        elif m < 0:
+            mx[game["away"]] = max(mx[game["away"]], -m)
+    stats = {"lc": lc, "ties": ties, "max": mx, "lead_t": {k: round(v) for k, v in lead_t.items()}}
     close = game.get("close", 0) or last_q > 4
     show = bool(close or W[kl] <= 0.30 or los_max >= 10)  # końcówka/dogrywka, comeback (≤ 30%) albo załamanie (roztrwonione ≥ 10 pkt)
     return {"T": T, "p": ";".join(",".join(map(str, x)) for x in pts), "winner": win, "loser": los,
-            "marks": sorted(marks, key=lambda m: m["t"]), "runs": runs, "show": show,
+            "marks": sorted(marks, key=lambda m: m["t"]), "runs": runs, "show": show, "stats": stats,
             "why": {"close": int(bool(close)), "wmin": round(W[kl] * 100), "los_max": los_max}}
 
 
@@ -932,6 +980,40 @@ def ast_net(game, types):
                      "edges": [[ix[a], ix[b], k] for (a, b), k in sorted(edges.items(), key=lambda kv: -kv[1])],
                      "ast": sum(edges.values()), "fgm": fgm}
     return out
+
+
+_KIND = [("Dunk", "d"), ("Alley Oop", "d"), ("Tip", "t"), ("Putback", "t"), ("Hook", "h"), ("Layup", "l"), ("Finger Roll", "l")]
+
+
+def ast_sim(game, types):
+    """Animacja asyst najlepszego podającego meczu (prototyp 21.12). PRAWDZIWE: kto podał, kto trafił, miejsce i rodzaj rzutu,
+    czas, wynik. UMOWNE (ESPN tego nie zapisuje): ruch zawodników i miejsce podania — start podania = średnie miejsce
+    rzutów podającego w tym meczu. x/y jak w ESPN: x 0-50 w poprzek, y = odległość od kosza wzdłuż boiska (stopy)."""
+    P = game["players"]
+    tt = lambda r: types.get(str(r[3]), "")
+    last_q = max(r[0] for r in game["plays"]) if game["plays"] else 4
+    cnt = {}
+    for r in game["plays"]:
+        if r[5] and r[6] and len(r[4]) > 1 and "Free Throw" not in tt(r) and r[7] is not None:
+            cnt[r[4][1]] = cnt.get(r[4][1], 0) + 1
+    if not cnt:
+        return None
+    ai = max(cnt, key=lambda i: (cnt[i], P[i][1]))
+    own = [(r[7], r[8]) for r in game["plays"] if r[5] and r[4] and r[4][0] == ai and "Free Throw" not in tt(r) and r[7] is not None]
+    if own:
+        ox, oy = sum(x for x, _ in own) / len(own), sum(y for _, y in own) / len(own)
+    else:
+        ox, oy = 25.0, 22.0
+    plays = []
+    prev = None
+    for r in game["plays"]:
+        if r[5] and r[6] and len(r[4]) > 1 and r[4][1] == ai and "Free Throw" not in tt(r) and r[7] is not None:
+            kind = "3" if r[5] == 3 else next((k for w, k in _KIND if w in tt(r)), "j")
+            plays.append([r[0], _when(r[0], r[1], last_q), short_name(P[r[4][0]][1]), kind, r[5],
+                          round(r[7], 1), round(r[8], 1), r[9], r[10], opis(r, prev or r, game, types)])
+        prev = r
+    return {"name": P[ai][1], "short": short_name(P[ai][1]), "t": P[ai][2], "n": cnt[ai],
+            "o": [round(ox, 1), round(oy, 1)], "plays": plays}
 
 
 def _span(r0, r1, last_q):

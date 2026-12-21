@@ -76,6 +76,10 @@ nie szukaj go i nie proś o niego).
   (zwycięzca miał ≤ 30% szans) albo z załamaniem (przegrany prowadził ≥ 10 pkt); build.py rysuje krzywą z plakietkami
   (same emoji: ⚡ akcja meczu, 🏁 prowadzenie na stałe, 📉 najniżej/załamanie, 🔥 gorąca ręka; pasma serii ≥ 10:0). Nic nie dopisuj.
   `wp.marks`/`wp.runs` to fakty z play-by-play — możesz z nich korzystać w `more`, ale nie przepisuj ich słowo w słowo.
+  Pod krzywą: statystyki przebiegu (zmiany prowadzenia, remisy, najwyższe prowadzenie, czas prowadzenia) i słupki kwart. Przy ⚡/🏁/🔥
+  build.py sam podpina klip z `clips`, gdy jego tytuł zawiera nazwisko zawodnika i pasuje do akcji — dlatego tytuły klipów
+  zawsze zostawiaj oryginalne (z nazwiskami). Zmiany prowadzenia w `_facts.lead_changes` to od 21.12 oficjalna liczba ESPN
+  (liczy też zmianę przez remis) — wcześniej było zaniżone.
 - 🕸️ Sieć asyst (prototyp 21.12, czeka na decyzję użytkownika): `g["net"] = espn.ast_net(mecz_pbp, typy)` — kto komu podawał,
   bez boiska. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się na „włączone”.
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).
