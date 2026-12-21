@@ -65,6 +65,8 @@ nie szukaj go i nie proś o niego).
      Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`, `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` z `index.html` i `data/RRRR-MM-DD.json`,
      `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny tytuł. Nie zmieniaj udostępniania.
+     Jeśli `publish_files` odpowie 409 (użytkownik edytował stronę artefaktu), NIE wymuszaj zapisu „!”: pomiń artefakt
+     i napisz w mailu jedno zdanie, że w artefakcie są zmiany użytkownika do przeniesienia do generatora.
 9. Mail (Gmail `send_message`, adres z polecenia zadania): jeden, temat „MorningBall · <data> 🏀”, 1–2 zdania + link
    https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej — poza zdaniem z linii MILESTONE (krok 7), gdy się pojawi.
 
