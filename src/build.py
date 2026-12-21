@@ -487,7 +487,7 @@ def card(g):
  {sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
- {sec("tp", "💡", "Wyróżnieni i warto wiedzieć", panels(a["t"], h["t"], perf, more))}
+ {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
  {sec("vs", "⚔️", "Pojedynek drużyn", versus(g) if a.get("ts") else "")}
  {sec("box", "📋", "Pełne statystyki", bx)}
 </article>'''
@@ -689,7 +689,7 @@ main{{max-width:720px;margin:auto;padding:0 0 40px}}
 .box .bn{{font-size:11px;margin-left:3px}}
 .box td.pos{{color:#5fd38d}}
 .pie{{vertical-align:-2px;margin-right:5px;flex:none}}.box em.td{{background:#a65cff}}.box td.neg{{color:#ff7a7a}}.box em{{font-style:normal;font-size:9px;background:#3d9cff;color:#fff;padding:1px 4px;border-radius:5px}}
-.al small a{{color:#8fb8ff;text-decoration:none}}.night{{max-width:720px;margin:10px auto 0;padding:4px 16px}}.night h3{{font-family:Figtree,sans-serif;font-size:22px;margin:16px 0 8px}}.night h3 small{{font-family:Inter,sans-serif;font-size:12px;color:var(--mut);font-weight:500;margin-left:6px}}
+.al small a{{color:#8fb8ff;text-decoration:none}}.night{{max-width:720px;margin:10px auto 0;padding:4px 16px}}.night h3{{font-family:Figtree,sans-serif;font-size:22px;margin:16px 0 8px}}.night h3 small{{font-family:Inter,sans-serif;font-size:12px;line-height:1.35;color:var(--mut);font-weight:500;margin-left:6px}}.stand h3 small{{display:block;margin:4px 0 0}}
 .ld{{display:grid;grid-template-columns:20px 118px 1fr 28px;gap:8px;align-items:center;margin:5px 0;font-size:13px}}.ld .nm{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.ld b{{text-align:right}}
 .lb{{height:10px;background:#1d2330;border-radius:9px;overflow:hidden}}.lb i{{display:block;height:100%;border-radius:9px}}
 .xs{{width:20px;height:20px;border-radius:5px;flex:none}}
@@ -717,7 +717,7 @@ footer{{max-width:720px;margin:auto;padding:0 16px;color:var(--mut);font-size:13
 /* — wygląd v2: bez zaokrągleń, mocniejsze sekcje w barwach drużyn — */
 *{{border-radius:0!important}}.clip .pl,.leg i,.full .fp,.md i{{border-radius:50%!important}}
 main,.wrap{{max-width:760px}}
-.game{{margin:34px 0 0;border:0;border-top:6px solid var(--cw);background:#10141c}}
+.game{{margin:0;border:0;border-top:6px solid var(--cw);background:#10141c}}
 .game header{{margin:0;padding:18px 14px}}
 .game .blk,.game .perf,.game .clips,.game .note,.game .box{{border-top:1px solid #222a38}}
 .blk h4{{border-left:4px solid var(--ca);padding-left:8px;color:#d7dde7}}
@@ -756,8 +756,8 @@ main,.wrap{{max-width:760px}}
 .pgs b{{display:block;font-weight:800;font-size:17px;margin-bottom:2px}}.pgs b em{{font-style:normal;font-weight:600;font-size:11px;color:var(--mut)}}
 .pgs .dt{{display:flex;gap:2px;margin:5px 0 4px;height:7px}}.pgs .dt i{{flex:1;background:#1f2533}}.pgs .dt i.on{{background:var(--pc);opacity:.7}}.pgs .dt i.hi{{background:color-mix(in srgb,var(--pc) 70%,#fff);box-shadow:0 0 6px var(--pc)}}.pgs .dt i.bad{{background:#ff6b6b}}@media(min-width:600px){{.pgs{{grid-template-columns:repeat(5,1fr)}}}}
 .pgs .dt i:nth-child(8){{margin-right:2px}}.pgs .l{{font-size:10px;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}}.pgs .l small{{text-transform:none;letter-spacing:0;color:#7d8798}}
-.tps{{display:grid;gap:10px;padding:12px 16px}}@media(min-width:700px){{.tps{{grid-template-columns:1fr 1fr;align-items:start}}}}
-.tp{{background:linear-gradient(160deg,var(--tb),color-mix(in srgb,var(--tb) 40%,#0b0d12));padding:12px 14px 6px;border-top:3px solid color-mix(in srgb,var(--tb) 55%,#fff)}}
+.tps{{display:grid;gap:0;padding:0}}@media(min-width:700px){{.tps{{grid-template-columns:1fr 1fr;align-items:start}}}}
+.tp{{background:linear-gradient(160deg,var(--tb),color-mix(in srgb,var(--tb) 40%,#0b0d12));padding:14px 16px 8px;border-top:0}}
 .tph{{display:flex;align-items:center;gap:10px;padding-bottom:8px}}.tph b{{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.04em}}.tl{{width:38px;height:38px;filter:drop-shadow(0 2px 5px #0007)}}
 .game .tp .perf{{padding:0;margin:0;border-top:0}}.tp .perf li{{border-top:1px solid rgba(255,255,255,.14)}}.tp .perf span{{color:rgba(255,255,255,.82)}}
 .tpw .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.65);margin:10px 0 2px}}.tpw .perf b{{font-size:14px}}.tpw .perf span{{font-size:13px}}

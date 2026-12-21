@@ -8,7 +8,10 @@ nie szukaj go i nie proś o niego).
 
 ## Zasady użytkownika
 - Tylko prawdziwe dane. Nic „dla sensacji”. Każda liczba ma pokrycie w danych ESPN albo w źródle z linkiem.
-- Po polsku, potocznie, krótko. Liczby cyframi (2025, 9-16, -21). Skróty statystyk po angielsku: PTS, REB, OREB, AST, STL, BLK, TO, FG, 3PT, FT.
+- Po polsku, potocznie, krótko. Liczby cyframi (2025, 9-16, -21). Skróty statystyk po angielsku: PTS, REB, OREB, AST, STL, BLK, TO, FG, 3PT, FT — ale tylko w liniach statystyk („31 PTS · 7/14 3PT”).
+  W zdaniach (nagłówek, `sub`, `note`, komentarz po przecinku) pisz po polsku: „odrobili 16 punktów straty”, „ale 19 strat”, „seria 14:0” (nie „run”),
+  „spod kosza 52-42” (nie „pomalowane”). Serie NIGDY skrótem W4/L5 („Pelicans mają L4” brzmi jak zwolnienie lekarskie):
+  „4. porażka z rzędu”, „przegrali 4. raz z rzędu”, „5 porażek z rzędu, bilans 7-23”, „4 wygrane z rzędu”. Unikaj zlepków polsko-angielskich.
 - Game Score, TS% i +/- tylko do oceny i wyboru zawodników — nie pokazuj ich.
 - Nie zmieniaj wyglądu ani CSS — robi to build.py.
 
