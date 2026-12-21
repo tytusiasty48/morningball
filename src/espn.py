@@ -77,6 +77,48 @@ def pog_score(p):
     return gmsc(p) * max(0.85, min(1.2, ts_pct(p) / 0.58))
 
 
+def _secs(c):
+    if ":" in c:
+        m, x = c.split(":")
+        return int(m) * 60 + float(x)
+    return float(c)
+
+
+def clutch(sm):
+    """Statystyki w clutchu (definicja NBA: ostatnie 5 min 4. kwarty/dogrywki, różnica ≤ 5 pkt przed akcją), z play-by-play ESPN.
+    {zawodnik: {pts, ast, stl, blk, to, miss}}"""
+    names = {p["id"]: p["name"] for p in box(sm)}
+    out, pa, ph = {}, 0, 0
+    for p in sm.get("plays", []):
+        q, c = p["period"]["number"], _secs(p["clock"]["displayValue"])
+        part = [a["athlete"]["id"] for a in p.get("participants", [])]
+        if q >= 4 and c <= 300 and abs(pa - ph) <= 5 and part:
+            txt, ty = p.get("text", "").lower(), p["type"]["text"]
+            def add(pid, k, v=1):
+                if pid in names:
+                    d = out.setdefault(names[pid], {})
+                    d[k] = d.get(k, 0) + v
+            if p.get("shootingPlay"):
+                if p.get("scoringPlay"):
+                    add(part[0], "pts", p.get("scoreValue", 0))
+                elif "Free Throw" not in ty:
+                    add(part[0], "miss")
+                if "assists" in txt and len(part) > 1:
+                    add(part[1], "ast")
+                if "blocks" in txt and len(part) > 1:
+                    add(part[1], "blk")
+            if "Turnover" in ty:
+                add(part[0], "to")
+                if "steals" in txt and len(part) > 1:
+                    add(part[1], "stl")
+        pa, ph = p.get("awayScore", pa), p.get("homeScore", ph)
+    return out
+
+
+def clutch_value(s):
+    return s.get("pts", 0) + 0.7 * s.get("ast", 0) + s.get("stl", 0) + s.get("blk", 0) - s.get("to", 0) - 0.5 * s.get("miss", 0)
+
+
 def and_ones(sm):
     """Celny rzut + faul przy rzucie + wolny „1 of 1” tego samego zawodnika w tej samej sekundzie."""
     names = {p["id"]: p["name"] for p in box(sm)}
@@ -162,7 +204,9 @@ def pog(sm, a1=None):
     if not pl:
         return None
     win = max(sc, key=sc.get)  # premia 10% za zwycięstwo (21.12) — zwycięzca ma przewagę, ale nie wygrywa automatycznie
-    p = max(pl, key=lambda x: (pog_score(x) * (1.1 if x["t"] == win else 1.0), x["pts"]))
+    cl = clutch(sm)  # premia za clutch (21.12): wartość w końcówce dodana do Game Score przed mnożnikami
+    p = max(pl, key=lambda x: ((gmsc(x) + clutch_value(cl.get(x["name"], {})))
+                               * max(0.85, min(1.2, ts_pct(x) / 0.58)) * (1.1 if x["t"] == win else 1.0), x["pts"]))
     opp = [t for t in sc if t != p["t"]][0]
     top = max(pl, key=lambda x: x["pts"])["pts"]
     if a1 is None:
@@ -559,6 +603,7 @@ def night(date):
         reports.setdefault(ev["id"], []).extend(check(g))
         g["_facts"] = facts(sm)
         g["_all_shots"] = shots(sm)  # wszyscy zawodnicy — do archiwum
+        g["_facts"]["clutch"] = {n: v for n, v in clutch(sm).items() if clutch_value(v) >= 4}  # np. „11 PTS w clutchu”
         try:
             g["_facts"]["stories"] = stories(sm)
         except Exception as ex:

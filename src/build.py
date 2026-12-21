@@ -546,6 +546,9 @@ TEAM_TRI = {"Atlanta Hawks": "ATL", "Boston Celtics": "BOS", "Brooklyn Nets": "B
             "Utah Jazz": "UTA", "Washington Wizards": "WAS"}
 
 
+SHORT = {"MIN": "Wolves", "POR": "Blazers"}  # tylko w tabeli, żeby zmieściła się na telefonie
+
+
 def standings(d):
     """Tabela po konferencjach; zmiana miejsca liczona względem stanu sprzed meczów tej nocy (wyniki z d['games'])."""
     st = d.get("standings")
@@ -575,11 +578,12 @@ def standings(d):
             cls = ' class="cut6"' if r["rank"] == 6 else (' class="cut10"' if r["rank"] == 10 else "")
             ppg = ("%.1f" % r["ppg"]) if r.get("ppg") else "–"
             opp = ("%.1f" % r["opp"]) if r.get("opp") else "–"
-            trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<b>%s</b></span></td><td class="fm">%s</td><td>%d-%d</td><td class="nm">%s</td><td class="nm">%s</td></tr>'
-                       % (cls, mv, r["rank"], logo(r["t"], "xs"), e(NAMES.get(r["t"], r["t"])), form, r["w"], r["l"], ppg, opp))
-        out.append('<div class="conf"><h4>%s</h4><div class="tw"><table><thead><tr><th>#</th><th>Drużyna</th><th class="fm">Forma</th><th>W-L</th><th class="nm">PPG</th><th class="nm">OPP</th></tr></thead><tbody>%s</tbody></table></div></div>'
+            trs.append('<tr%s><td class="rk">%s%d</td><td class="tm"><span>%s<b>%s</b></span></td><td class="fm">%s</td><td>%d-%d</td><td class="nm">%s</td><td class="nm">%s</td><td class="nm">%s</td></tr>'
+                       % (cls, mv, r["rank"], logo(r["t"], "xs"), e(SHORT.get(r["t"], NAMES.get(r["t"], r["t"]))), form, r["w"], r["l"],
+                          ("%.3f" % (r["w"] / (r["w"] + r["l"]))).lstrip("0") if r["w"] + r["l"] else "–", ppg, opp))
+        out.append('<div class="conf"><h4>%s</h4><div class="tw"><table><thead><tr><th>#</th><th>Drużyna</th><th class="fm">Forma</th><th>W-L</th><th class="nm">PCT</th><th class="nm">PPG</th><th class="nm">OPP</th></tr></thead><tbody>%s</tbody></table></div></div>'
                    % (label, "".join(trs)))
-    return ('<section class="night stand"><h3>Tabela NBA <small>po tej nocy · ▲▼ zmiana miejsca · forma = ostatnie 5 meczów (najnowszy z prawej) · PPG/OPP = punkty zdobyte/stracone na mecz</small></h3>%s'
+    return ('<section class="night stand"><h3>Tabela NBA <small>po tej nocy · ▲▼ zmiana miejsca · forma = ostatnie 5 meczów (najnowszy z prawej) · PCT = %% zwycięstw · PPG/OPP = punkty zdobyte/stracone na mecz</small></h3>%s'
             '<p class="lg2">1–6 play-off · 7–10 play-in</p></section>' % "".join(out))
 
 
@@ -721,14 +725,14 @@ main,.wrap{{max-width:760px}}
 .al .ak{{display:inline-block;font:800 12px Figtree,sans-serif;letter-spacing:1px;text-transform:uppercase;background:var(--ac);color:#0b0d12;padding:4px 7px}}
 .al b{{display:flex;gap:6px;align-items:center;font:600 16px Figtree,sans-serif;flex-wrap:wrap}}.al p{{margin:4px 0 2px;color:#d0d6df;font-size:15px}}.al small{{color:var(--mut);font:12px Figtree,sans-serif}}
 .stand .conf{{margin:6px 0 16px}}.stand h4{{margin:10px 0 6px;font-size:15px;font-weight:800;border-left:4px solid #3d9cff;padding-left:8px}}
-.stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:470px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}}
-.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:36px}}.stand th.fm{{width:100px}}.stand th:nth-child(4){{width:54px}}.stand th.nm{{width:54px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
-.stand td{{padding:6px 6px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
+.stand .tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}.stand table{{width:100%;min-width:0;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}}.stand td.tm b{{font-size:14px}}
+.stand td,.stand th{{white-space:nowrap}}.stand th:nth-child(1){{width:32px}}.stand th.fm{{width:90px}}.stand th:nth-child(4){{width:46px}}.stand th.nm{{width:42px}}.stand th{{color:var(--mut);font-size:11px;font-weight:700;text-align:left;padding:4px}}
+.stand td{{padding:6px 3px;border-top:1px solid #222a38}}.stand td.tm>span{{display:flex;align-items:center;gap:8px}}.stand td.tm b{{font-weight:700}}
 .stand tr.cut6 td{{border-bottom:2px solid #3d9cff}}.stand tr.cut10 td{{border-bottom:2px dashed #8c97a8}}
 .stand td.rk{{white-space:nowrap;width:34px}}.stand td.rk i{{display:inline-block;width:10px;font-style:normal;font-size:8px;vertical-align:2px}}
 .stand i.up{{color:#5fd38d}}.stand i.dn{{color:#ff7a7a}}.stand .nm{{text-align:right;color:#c5ccd8}}.stand th.nm{{text-align:right}}
 .stand td.tm b{{white-space:nowrap}}
-.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:17px;width:16px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
+.stand .f5{{display:flex;gap:2px}}.stand .f5 i{{font-style:normal;font-size:10px;font-weight:800;line-height:16px;width:14px;text-align:center;color:#fff;background:#8a2f35}}.stand .f5 i.w{{background:#2f8f5b}}
 .stand .lg2{{color:var(--mut);font-size:12px;margin:0}}
 .pog .k{{display:block;font:700 10px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
