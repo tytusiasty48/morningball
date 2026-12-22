@@ -795,6 +795,20 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     "CLE": {"band": "#6f1d3b", "lane": "#6f1d3b", "lane_line": "#6f1d3b", "line": "#6f1d3b", "lane_ln2": "#b8925a", "acc": "#b8925a",
             "txt_fill": "#b8925a", "left": "CLEVELAND", "right": "CAVALIERS", "lower": True, "circle": False, "logo": "big",
             "apron": "LET EM KNOW.", "apron_fill": "#b8925a", "hall_color": "#6f1d3b"},
+    # Indiana: granatowe pasy i trumny, białe linie, małe logo przy liniach za 3, „BOOM BABY!” na pasie
+    "IND": {"band": "#0c2340", "lane": "#0c2340", "line": "#ffffff", "left": "INDIANA PACERS", "right": "INDIANA PACERS", "lower": True,
+            "circle": False, "logo": "big", "apron": "BOOM BABY!", "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#0c2340"},
+    # Houston: czerwone pasy i trumny, białe linie, żółte półkola pod koszem, żółte paski w narożnikach pasów
+    "HOU": {"band": "#ce1141", "lane": "#ce1141", "line": "#ffffff", "ra_color": "#fdb927", "left": "HOUSTON", "right": "ROCKETS",
+            "lower": True, "circle": False, "logo": "big", "corner": "#fdb927", "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#1a1a1a"},
+    # Golden State: żółte pasy i trumny, granatowe linie i napisy
+    "GSW": {"band": "#ffc72c", "lane": "#ffc72c", "line": "#1d428a", "lane_line": "#1d428a", "lane_ln2": "#1d428a", "acc": "#1d428a",
+            "txt_fill": "#1d428a", "left": "GOLDEN STATE WARRIORS", "right": "SAN FRANCISCO", "lower": True, "circle": False, "logo": "big",
+            "hall_color": "#1d428a"},
+    # Detroit: niebieskie pasy, trumny z drewna z niebieskimi liniami, czerwono-białe łuki na pasach przy linii środkowej
+    "DET": {"band": "#0a3a8c", "lane": "#0a3a8c", "lane_op": "0", "lane_line": "#0a3a8c", "line": "#0a3a8c", "lane_ln2": "#0a3a8c",
+            "acc": "#0a3a8c", "left": "DETROIT PISTONS", "right": "DETROIT PISTONS", "lower": True, "circle": False, "logo": "big",
+            "rings": "#c8102e", "hall_color": "#14161a"},
 }
 
 
@@ -833,7 +847,7 @@ def floor_svg(home, arena=""):
             lane += '</g>'
         ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, ln)
                + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, st.get("lane_ln2", T)))
-        ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, st.get("lane_ln2", T))
+        ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, st.get("ra_color", st.get("lane_ln2", T)))
         if st.get("lane_text"):  # np. „5280” w trumnie (Denver), półprzezroczyste
             ra += ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="#ffffff" fill-opacity=".18" font-family="MBCourt,Figtree,sans-serif" '
                    'font-weight="900" style="font-stretch:80%%" font-size="34" text-anchor="middle" dominant-baseline="central">%s</text>'
@@ -872,7 +886,7 @@ def floor_svg(home, arena=""):
         if len(an) > 11 and len(ws) > 1:
             cut = min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
             lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
-            if max(len(l_) for l_ in lines) > 13 and len(ws) >= 3:  # np. AMERICAN / AIRLINES / CENTER
+            if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3:  # np. AMERICAN / AIRLINES / CENTER
                 lines = ws if len(ws) == 3 else [" ".join(ws[:-2]), ws[-2], ws[-1]]
         else:
             lines = [an]
@@ -919,6 +933,17 @@ def floor_svg(home, arena=""):
         honey = ('<defs><pattern id="hc%s" width="52" height="30" patternUnits="userSpaceOnUse">'
                  '<path d="M0,15 L9,0 H26 L35,15 L26,30 H9 Z M35,15 H52" fill="none" stroke="%s" stroke-width="2" stroke-opacity=".7"/></pattern></defs>'
                  '<path d="M-60,-16 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" fill="url(#hc%s)" fill-rule="evenodd"/>' % (home, st["honey"], home))
+    if st.get("rings") or st.get("corner"):
+        clip = ('<clipPath id="ap2%s"><path d="M-60,-16 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath>' % home)
+        g_ = ""
+        if st.get("rings"):  # duże czerwono-białe koło za linią środkową, widoczne tylko na pasach (Detroit)
+            g_ += '<circle cx="470" cy="250" r="300" fill="#ffffff"/><circle cx="470" cy="250" r="287" fill="%s"/><circle cx="470" cy="250" r="276" fill="#ffffff"/><circle cx="470" cy="250" r="268" fill="%s"/>' % (st["rings"], B)
+        if st.get("corner"):  # żółte paski w narożnikach pasów (Houston)
+            for x0_, dx_ in ((-60, 1), (1000, -1)):
+                for z_ in (-12, 534):
+                    g_ += '<rect x="%.1f" y="%d" width="200" height="5" fill="%s"/>' % (x0_ if dx_ > 0 else x0_ - 200, z_, st["corner"])
+                    g_ += '<rect x="%.1f" y="%d" width="140" height="3" fill="#ffffff" fill-opacity=".8"/>' % (x0_ if dx_ > 0 else x0_ - 140, z_ + 6)
+        diag += clip + '<g clip-path="url(#ap2%s)">%s</g>' % (home, g_)
     tint = ""
     if st.get("arc_tint"):  # ciemniejsze drewno wewnątrz linii za 3 (Denver)
         a3 = math.asin(220 / 237.5)
