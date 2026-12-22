@@ -953,10 +953,22 @@ def short_name(n):
     return p[-1] if p else n
 
 
-def ast_net(game, types):
+def jerseys(sm):
+    """{id zawodnika ESPN: numer koszulki} z box score podsumowania meczu."""
+    jr = {}
+    for tm_ in (sm.get("boxscore") or {}).get("players") or []:
+        for st_ in tm_.get("statistics") or []:
+            for a_ in st_.get("athletes") or []:
+                at_ = a_.get("athlete") or {}
+                if at_.get("id") and str(at_.get("jersey") or "").strip():
+                    jr[str(at_["id"])] = str(at_["jersey"]).strip()
+    return jr
+
+
+def ast_net(game, types, jersey=None):
     """Sieć asyst (prototyp 21.12): dla każdej drużyny kto komu podawał przy celnych rzutach z gry.
-    ESPN zapisuje asystującego jako drugiego uczestnika celnego rzutu. Węzły: [nazwisko, krótkie, pozycja, pkt, asysty, kosze po podaniu],
-    krawędzie: [od, do, ile]."""
+    ESPN zapisuje asystującego jako drugiego uczestnika celnego rzutu. Węzły: [nazwisko, krótkie, pozycja, pkt, asysty,
+    kosze po podaniu, numer koszulki], krawędzie: [od, do, ile]. jersey: {id ESPN: numer} z box score (opcjonalnie)."""
     P = game["players"]
     tt = lambda r: types.get(str(r[3]), "")
     out = {}
@@ -976,7 +988,8 @@ def ast_net(game, types):
         ix = {i: k for k, i in enumerate(ids)}
         given = {i: sum(k for (a, _), k in edges.items() if a == i) for i in ids}
         got = {i: sum(k for (_, b), k in edges.items() if b == i) for i in ids}
-        out[side] = {"nodes": [[P[i][1], short_name(P[i][1]), P[i][3], pts.get(i, 0), given[i], got[i]] for i in ids],
+        out[side] = {"nodes": [[P[i][1], short_name(P[i][1]), P[i][3], pts.get(i, 0), given[i], got[i],
+                                str((jersey or {}).get(str(P[i][0]), ""))] for i in ids],
                      "edges": [[ix[a], ix[b], k] for (a, b), k in sorted(edges.items(), key=lambda kv: -kv[1])],
                      "ast": sum(edges.values()), "fgm": fgm}
     return out
@@ -1122,14 +1135,7 @@ def night(date):
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("wp: %s" % ex)
         try:  # 🎬 asysty na boisku (21.12): kandydat z tego meczu; zostaje jeden — najlepszy podający nocy
-            jr = {}
-            for tm_ in (sm.get("boxscore") or {}).get("players") or []:
-                for st_ in tm_.get("statistics") or []:
-                    for a_ in st_.get("athletes") or []:
-                        at_ = a_.get("athlete") or {}
-                        if at_.get("id") and str(at_.get("jersey") or "").strip():
-                            jr[str(at_["id"])] = str(at_["jersey"]).strip()
-            sc_ = ast_sim(gm, ty, jr)
+            sc_ = ast_sim(gm, ty, jerseys(sm))
             if sc_:
                 vn_ = (sm.get("gameInfo") or {}).get("venue") or {}
                 sc_["arena"] = vn_.get("fullName", "")

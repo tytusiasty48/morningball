@@ -85,12 +85,16 @@ nie szukaj go i nie proś o niego).
 - 🎬 Asysty na boisku — WŁĄCZONE (22.12): espn.night sam dodaje `sim` (espn.ast_sim) do meczu najlepszego podającego nocy
   (najwięcej asyst, min. 6; jedna animacja na stronę), a build.py z `src/sim.js` rysuje animację 2,5D. Prawdziwe (ESPN):
   podający, strzelec, numery koszulek, miejsce i rodzaj akcji (ścięcie, wejście pod kosz, alley-oop…), czas, wynik, nazwa hali.
-  Umowne i podpisane na stronie: tor ruchu, miejsce podania, obrońcy (bez numerów — ESPN nie zapisuje krycia) i strona boiska
-  w 1. połowie (kosze zmieniają się po przerwie jak w NBA, dogrywki = 2. połowa). Parkiet i trybuny to własny wzór w barwach
+  Umowne i podpisane na stronie: tor ruchu (wjazd pod kosz i podanie, ruch strzelca przed złapaniem), miejsce podania,
+  obrońcy (bez numerów — ESPN nie zapisuje krycia), kibice (wstają po wsadach, alley-oopach i rzutach w końcówce) i strona
+  boiska w 1. połowie (kosze zmieniają się po przerwie jak w NBA, dogrywki = 2. połowa). Kamera domyślnie zza pleców
+  podającego, przycisk „🎥” przełącza na widok z boku (zapamiętany w przeglądarce). Parkiet i trybuny to własny wzór w barwach
   gospodarzy — nie wstawiaj prawdziwych parkietów ani zdjęć hal. Nic nie dopisuj i nie zmieniaj pola `sim` (opisy akcji są
   generowane z danych); nie usuwaj `src/sim.js`. Możesz wspomnieć najlepszego podającego w `more`, ale bez opisywania animacji.
-- 🕸️ Sieć asyst (prototyp 21.12, czeka na decyzję użytkownika): `g["net"] = espn.ast_net(mecz_pbp, typy)` — kto komu podawał,
-  bez boiska. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się na „włączone”.
+- 🕸️ Sieć asyst (prototyp 21.12, od 22.12 na tle boiska; czeka na decyzję użytkownika):
+  `g["net"] = espn.ast_net(mecz_pbp, typy, espn.jerseys(podsumowanie))` — kto komu podawał; kółka z numerami koszulek stoją
+  mniej więcej na pozycjach zawodników, tylko najczęstsze podania. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się
+  na „włączone”.
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).
 - Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.

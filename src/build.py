@@ -327,46 +327,123 @@ def _pl(n, one, few, many):
 
 
 def astnet(g):
-    """🕸️ Sieć asyst (prototyp 21.12): kto komu podawał — strzałka od podającego do trafiającego, grubość = ile razy,
-    wielkość kółka = punkty zawodnika. Celowo bez boiska (to nie mapa rzutów). Przełącznik drużyn, dotknięcie zawodnika
-    pokazuje jego podania (złote = oddane, niebieskie = otrzymane)."""
+    """🕸️ Sieć asyst (prototyp 21.12; 22.12 na tle boiska): kto komu podawał. Każdy zawodnik stoi mniej więcej na swojej
+    pozycji: odległość od kosza (mediana jego rzutów z ESPN) i strona boiska (z rzutów spoza 6 stóp) uśrednione z typowym
+    miejscem dla pozycji G/F/C; bez rzutów — samo typowe miejsce. Kółka z podpisami rozsuwane, żeby się nie nakładały. Tylko najczęstsze
+    podania (≥ 2, najwyżej 7; przy małej liczbie dobieramy pojedyncze), żeby wszyscy się zmieścili. Strzałka od podającego
+    do trafiającego, grubość = ile razy. Dotknięcie zawodnika: złote = jego podania, niebieskie = do niego."""
     import math
     net = g.get("net")
     if not net:
         return ""
-    sides = [s for s in (g["away"]["t"], g["home"]["t"]) if (net.get(s) or {}).get("edges")]
+    sides = [s_ for s_ in (g["away"]["t"], g["home"]["t"]) if (net.get(s_) or {}).get("edges")]
     if not sides:
         return ""
-    top = max(sides, key=lambda s: max((n[4] for n in net[s]["nodes"]), default=0))
+    shots = g.get("_all_shots") or {}
+    home = g["home"]["t"]
+    hs = sum(map(ord, home))
+    wood, hc = WOOD[(hs // 3) % 3], C[home][0]
+    # 22.12: większy kadr — od linii końcowej do ~39 stóp (bez linii środkowej), żeby kółka miały dużo miejsca
+    K, VW, M = 7.4, 300.0, 6.0  # px na stopę, szerokość, margines
+    VH = 50 * K + 2 * M
+    BL = VW - M  # linia końcowa (kosz z prawej)
+    HX, CY = BL - 5.25 * K, M + 25 * K
+    T0, B0 = CY - 25 * K, CY + 25 * K  # linie boczne
+
+    def P(xg, yg):  # układ generatora (dziesiąte części stopy, kosz = 0,0; x w poprzek, y od kosza) -> SVG
+        return HX - yg / 10.0 * K, CY + xg / 10.0 * K
+    ft = lambda v: v * K
+
+    def arc(cx, cy, r, a0, a1, n=28):  # łuk jako łamana (kąty w stopniach, 180 = w stronę środka boiska)
+        return "M" + " L".join("%.1f,%.1f" % (cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1))
+    a3 = math.degrees(math.asin(22 / 23.75))
+    fx = BL - ft(19)
+    planks = "".join('<rect x="0" y="%.1f" width="%.0f" height="%.2f" fill="%s"/>' % (T0 + i * 50 * K / 32, VW, 50 * K / 32, "#ffffff10" if i % 2 else "#00000012") for i in range(32))
+    court = ('<rect x="0" y="0" width="%.0f" height="%.0f" fill="%s"/>%s'
+             '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>'
+             '<g fill="none" stroke="#ffffffe6" stroke-width="1.8" stroke-linejoin="round">'
+             '<path d="M0,%.1f H%.1f V%.1f H0"/>'
+             '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>'
+             '<path d="%s"/><path d="%s" stroke-dasharray="4 4"/>'
+             '<path d="M%.1f,%.1f H%.1f %s H%.1f"/>'
+             '<path d="%s"/>'
+             '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke-width="2.6"/></g>'
+             '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="none" stroke="#ff7a3d" stroke-width="2.2"/>'
+             % (VW, VH, wood, planks,
+                fx, CY - ft(8), ft(19), ft(16), hc,
+                T0, BL, B0,
+                fx, CY - ft(8), ft(19), ft(16),
+                arc(fx, CY, ft(6), 90, 270), arc(fx, CY, ft(6), -90, 90),
+                BL, CY + ft(22), BL - ft(14), arc(HX, CY, ft(23.75), 180 - a3, 180 + a3, 48).replace("M", "L", 1), BL,
+                arc(HX, CY, ft(4), 90, 270, 20),
+                BL - ft(4), CY - ft(3), BL - ft(4), CY + ft(3),
+                HX, CY, ft(0.75)))
+    top = max(sides, key=lambda s_: max((n[4] for n in net[s_]["nodes"]), default=0))
     tabs, panes = [], []
-    for s in sides:
-        N, E = net[s]["nodes"], net[s]["edges"]
-        tc = vis(s)
-        w = {}
-        for a, b_, k in E:
-            w[(a, b_)] = k
-        hub = max(range(len(N)), key=lambda i: (N[i][4], N[i][3]))
-        # najlepszy podający u góry; jego najczęstsi partnerzy naprzeciwko (długie, czytelne linie przez środek),
-        # najrzadsi obok niego
-        others = sorted(set(range(len(N))) - {hub}, key=lambda j: (-(w.get((hub, j), 0) + w.get((j, hub), 0)), -N[j][3], j))
-        slots = sorted(range(1, len(N)), key=lambda k: (-min(k, len(N) - k), k))
-        order = [hub] + [None] * (len(N) - 1)
-        for j, k in zip(others, slots):
-            order[k] = j
-        cx, cy, RX, RY = 200.0, 150.0, 118.0, 100.0
-        pos = {}
-        mp = max([n[3] for n in N] + [1])
-        for k, i in enumerate(order):
-            ang = -math.pi / 2 + 2 * math.pi * k / len(order)
-            pos[i] = (cx + RX * math.cos(ang), cy + RY * math.sin(ang), 9 + 12 * math.sqrt(N[i][3] / mp), math.sin(ang))
+    for s_ in sides:
+        N, E = net[s_]["nodes"], net[s_]["edges"]
+        tc = vis(s_)
+        jt = "#ffffff" if lum(tc) < 0.6 else "#0b0d12"
+        Es = sorted(E, key=lambda x: (-x[2], x[0], x[1]))
+        sel = [x for x in Es if x[2] >= 2][:7]
+        if len(sel) < 4:
+            sel = (sel + [x for x in Es if x[2] < 2])[:max(4, len(sel))]
+        used = sorted({a for a, _, _ in sel} | {b_ for _, b_, _ in sel})
+        mp = max([N[i][3] for i in used] + [1])
+        ROLE = {"C": (8.0, 28.0), "F": (17.0, 62.0), "G": (24.0, 26.0)}  # typowe miejsce: stopy od kosza, kąt od osi boiska
+        pos, home_xy, lw = {}, {}, {}
+        for i in used:
+            role = (N[i][2] or "G").upper()
+            dr, ar = ROLE["C" if role.startswith("C") else ("F" if role.startswith("F") else "G")]
+            sh = (shots.get(N[i][0]) or {}).get("shots") or []
+            ds = sorted(math.hypot(x[4], x[5]) / 10.0 for x in sh)
+            far = [x for x in sh if math.hypot(x[4], x[5]) >= 60]  # spod kosza rzuca każdy, więc stronę boiska bierzemy z dalszych rzutów
+            sgn, aa = (1 if i % 2 else -1), ar
+            dd = 0.4 * ds[len(ds) // 2] + 0.6 * dr if ds else dr  # mediana odległości rzutów uśredniona z typową dla pozycji
+            if len(far) >= 2:
+                ad = math.degrees(math.atan2(sum(math.sin(math.atan2(x[4], x[5])) for x in far), sum(math.cos(math.atan2(x[4], x[5])) for x in far)))
+                sgn, aa = (1 if ad >= 0 else -1), 0.4 * abs(ad) + 0.6 * ar
+            dd, aa = min(26.0, max(4.5, dd)), math.radians(min(80.0, aa))
+            x, y = P(sgn * dd * math.sin(aa) * 10, dd * math.cos(aa) * 10)
+            home_xy[i] = (x, y)
+            pos[i] = [x, y, 9.5 + 6.5 * math.sqrt(N[i][3] / mp)]
+            lw[i] = max(2 * pos[i][2], 6.4 * len(N[i][1]) + 4)
+        for it_ in range(300):  # rozsuń kółka razem z podpisami (podpis pod kółkiem), trzymaj blisko ich miejsca
+            for a_ in used:
+                for b_ in used:
+                    if a_ >= b_:
+                        continue
+                    pa, pb = pos[a_], pos[b_]
+                    dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+                    dd = math.hypot(dx, dy) or 0.01
+                    if dd < 92:  # miękkie odpychanie: równe odstępy, wykorzystaj wolne miejsce na boisku
+                        f_ = (92 - dd) * 0.05
+                        pa[0] -= dx / dd * f_; pa[1] -= dy / dd * f_; pb[0] += dx / dd * f_; pb[1] += dy / dd * f_
+                    ox = (lw[a_] + lw[b_]) / 2 + 16 - abs(pb[0] - pa[0])
+                    ay, by = (pa[1] - pa[2], pa[1] + pa[2] + 14), (pb[1] - pb[2], pb[1] + pb[2] + 14)
+                    oy = min(ay[1], by[1]) - max(ay[0], by[0]) + 16
+                    if ox > 0 and oy > 0:
+                        if ox < oy:
+                            sx_ = 1 if pb[0] >= pa[0] else -1
+                            pa[0] -= sx_ * ox / 2; pb[0] += sx_ * ox / 2
+                        else:
+                            sy_ = 1 if pb[1] >= pa[1] else -1
+                            pa[1] -= sy_ * oy / 2; pb[1] += sy_ * oy / 2
+            for i in used:
+                p_ = pos[i]
+                p_[0] += (home_xy[i][0] - p_[0]) * 0.012
+                p_[1] += (home_xy[i][1] - p_[1]) * 0.012
+                p_[0] = min(VW - 8 - lw[i] / 2, max(8 + lw[i] / 2, p_[0]))
+                p_[1] = min(B0 - 6 - p_[2] - 14, max(T0 + 6 + p_[2], p_[1]))
         edges = []
-        for a, b_, k in sorted(E, key=lambda x: x[2]):
-            ax, ay, ar, _ = pos[a]
-            bx, by, br, _ = pos[b_]
+        for a, b_, k in sorted(sel, key=lambda x: x[2]):
+            ax, ay, ar = pos[a]
+            bx, by, br = pos[b_]
             dx, dy = bx - ax, by - ay
             L = math.hypot(dx, dy) or 1
             ux, uy = dx / L, dy / L
-            mx, my = (ax + bx) / 2 - uy * 0.2 * L, (ay + by) / 2 + ux * 0.2 * L  # łuk: A→B i B→A po różnych stronach
+            mx, my = (ax + bx) / 2 - uy * 0.22 * L, (ay + by) / 2 + ux * 0.22 * L
+
             def toward(px, py, qx, qy, d):
                 vx, vy = qx - px, qy - py
                 vl = math.hypot(vx, vy) or 1
@@ -376,22 +453,22 @@ def astnet(g):
             hx, hy = ex - mx, ey - my
             hl = math.hypot(hx, hy) or 1
             hx, hy = hx / hl, hy / hl
-            sw = 1.2 + 1.3 * k
-            hs = 6 + sw * 0.9  # grot rośnie z grubością linii, żeby nie ginął pod nią
-            hw = max(hs * 0.55, sw * 0.95)
-            tip = (ex, ey)
-            l1 = (ex - hx * hs - hy * hw, ey - hy * hs + hx * hw)
-            l2 = (ex - hx * hs + hy * hw, ey - hy * hs - hx * hw)
+            sw = 1.3 + 1.2 * k
+            hsz = 6 + sw * 0.9
+            hw = max(hsz * 0.55, sw * 0.95)
+            l1 = (ex - hx * hsz - hy * hw, ey - hy * hsz + hx * hw)
+            l2 = (ex - hx * hsz + hy * hw, ey - hy * hsz - hx * hw)
             lab = ""
-            if k >= 2:
+            if k >= 2 and math.hypot(ex - sx, ey - sy) > 34:  # na bardzo krótkiej strzałce liczba tylko by zasłaniała
                 lx, ly = 0.25 * sx + 0.5 * mx + 0.25 * ex, 0.25 * sy + 0.5 * my + 0.25 * ey
                 lab = '<text x="%.1f" y="%.1f" class="anl">%d</text>' % (lx, ly, k)
             edges.append('<g class="ane" data-a="%d" data-b="%d"><path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="currentColor" stroke-width="%.1f" fill="none" stroke-linecap="round"/>'
                          '<path d="M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" fill="currentColor"/>%s</g>'
-                         % (a, b_, sx, sy, mx, my, ex - hx * hs * 0.6, ey - hy * hs * 0.6, sw, tip[0], tip[1], l1[0], l1[1], l2[0], l2[1], lab))
+                         % (a, b_, sx, sy, mx, my, ex - hx * hsz * 0.6, ey - hy * hsz * 0.6, sw, ex, ey, l1[0], l1[1], l2[0], l2[1], lab))
         nodes = []
-        for i, n in enumerate(N):
-            x, y, r, sn = pos[i]
+        for i in used:
+            n = N[i]
+            x, y, r = pos[i]
             gv = sorted([(k, N[b_][1]) for a, b_, k in E if a == i], reverse=True)
             gt = sorted([(k, N[a][1]) for a, b_, k in E if b_ == i], reverse=True)
             txt = "%s: %d %s" % (n[0], n[4], _pl(n[4], "asysta", "asysty", "asyst"))
@@ -401,22 +478,27 @@ def astnet(g):
             if gt:
                 txt += " (od: " + ", ".join("%s %d" % (nm, k) for k, nm in gt[:4]) + (", …" if len(gt) > 4 else "") + ")"
             txt += " · %d pkt" % n[3]
-            ly = (y - r - 7) if sn < -0.2 else (y + r + 13)
-            nodes.append('<g class="ann%s" data-i="%d" data-x="%s"><circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+            num = n[6] if len(n) > 6 and n[6] else ""
+            ly = y + r + 9
+            nodes.append('<g class="ann" data-i="%d" data-x="%s"><circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>%s'
                          '<text x="%.1f" y="%.1f" class="ant">%s</text></g>'
-                         % (" hub" if i == hub else "", i, e(txt), x, y, r, tc, x, ly, e(n[1])))
-        ast = net[s]["ast"]
+                         % (i, e(txt), x, y, r, tc,
+                            ('<text x="%.1f" y="%.1f" class="anj" fill="%s">%s</text>' % (x, y + 0.5, jt, e(num))) if num else "",
+                            x, ly, e(n[1])))
+        ast = net[s_]["ast"]
         best = max(E, key=lambda x: x[2])
         info = "Najczęściej: %s → %s ×%d · %d %s przy %d celnych rzutach z gry (%d%%)" % (
-            N[best[0]][1], N[best[1]][1], best[2], ast, _pl(ast, "asysta", "asysty", "asyst"), net[s]["fgm"],
-            round(100.0 * ast / net[s]["fgm"]) if net[s]["fgm"] else 0)
+            N[best[0]][1], N[best[1]][1], best[2], ast, _pl(ast, "asysta", "asysty", "asyst"), net[s_]["fgm"],
+            round(100.0 * ast / net[s_]["fgm"]) if net[s_]["fgm"] else 0)
         tabs.append('<button type="button" data-t="%s"%s>%s%s · %d %s</button>'
-                    % (s, ' class="on"' if s == top else "", logo(s, "xs"), e(NAMES.get(s, s)), ast, _pl(ast, "asysta", "asysty", "asyst")))
-        panes.append('<div class="anw" data-t="%s"%s><svg viewBox="0 0 400 300" role="img" aria-label="Sieć asyst: %s">%s%s</svg>'
-                     '<p class="anx">%s</p></div>' % (s, "" if s == top else " hidden", e(NAMES.get(s, s)), "".join(edges), "".join(nodes), e(info)))
-    return ('<div class="blk an"><div class="ans">%s</div>%s<p class="wpn">Strzałka = podanie, po którym padł kosz, grubość = ile razy. '
-            'Wielkość kółka = punkty zawodnika. Dotknij zawodnika: złote strzałki to jego podania, niebieskie to podania do niego.</p></div>'
-            % ("".join(tabs), "".join(panes)))
+                    % (s_, ' class="on"' if s_ == top else "", logo(s_, "xs"), e(NAMES.get(s_, s_)), ast, _pl(ast, "asysta", "asysty", "asyst")))
+        panes.append('<div class="anw" data-t="%s"%s><svg viewBox="0 0 %.0f %.0f" role="img" aria-label="Sieć asyst na boisku: %s">%s%s%s</svg>'
+                     '<p class="anx">%s</p></div>' % (s_, "" if s_ == top else " hidden", VW, VH, e(NAMES.get(s_, s_)), court, "".join(edges), "".join(nodes), e(info)))
+    return ('<div class="blk an"><div class="ans">%s</div>%s<p class="wpn">Kółko stoi mniej więcej na pozycji zawodnika: odległość od kosza i strona '
+            'boiska z jego rzutów w tym meczu (ESPN), uśrednione z typowym miejscem dla obrońcy, skrzydłowego albo środkowego. '
+            'W kółku numer koszulki. Pokazane tylko najczęstsze podania. '
+            'Strzałka = podanie, po którym padł kosz, grubość = ile razy. Dotknij zawodnika: złote strzałki to jego podania, '
+            'niebieskie to podania do niego.</p></div>' % ("".join(tabs), "".join(panes)))
 
 
 WOOD = ("#c48a52", "#b97e47", "#cd9560")  # własne odcienie parkietu (nie kopiujemy prawdziwych parkietów)
@@ -445,22 +527,23 @@ def asim(g):
     led = [[x, col] for x, col in ((s.get("arena", "").upper(), "#ffffff"), (s.get("city", "").upper(), "#9aa4b5"),
                                   (NAMES.get(h, h).upper(), vis(h)), ("MORNINGBALL", "#fbbf24")) if x]
     D = dict(s)
-    D.update(c=c, c2=c2, co=co, co2=co2, jt=jt, hc=hc, hc2=hc2, cv=hs % 3, wood=WOOD[(hs // 3) % 3], led=led,
+    D.update(c=c, c2=c2, co=co, co2=co2, jt=jt, hc=hc, hc2=hc2, vc=C[a][0], vc2=C[a][1], cv=hs % 3, wood=WOOD[(hs // 3) % 3], led=led,
              fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
     side = "a" if me == a else "h"
     hala = ", nazwa hali" if s.get("arena") else ""
     return ('<div class="blk asim" style="--tc:%s;--tj:%s" data-j="%s"><div class="asw"><canvas role="img" aria-label="%s"></canvas>'
             '<div class="asbug" data-me="%s">%s<b class="ba"></b><span>:</span><b class="bh"></b>%s<em class="bq"></em></div>'
-            '<span class="ascn"></span><span class="aswm">animacja poglądowa</span></div>'
+            '<span class="ascn"></span><span class="aswm">animacja poglądowa</span><button type="button" class="ascam"></button></div>'
             '<div class="asctl" hidden><button type="button" class="asb" aria-label="Pauza"></button><div class="asg"></div>'
             '<button type="button" class="ask">Podsumowanie <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 2.5v11l7-5.5zM9 2.5v11l7-5.5z" fill="currentColor"/></svg></button></div>'
             '<div class="ascap"><p class="ast"></p><p class="asd"></p></div>'
             '<div class="asum" hidden><div class="asf"></div><div class="asl"></div><button type="button" class="asp"></button></div>'
             '<p class="wpn">Animacja poglądowa. Z ESPN: podający, strzelec, numery koszulek, miejsce i rodzaj akcji '
-            '(np. ścięcie pod kosz, alley-oop, step-back), czas, wynik%s. Umowne: tor ruchu, miejsce podania (zwykle okolice, '
-            'z których %s najczęściej rzucał) i obrońcy, bo ESPN nie zapisuje, kto kogo krył. Kosze zmieniają się po przerwie '
-            'jak w NBA; stronę w 1. połowie wybierają goście, a ESPN jej nie podaje, więc tu 1. połowa idzie w prawo. '
-            'Parkiet i trybuny to nasz własny wzór w barwach gospodarzy. Dotknij boiska: pauza.</p></div>'
+            '(np. ścięcie pod kosz, alley-oop, step-back), czas, wynik%s. Umowne: tor ruchu (wjazd pod kosz i podanie, ruch strzelca), '
+            'miejsce podania (zwykle okolice, z których %s najczęściej rzucał), obrońcy (ESPN nie zapisuje, kto kogo krył) i kibice. '
+            'Kosze zmieniają się po przerwie jak w NBA; stronę w 1. połowie wybierają goście, a ESPN jej nie podaje, więc tu '
+            '1. połowa idzie w prawo. Parkiet i trybuny to nasz własny wzór w barwach gospodarzy. Kamera: zza pleców albo z boku '
+            '(przycisk na boisku). Dotknij boiska: pauza.</p></div>'
             % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
                e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"), e(hala), e(s["short"])))
 
@@ -1126,7 +1209,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#fff;opacity:.5;transition:opacity .15s}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#fbbf24;opacity:1}}.anw.f .ane.in{{color:#60a5fa;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:700 12px Figtree,sans-serif;fill:#eef1f6;text-anchor:middle;dominant-baseline:central;stroke:#0f1420;stroke-width:3.5px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.62;transition:opacity .15s}}.anj{{font:900 10px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3.2px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -1163,6 +1246,7 @@ main,.wrap{{max-width:760px}}
 .asbug .xs{{width:18px;height:18px}}.asbug span{{color:var(--mut)}}.asbug .bq{{font-style:normal;font-weight:700;font-size:11px;color:#c5ccd8;margin-left:3px;padding-left:7px;border-left:1px solid rgba(255,255,255,.2);white-space:nowrap}}
 .asbug b{{transition:color .2s}}.asbug[data-me=a].hit .ba,.asbug[data-me=h].hit .bh{{color:#fbbf24;animation:asp .5s cubic-bezier(.3,1.6,.5,1)}}@keyframes asp{{from{{transform:scale(1.6)}}to{{transform:scale(1)}}}}
 .ascn{{position:absolute;right:8px;top:8px;font:800 12px Figtree,sans-serif;color:#c5ccd8;background:rgba(8,10,15,.75);padding:3px 7px;pointer-events:none;font-variant-numeric:tabular-nums}}.ascn:empty{{display:none}}
+.ascam{{position:absolute;right:8px;bottom:6px;font:700 11px Figtree,sans-serif;color:#eef1f6;background:rgba(8,10,15,.72);border:1px solid rgba(255,255,255,.2);padding:4px 8px;cursor:pointer}}.asim:not(.run) .ascam{{display:none}}
 .aswm{{position:absolute;left:8px;bottom:6px;font:700 10px Figtree,sans-serif;color:rgba(255,255,255,.42);letter-spacing:.3px;pointer-events:none}}
 .asctl{{display:flex;align-items:center;gap:8px;margin-top:8px}}.asb{{flex:none;width:34px;height:30px;display:grid;place-items:center;background:#1d2330;border:1px solid var(--line);color:#eef1f6;cursor:pointer;padding:0}}
 .asg{{flex:1;display:flex;gap:3px;align-items:center;height:30px}}.asg button{{flex:1;height:30px;padding:0;border:0;cursor:pointer;display:flex;align-items:center;background:linear-gradient(#2a3242,#2a3242) center/100% 4px no-repeat}}.asg i{{display:block;height:4px;width:0;background:#fbbf24}}
