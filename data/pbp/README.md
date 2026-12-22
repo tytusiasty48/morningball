@@ -28,7 +28,7 @@ print(mecz["plays"][0])                             # pierwsza akcja meczu
 | `who` | zawodnicy akcji jako numery z listy `mecz["players"]`; przy rzucie: [rzucający, asystujący/blokujący] |
 | `pts_att` | za ile był rzut (1 = wolny, 2, 3); 0 = to nie rzut |
 | `made` | 1 = celny |
-| `x`, `y` | miejsce rzutu w stopach: x od 0 do 50 w poprzek boiska (kosz na x = 25), y od linii końcowej |
+| `x`, `y` | miejsce rzutu w stopach: x od 0 do 50 w poprzek boiska (kosz na x = 25), y od linii końcowej. Od 22.12 także przy stratach i faulach (miejsce w połowie drużyny z piłką; ESPN nie mówi, w której połowie — przy faulach taktycznych bywa to druga połowa). Zbiórek nie zapisujemy: ESPN kopiuje im miejsce rzutu |
 | `away`, `home` | wynik po tej akcji |
 | `wp` | szansa gospodarzy na zwycięstwo według ESPN (surowa, bywa z błędami w pojedynczych wierszach) |
 

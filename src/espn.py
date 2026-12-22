@@ -651,7 +651,9 @@ def pbp_compact(sm):
             who.append(idx[aid])
         shot = bool(p.get("shootingPlay"))
         co = p.get("coordinate") or {}
-        ok = shot and co.get("x") is not None and co["x"] > -100 and "Free Throw" not in ty["text"]
+        ok = co.get("x") is not None and co["x"] > -100 and co.get("y") is not None and co["y"] > -100 and (
+            (shot and "Free Throw" not in ty["text"])  # rzut: miejsce rzutu (kosz rzucającego)
+            or any(k in ty["text"] for k in ("Turnover", "Foul", "Traveling", "Charge")))  # 22.12: strata/faul — miejsce w połowie drużyny z piłką
         sec = _secs(p["clock"]["displayValue"])
         w = wp.get(p["id"])
         rows.append([p["period"]["number"], int(sec) if sec == int(sec) else round(sec, 1),
@@ -1182,7 +1184,8 @@ def l2m(game, types, arch=None):
             txt = opis(r, prev, game, types)
             icon = ("🎯" if r[5] == 3 else "🏀") if r[6] else ("✋" if len(r[4]) > 1 else "❌")
             e = [r[1], r[2], "fg", icon, txt, r[9], r[10],
-                 [r[7], r[8], r[6], r[5]] if r[7] is not None else None, "", shooter, r[6]]
+                 [r[7], r[8], r[6], r[5]] if r[7] is not None else None, "", shooter, r[6],
+                 {"blk": 1 if (not r[6] and len(r[4]) > 1) else 0, "rim": 1 if _is_rim(r, t) else 0}]
             ev.append(e)
         elif r[5]:  # rzuty wolne: cała seria jednego zawodnika
             who = r[4][0] if r[4] else None
@@ -1204,8 +1207,10 @@ def l2m(game, types, arch=None):
             fts = [x for x in ser if x[5]]
             k, n = sum(x[6] for x in fts), len(fts)
             last = fts[-1]
+            an = {"seq": [x[6] for x in fts], "fl": None}
             fg = next((e for e in reversed(ev) if e[2] == "fg" and e[0] == r[1] and e[9] == who and e[10]), None)
             if fg and n == 1 and "Technical" not in t:  # and-one
+                fg[11]["and1"] = fts[0][6]
                 fg[4] = (fg[4].replace(" (asysta", " z faulem (asysta", 1) if " (asysta" in fg[4] else fg[4] + " z faulem") \
                     + (" i dokłada rzut wolny" if k else ", ale nie trafia rzutu wolnego")
                 fg[5], fg[6] = last[9], last[10]
@@ -1214,15 +1219,16 @@ def l2m(game, types, arch=None):
                 how = ""
                 if foul:
                     ev.remove(foul)
+                    an["fl"] = foul[11]
                     how = " (faul taktyczny: %s)" % foul[9] if foul[10] == "take" else (" (faulował %s)" % foul[9] if foul[9] else "")
                 if "Technical" in t:
                     txt = "%s: rzut wolny techniczny — %s" % (nm(who), "celny" if k else "niecelny")
                 else:
                     txt = "%s %s%s" % (nm(who), _ft_phrase(k, n), how)
-                ev.append([r[1], r[2], "ft", "🏀" if k else "❌", txt, last[9], last[10], None, "", who, last[6]])
+                ev.append([r[1], r[2], "ft", "🏀" if k else "❌", txt, last[9], last[10], None, "", who, last[6], an])
             for x in tos:
                 if "TV" not in tt(x) and "Official" not in tt(x):
-                    ev.append([x[1], x[2], "to", "⏸️", "", x[9], x[10], None, "", None, 0])
+                    ev.append([x[1], x[2], "to", "⏸️", "", x[9], x[10], None, "", None, 0, None])
         elif "Rebound" in t:
             last = ev[-1] if ev else None
             # zbiórka po pudle z gry albo po niecelnym ostatnim wolnym (zbiórki „zespołowe” po 1. wolnym pomijamy)
@@ -1238,18 +1244,21 @@ def l2m(game, types, arch=None):
                 txt = "strata: %s" % (nm(r[4][0]) if r[4] else r[2])
             if ev and ev[-1][2] == "foul" and ev[-1][0] == r[1] and ev[-1][10] == "off":
                 ev.pop()
-            ev.append([r[1], r[2], "tov", "🔄", txt + ((" — " + kind) if kind else ""), r[9], r[10], None, "", None, 0])
+            ev.append([r[1], r[2], "tov", "🔄", txt + ((" — " + kind) if kind else ""), r[9], r[10], None, "", None, 0,
+                       {"xy": [r[7], r[8]] if r[7] is not None else None, "fr": r[2], "stl": 1 if (r[4] and len(r[4]) > 1) else 0}])
         elif "Foul" in t and "Technical" not in t:
             kind = "take" if ("Take" in t or "Away from Play" in t) else ("off" if "Offensive" in t else "")
             fl = nm(r[4][0]) if r[4] else ""
             txt = ("faul taktyczny: %s" % fl) if kind == "take" else ("faul w ataku: %s" % fl if kind == "off" else "faul: %s" % (fl or r[2]))
-            ev.append([r[1], r[2], "foul", "🛑", txt, r[9], r[10], None, "", fl, kind])
+            other = game["home"] if r[2] == game["away"] else game["away"]  # z piłką: faulowany (w ataku: faulujący)
+            ev.append([r[1], r[2], "foul", "🛑", txt, r[9], r[10], None, "", fl, kind,
+                       {"xy": [r[7], r[8]], "fr": r[2] if kind == "off" else other} if (r[7] is not None and kind != "take") else None])
         elif "Timeout" in t and "TV" not in t and "Official" not in t:
-            ev.append([r[1], r[2], "to", "⏸️", "", r[9], r[10], None, "", None, 0])
+            ev.append([r[1], r[2], "to", "⏸️", "", r[9], r[10], None, "", None, 0, None])
         elif "Challenge" in t or "Review" in t:
             res = "decyzja zmieniona" if "Overturned" in t else ("decyzja utrzymana" if ("Stands" in t or "Supported" in t) else "")
             who_ = "challenge trenera" if "Challenge" in t else "weryfikacja wideo"
-            ev.append([r[1], r[2] if "Challenge" in t else "", "rev", "🎥", who_ + ((" — " + res) if res else ""), r[9], r[10], None, "", None, 0])
+            ev.append([r[1], r[2] if "Challenge" in t else "", "rev", "🎥", who_ + ((" — " + res) if res else ""), r[9], r[10], None, "", None, 0, None])
         prev = r
         i += 1
     ded = []  # ESPN czasem zapisuje przerwę/challenge dwa razy w tej samej sekundzie
@@ -1286,7 +1295,7 @@ def l2m(game, types, arch=None):
             last_nz = s
         s_prev = s
     out = {"q": lq, "start": [a0, h0], "final": [fa, fh], "ot": lq > 4,
-           "rows": [[e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]] for e in ev],
+           "rows": [[e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[11]] for e in ev],
            "good": good, "lead_all": good is None and marg(a0, h0) > 0 and all(marg(e[5], e[6]) > 0 for e in ev),
            "lc": lc, "ties": ties}
     if arch:
