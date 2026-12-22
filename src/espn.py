@@ -1139,13 +1139,6 @@ DF_SECOND = 45  # 🛡️ cicha obrona (włączona 22.12): drugi zawodnik nocy t
 NET_MIN_AST, NET_GAMES = 10, 2  # 🕸️ sieć asyst (włączona 22.12): mecze z zawodnikiem z ≥ 10 asystami, najwyżej 2 na noc
 
 
-def _clk(sec):
-    """Zegar jak na tablicy: 1:48, w ostatniej minucie z dziesiątymi (0:12,3)."""
-    if sec >= 60 or sec == int(sec):
-        return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
-    return ("0:%04.1f" % sec).replace(".", ",")
-
-
 def l2m_window(game):
     """(ostatnia kwarta, wynik na wejściu w ostatnie 2 min, wiersze z ostatnich 2 min) albo None, gdy to nie wyrównana końcówka
     (różnica w żadnym momencie ostatnich 2 min ostatniej kwarty/dogrywki nie spadła do 5 pkt)."""
@@ -1401,9 +1394,6 @@ def ast_net(game, types, jersey=None):
     return out
 
 
-_KIND = [("Dunk", "d"), ("Alley Oop", "d"), ("Tip", "t"), ("Putback", "t"), ("Hook", "h"), ("Layup", "l"), ("Finger Roll", "l")]
-
-
 _MOVES = [("Alley Oop", "oop", "alley-oop"), ("Cutting", "cut", "ścięcie pod kosz"), ("Driving", "drive", "wejście pod kosz"),
           ("Running", "run", "w biegu"), ("Pullup", "pull", "z kozła"), ("Step Back", "step", "step-back"),
           ("Turnaround", "turn", "z obrotu"), ("Fade Away", "fade", "z odchylenia"), ("Floating", "float", "floater"),
@@ -1506,11 +1496,6 @@ def _span(r0, r1, last_q):
     if r0[0] == r1[0]:
         return "%s, %s–%s" % (qn(r0[0]), m(r0[1]), m(r1[1]))
     return "%s, %s – %s, %s" % (qn(r0[0]), m(r0[1]), qn(r1[0]), m(r1[1]))
-
-
-def wp_for(sm):
-    gm, types = pbp_compact(sm)
-    return wp_curve(gm, types)
 
 
 def night(date):
