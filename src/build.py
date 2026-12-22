@@ -759,7 +759,7 @@ def _darken(c, lim=0.3):
 
 ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy (rodzaj drewna, kolory, napisy), bez logo sponsorów
     # Boston: mozaika, zielone pasy, „BOSTON CELTICS” w dolnej części obu linii końcowych, nazwa hali u góry przy linii
-    # środkowej, logo główne na środku i 6 Billa Russella (numer zastrzeżony w całej lidze) na pasie pod boiskiem
+    # środkowej, logo główne na środku (sam skrzat z piłką, bez drugiego logo z koniczyną) i 6 Billa Russella (numer zastrzeżony w całej lidze) na pasie pod boiskiem
     "BOS": {"tex": "parquet", "line": "#ffffff", "left": "BOSTON CELTICS", "right": "BOSTON CELTICS", "circle": False,
             "logo_img": "bos_court_logo.png", "lower": True, "band": "#005a36", "hall_at": ((322, 70), (618, 70)), "apron": "6"},
     # Nowy Jork: granatowe pasy i trumny, granatowe linie na jasnym klonie, pomarańczowe znaczniki
@@ -848,6 +848,20 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
             "lane": "#0c2a5c", "lane_op": "0", "lane_line": "#0c2340", "line": "#0c2340", "lane_ln2": "#0c2340", "acc": "#0c2340",
             "boundary": "#c8102e", "left": "PELICANS", "right": "PELICANS", "lower": True, "circle": False, "logo": "big",
             "fleur": "#b4975a", "hall_color": "#c8102e", "hall_cut": 2},
+    # Filadelfia: granatowe pasy i trumny, białe linie, czerwona obwódka i znaczniki, dwa kręgi 13 gwiazd na drewnie,
+    # pochyłe „Philadelphia” po bokach i „Brotherly Love” na pasie, fioletowa nazwa hali; logo z ESPN jest w wersji na ciemne
+    # tło (biała szóstka i gwiazdy), więc na jasne drewno biel przemalowana na granat (src/phi_court_logo.png)
+    "PHI": {"band": "#0b2c78", "lane": "#0b2c78", "lane_op": "1", "line": "#ffffff", "boundary": "#c8102e", "acc": "#c8102e",
+            "left": "Philadelphia", "right": "Philadelphia", "lower": True, "skew": -14,
+            "look": ('font-weight="700" style="font-stretch:100%" font-size="50"', 270, "AndGlyphs"), "circle": False, "logo": "big",
+            "star_rings": ((113, 403, 26, 13, "#0b2c78", 6.5), (829, 97, 26, 13, "#0b2c78", 6.5)), "apron": "Brotherly Love",
+            "apron_look": 'font-weight="700" style="font-stretch:100%" font-size="36"', "hall_color": "#4a2a7a", "hall_cut": 2, "logo_img": "phi_court_logo.png"},
+    # Orlando: niebieskie pasy i trumny, plecionka z jasnego klonu, czarne linie, biała linia środkowa, pochyłe „ORLANDO MAGIC”
+    "ORL": {"band": "#1d4396", "tex": "weave", "lane": "#1d4396", "lane_op": "1", "lane_line": "#1d4396", "line": "#14161c",
+            "lane_ln2": "#14161c", "acc": "#14161c", "boundary": "#14161c", "mid": "#ffffff", "left": "ORLANDO MAGIC",
+            "right": "ORLANDO MAGIC", "lower": True, "skew": -12,
+            "look": ('font-weight="900" style="font-stretch:75%" font-size="50"', 288, "AndGlyphs"), "circle": False, "logo": "big",
+            "hall_color": "#14161c"},
 }
 
 
@@ -932,9 +946,9 @@ def floor_svg(home, arena=""):
             if st.get("look"):  # własny krój: (atrybuty z font-size, długość napisu, „AndGlyphs” albo „”)
                 look, ln_, adj = st["look"]
                 fsz = ""
-            return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)" fill="%s" %s %s%s %s'
+            return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)%s" fill="%s" %s %s%s %s'
                     'text-anchor="%s" dominant-baseline="central" textLength="%d" lengthAdjust="spacing%s">%s</text>'
-                    % (x, z0, rot, st.get("txt_fill_r", st.get("txt_fill", T)) if rot > 0 else st.get("txt_fill", T), FONT, look, strk, fsz, anchor, ln_, adj, e(s)))
+                    % (x, z0, rot, (" skewX(%d)" % st["skew"]) if st.get("skew") else "", st.get("txt_fill_r", st.get("txt_fill", T)) if rot > 0 else st.get("txt_fill", T), FONT, look, strk, fsz, anchor, ln_, adj, e(s)))
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
                 % (x, rot, st.get("txt_fill", T), FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
@@ -959,8 +973,9 @@ def floor_svg(home, arena=""):
                          % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
     extra = ""
     if st.get("apron"):  # napis na pasie pod boiskiem (Boston: 6)
-        extra += ('<text x="470" y="523" fill="%s" %s font-weight="900" style="font-stretch:80%%" font-size="40" text-anchor="middle" '
-                  'dominant-baseline="central"%s>%s</text>' % (st.get("apron_fill", "#fff"), FONT,
+        extra += ('<text x="0" y="0" transform="translate(470,523)%s" fill="%s" %s %s text-anchor="middle" '
+                  'dominant-baseline="central"%s>%s</text>' % ((" skewX(%d)" % st["skew"]) if st.get("skew") else "", st.get("apron_fill", "#fff"), FONT,
+                                                              st.get("apron_look", 'font-weight="900" style="font-stretch:80%" font-size="40"'),
                                                               ' textLength="400" lengthAdjust="spacingAndGlyphs"' if len(st["apron"]) > 12 else "", e(st["apron"])))
     if st.get("stars"):  # sześcioramienne gwiazdy (flaga Chicago) na pasie pod boiskiem
         for cx_ in (395, 445, 495, 545):
@@ -970,6 +985,16 @@ def floor_svg(home, arena=""):
                 a_ = math.pi / 6 * k - math.pi / 2
                 pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), 523 + rr * math.sin(a_)))
             extra += '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), st["stars"])
+    def star5(cx_, cz_, ro, col):  # pięcioramienna gwiazdka
+        pts_ = []
+        for q_ in range(10):
+            rr = ro if q_ % 2 == 0 else ro * 0.42
+            a_ = math.pi / 5 * q_ - math.pi / 2
+            pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), cz_ + rr * math.sin(a_)))
+        return '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), col)
+    for cx0, cz0, R0, n_, col_, ro_ in st.get("star_rings", ()):  # małe kręgi gwiazdek na drewnie (Filadelfia: 13 gwiazd)
+        extra += "".join(star5(cx0 + R0 * math.cos(-math.pi / 2 + 2 * math.pi * k / n_), cz0 + R0 * math.sin(-math.pi / 2 + 2 * math.pi * k / n_), ro_, col_)
+                         for k in range(n_))
     if st.get("star_ring"):  # gwiazdki wokół logo (np. 17 tytułów Lakers)
         n_, sc_ = st["star_ring"]
         for k in range(n_):

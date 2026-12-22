@@ -128,11 +128,47 @@ def vplank(seed=8):
     return _finish(img, rng)
 
 
+def weave(seed=14):
+    """Plecionka (jak w Orlando): jasny klon w kwadratach 4,4 × 4,4 stopy, w każdym 6 deszczułek, kierunek na przemian
+    (z kilkoma odwróconymi kwadratami), wyraźne cienkie, różowobrązowe szczeliny między deszczułkami."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((H, W, 3), np.float32)
+    base = np.array([236, 206, 160], np.float32)
+    seam = np.array([196, 146, 116], np.float32)
+    sq, ns = 44 * S, 6
+    sw = sq / ns
+    gh, gv = _grain(rng, 0), _grain(rng, 1)
+    for i in range(int(np.floor(-OX / sq)) - 1, int(W / sq) + 2):
+        for j in range(int(np.floor(-OY / sq)) - 1, int(H / sq) + 2):
+            x0, y0 = OX + i * sq, OY + j * sq
+            horiz = ((i + j) % 2 == 0) != (rng.random() < 0.18)
+            for k in range(ns):
+                tone, warm = 1 + rng.normal(0, 0.022), rng.normal(0, 0.012)
+                c = base * tone * np.array([1 + warm, 1, 1 - warm * 1.5])
+                xa, xb, ya, yb = (x0, x0 + sq, y0 + k * sw, y0 + (k + 1) * sw) if horiz else (x0 + k * sw, x0 + (k + 1) * sw, y0, y0 + sq)
+                xa, xb, ya, yb = [int(round(v)) for v in (xa, xb, ya, yb)]
+                xa, ya, xb, yb = max(0, xa), max(0, ya), min(W, xb), min(H, yb)
+                if xa >= xb or ya >= yb:
+                    continue
+                img[ya:yb, xa:xb] = c * (1 + (gh if horiz else gv)[ya:yb, xa:xb][..., None] * 0.08)
+                if horiz:
+                    img[max(0, yb - 1):yb, xa:xb] = seam
+                else:
+                    img[ya:yb, max(0, xb - 1):xb] = seam
+            xi, yi = int(round(x0)), int(round(y0))
+            if 0 <= xi < W:
+                img[max(0, yi):min(H, int(round(y0 + sq))), xi:xi + 1] = seam
+            if 0 <= yi < H:
+                img[yi:yi + 1, max(0, xi):min(W, int(round(x0 + sq)))] = seam
+    return _finish(img, rng)
+
+
 if __name__ == "__main__":
     maple().save(os.path.join(HERE, "wood.jpg"), quality=78, optimize=True, progressive=True)
     parquet().save(os.path.join(HERE, "parquet.jpg"), quality=78, optimize=True, progressive=True)
     herringbone().save(os.path.join(HERE, "herringbone.jpg"), quality=72, optimize=True, progressive=True)
     maple(33, (190, 192, 196)).save(os.path.join(HERE, "graywood.jpg"), quality=74, optimize=True, progressive=True)
     vplank().save(os.path.join(HERE, "vplank.jpg"), quality=76, optimize=True, progressive=True)
-    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg", "vplank.jpg"):
+    weave().save(os.path.join(HERE, "weave.jpg"), quality=78, optimize=True, progressive=True)
+    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg", "vplank.jpg", "weave.jpg"):
         print(f, os.path.getsize(os.path.join(HERE, f)))
