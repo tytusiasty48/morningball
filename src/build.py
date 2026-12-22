@@ -900,7 +900,7 @@ def floor_svg(home, arena=""):
             lines = [an]
         hc = st.get("hall_color", "#101215")
         fs_ = min(27.0, min(175.0 / (len(l_) * 0.8) for l_ in lines))  # jedna wielkość dla obu linijek
-        for x_, z_ in st.get("hall_at", ((330, 72), (600, 428))):
+        for x_, z_ in st.get("hall_at", ((330, 72), (610, 428))):
             for k, l_ in enumerate(lines):  # szerokość wymuszona (textLength), więc napis nigdy nie wejdzie na linię za 3
                 hall += ('<text x="%d" y="%.1f" fill="%s" %s font-weight="800" style="font-stretch:125%%" font-size="%.1f" '
                          'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
