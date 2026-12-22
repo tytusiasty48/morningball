@@ -874,11 +874,12 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
             "left": "SPURS", "right": "SPURS", "lower": True, "side_sub": ("SAN ANTONIO", 200),
             "look": ('font-weight="900" style="font-stretch:125%" font-size="44"', 200, "AndGlyphs"), "circle": False, "logo": "big",
             "hall_color": "#14161c", "hall_cut": 2},
-    # Sacramento: czarne pasy, fioletowe trumny z czarnym półkolem, białe linie, „SACRAMENTO” i „SACRAMENTO PROUD”
+    # Sacramento: czarne pasy, fioletowe trumny z czarnym półkolem, białe linie, „SACRAMENTO” i „SACRAMENTO PROUD”;
+    # na środku napis „Kings” (plik od użytkownika, src/sac_court_logo.png: czarny z fioletową obwódką)
     "SAC": {"band": "#1e1c1f", "lane": "#33106e", "lane_op": "1", "ft_fill": "#1e1c1f", "line": "#ffffff", "left": "SACRAMENTO",
             "right": "SACRAMENTO", "lower": True, "look": ('font-weight="700" style="font-stretch:75%" font-size="46"', 288, "AndGlyphs"),
             "circle": False, "logo": "big", "apron": "SACRAMENTO PROUD", "apron_look": 'font-weight="800" style="font-stretch:75%" font-size="38"',
-            "hall_colors": ("#c99700", "#111111"), "hall_cut": 2},
+            "hall_colors": ("#c99700", "#111111"), "hall_cut": 2, "logo_img": "sac_court_logo.png", "logo_h": 105},
     # Phoenix: prawie czarne pasy z fioletowymi „pikselami”, ciemnofioletowe trumny z pomarańczową obwódką i łukami,
     # pomarańczowa obwódka boiska, czarne linie, białe pochyłe „SUNS” z małym „PHOENIX” obok
     "PHX": {"band": "#150a1c", "pixels": ("#150a1c", "#3d2470"), "lane": "#1c1046", "lane_op": "1", "lane_line": "#e56020",
@@ -886,6 +887,35 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
             "boundary": "#e56020", "left": "SUNS", "right": "SUNS", "lower": True, "skew": -12, "side_sub": ("PHOENIX", 150),
             "look": ('font-weight="900" style="font-stretch:100%" font-size="48"', 150, "AndGlyphs"), "circle": False, "logo": "big",
             "hall_color": "#1a1a22"},
+    # Waszyngton: granatowe pasy i trumny, białe linie, szare przerywane łuki, duże „district” z małym „OF COLUMBIA” obok,
+    # dwa małe „wizards” na drewnie, granatowa nazwa hali
+    "WAS": {"band": "#0b1a40", "lane": "#0b1a40", "lane_op": "1", "line": "#ffffff", "lane_ln2": "#9aa0aa", "left": "district",
+            "right": "district", "lower": True, "side_sub": ("OF COLUMBIA", 200),
+            "look": ('font-weight="900" style="font-stretch:100%" font-size="46"', 200, "AndGlyphs"), "circle": False, "logo": "big",
+            "court_words": (("wizards", 92, 400, "#0b1a40", 26, -10), ("wizards", 848, 100, "#0b1a40", 26, -10)),
+            "hall_color": "#0b2a6b", "hall_cut": 2},
+    # Utah: fioletowe pasy i trumny z jaśniejszymi skośnymi promieniami, ciemniejsze drewno nad sylwetką gór, czarne linie
+    # za 3, jasnoniebieskie łuki i obwódka, białe „UTAH JAZZ”, „UTAH” na pasie; logo z ESPN (białe) przemalowane na fiolet
+    "UTA": {"band": "#2a0a5e", "lane": "#3a1173", "lane_op": "1", "lane_line": "#7ea6e0", "line": "#14161c", "ft_color": "#7ea6e0",
+            "lane_ln2": "#7ea6e0", "boundary": "#7ea6e0", "mid": "#ffffff",
+            "beams": (("-60,330 -60,544 150,544", "#a58fd0", ".55"), ("-60,180 -60,330 150,544 300,544", "#7a5cb5", ".55"),
+                      ("-60,20 -60,180 300,544 450,544", "#5b3a99", ".6"), ("1000,330 1000,544 790,544", "#a58fd0", ".55"),
+                      ("1000,180 1000,330 790,544 640,544", "#7a5cb5", ".55"), ("1000,20 1000,180 640,544 490,544", "#5b3a99", ".6"),
+                      ("470,-64 400,-64 330,0 610,0 540,-64", "#a58fd0", ".55"), ("400,-64 300,-64 250,0 330,0", "#5b3a99", ".6"),
+                      ("540,-64 640,-64 690,0 610,0", "#5b3a99", ".6"),
+                      ("0,170 0,330 160,330", "#a58fd0", ".5"), ("0,170 70,170 190,290 190,330 160,330", "#7a5cb5", ".5"),
+                      ("940,170 940,330 780,330", "#a58fd0", ".5"), ("940,170 870,170 750,290 750,330 780,330", "#7a5cb5", ".5")),
+            "peaks": ("940,170 880,215 840,180 770,240 720,205 640,140 590,190 540,150 470,75 410,140 360,110 300,190 250,150 200,215 120,170 60,215 0,170",
+                      "#8a5a22", ".2"),
+            "left": "UTAH JAZZ", "right": "UTAH JAZZ", "lower": True, "circle": False, "logo": "big", "apron": "UTAH",
+            "hall_color": "#14234f", "hall_one": True, "logo_img": "uta_court_logo.png"},
+    # Atlanta: prawie czarne pasy, czerwone trumny, białe linie, żółte „HAWKS”, „TRUE TO ATLANTA” na pasie,
+    # nazwa hali dwa razy u góry (pierwsza linijka czerwona, druga czarna)
+    "ATL": {"band": "#0c0c1a", "lane": "#c8102e", "lane_op": "1", "line": "#ffffff", "txt_fill": "#fdb927", "left": "HAWKS",
+            "right": "HAWKS", "lower": True, "look": ('font-weight="900" style="font-stretch:110%" font-size="54"', 200, "AndGlyphs"),
+            "circle": False, "logo": "big", "apron": "TRUE TO ATLANTA", "apron_fill": "#fdb927",
+            "apron_look": 'font-weight="800" style="font-stretch:100%" font-size="20" letter-spacing="9"',
+            "hall_at": ((322, 70), (618, 70)), "hall_colors": ("#c8102e", "#111111"), "hall_cut": 2},
 }
 
 
@@ -953,6 +983,10 @@ def floor_svg(home, arena=""):
                           for z in (40, 150, 350, 460))  # linie stref ławek na pasie
         bb = '<path d="M%.1f,220 V280" stroke="%s" stroke-width="5"/>' % (x0 + sgn * 40, "#24262c")
         rim = '<circle cx="%.1f" cy="250" r="7.5" fill="none" stroke="#f26b21" stroke-width="3.5"/>' % rx
+        if st.get("beams"):  # promienie także w trumnie (nad jej kolorem, pod liniami)
+            cid = "lb%d%s" % (sgn, home)
+            lane += '<clipPath id="%s"><rect x="%.1f" y="170" width="190" height="160"/></clipPath><g clip-path="url(#%s)">' % (cid, min(x0, fx), cid)
+            lane += "".join('<polygon points="%s" fill="%s" fill-opacity="%s"/>' % b_ for b_ in st["beams"]) + '</g>'
         if st.get("ft_fill"):  # półkole w trumnie (od strony kosza) wypełnione kolorem (Sacramento)
             lane += '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310 Z" fill="%s"/>' % (fx, 0 if sgn > 0 else 1, fx, st["ft_fill"])
         return lane + ftc + ra + hashes + arc3(rx, sgn) + bb + rim
@@ -993,7 +1027,7 @@ def floor_svg(home, arena=""):
     if arena:  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
         an = arena.upper()
         ws = an.split()
-        if len(an) > 11 and len(ws) > 1:
+        if len(an) > 11 and len(ws) > 1 and not st.get("hall_one"):
             cut = st.get("hall_cut") or min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
             lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
             if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3 and not st.get("hall_cut"):  # np. AMERICAN / AIRLINES / CENTER
@@ -1058,6 +1092,9 @@ def floor_svg(home, arena=""):
                 "-50,-2 -42,-8 -48,-25 -34,-22 -30,-30 -13,-15 -17,-38 -8,-35")
         for x_, z_, r_, k_ in ((62, 432, -18, 0.95), (100, 455, 25, 0.6), (878, 68, 162, 0.95), (840, 45, 205, 0.6)):
             extra += '<polygon transform="translate(%d,%d) rotate(%d) scale(%.2f)" points="%s" fill="%s" fill-opacity=".8"/>' % (x_, z_, r_, k_, leaf, st["leaves"])
+    for t_, x_, z_, col_, fs_, sk_ in st.get("court_words", ()):  # małe napisy na drewnie (zwykły tekst)
+        extra += ('<text x="0" y="0" transform="translate(%d,%d) skewX(%d)" fill="%s" %s font-weight="900" style="font-stretch:100%%" font-size="%d" '
+                  'text-anchor="middle" dominant-baseline="central">%s</text>' % (x_, z_, sk_, col_, FONT, fs_, e(t_)))
     if st.get("apron_small"):  # mały napis na dolnym pasie (np. współrzędne hali)
         t_, x_ = st["apron_small"]
         extra += ('<text x="%d" y="523" fill="%s" %s font-weight="800" style="font-stretch:100%%" font-size="15" text-anchor="middle" '
@@ -1085,7 +1122,7 @@ def floor_svg(home, arena=""):
         import struct
         p_ = os.path.join(HERE, st["logo_img"])
         w_, h_ = struct.unpack(">II", open(p_, "rb").read()[16:24])  # wymiary z nagłówka PNG (bez Pillow)
-        lh = 178.0
+        lh = float(st.get("logo_h", 178))  # wysokość logo (szerokie napisy, np. „Kings”, niższe)
         lw = lh * w_ / h_
         extra += '<image href="data:image/png;base64,%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (
             base64.b64encode(open(p_, "rb").read()).decode(), 470 - lw / 2, 250 - lh / 2, lw, lh)
@@ -1095,6 +1132,14 @@ def floor_svg(home, arena=""):
     if st.get("diag"):  # pas przecięty po skosie: lewy-górny i prawy-dolny róg w drugim kolorze
         diag = ('<clipPath id="ap%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#ap%s)">'
                 '<polygon points="-60,-64 560,-64 -60,400" fill="%s"/><polygon points="1000,130 1000,544 380,544" fill="%s"/></g>' % (home, home, st["diag"], st["diag"]))
+    if st.get("beams"):  # skośne promienie w odcieniach fioletu na pasach i w trumnach (Utah)
+        diag += ('<clipPath id="bm%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/>'
+                 '<rect x="0" y="170" width="190" height="160"/><rect x="750" y="170" width="190" height="160"/></clipPath><g clip-path="url(#bm%s)">' % (home, home))
+        for pts_, col_, op_ in st["beams"]:
+            diag += '<polygon points="%s" fill="%s" fill-opacity="%s"/>' % (pts_, col_, op_)
+        diag += '</g>'
+    if st.get("peaks"):  # sylwetka gór: ciemniejsze drewno nad linią szczytów (Utah)
+        diag += '<polygon points="0,0 940,0 %s" fill="%s" fill-opacity="%s"/>' % (st["peaks"][0], st["peaks"][1], st["peaks"][2])
     if st.get("pixels"):  # „piksele” zachodu słońca na górnym i dolnym pasie, jaśniejsze ku środkowi (Phoenix)
         import random
         rnd = random.Random(7)
