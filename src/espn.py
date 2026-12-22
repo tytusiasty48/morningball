@@ -953,7 +953,8 @@ _TO_PL = [("Offensive Foul", "faul w ataku"), ("Offensive Charge", "faul w ataku
           ("Offensive Goaltending", "goaltending w ataku"), ("Lane", "3 sekundy"), ("3-Second", "3 sekundy"),
           ("5-Second", "5 sekund"), ("Inbound", "5 sekund przy wznowieniu")]
 L2M_SEC, L2M_GAP = 120, 5
-L2M_ON = False  # ⏱️ „Ostatnie 2 minuty”: prototyp na stronie z 20.12; True = co rano przy każdej wyrównanej końcówce
+L2M_ON = True  # ⏱️ „Ostatnie 2 minuty” (włączone 22.12): co rano przy każdej wyrównanej końcówce
+NET_MIN_AST, NET_GAMES = 10, 2  # 🕸️ sieć asyst (włączona 22.12): mecze z zawodnikiem z ≥ 10 asystami, najwyżej 2 na noc
 
 
 def _clk(sec):
@@ -1350,7 +1351,13 @@ def night(date):
                 g["wp"] = cw
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("wp: %s" % ex)
-        try:  # ⏱️ ostatnie 2 minuty (prototyp 22.12): wyrównane końcówki akcja po akcji; dodawane, gdy L2M_ON = True
+        try:  # 🕸️ sieć asyst (włączona 22.12): kandydat, gdy ktoś miał ≥ NET_MIN_AST asyst; zostają najwyżej 2 mecze nocy
+            mx_ = max([p.get("ast", 0) for s_ in ("away", "home") for p in g[s_].get("box", [])] or [0])
+            if mx_ >= NET_MIN_AST:
+                g["_net_c"] = (mx_, ast_net(gm, ty, jerseys(sm)))
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("net: %s" % ex)
+        try:  # ⏱️ ostatnie 2 minuty (włączone 22.12): wyrównane końcówki akcja po akcji
             if L2M_ON:
                 lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))
                 if lm_:
@@ -1398,6 +1405,10 @@ def night(date):
     if cands:
         s_, g = max(cands, key=lambda x: (x[0]["n"], x[0]["pts"]))
         g["sim"] = s_
+    nets = sorted([(g.pop("_net_c"), g) for g in games if g.get("_net_c")], key=lambda x: -x[0][0])
+    for (mx_, net_), g in nets[:NET_GAMES]:  # sieć tylko przy zawodnikach z dużą liczbą asyst, 1–2 mecze nocy
+        if net_ and any((v or {}).get("edges") for v in net_.values()):
+            g["net"] = net_
     d = {"date": date, "iso": "%s-%s-%s" % (date[:4], date[4:6], date[6:]), "games": games}
     try:  # mecze nadchodzącej nocy (data USA + 1 dzień), godziny po polsku
         from datetime import datetime, timedelta

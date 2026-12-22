@@ -91,14 +91,15 @@ nie szukaj go i nie proś o niego).
   podającego, przycisk „🎥” przełącza na widok z boku (zapamiętany w przeglądarce). Parkiet i trybuny to własny wzór w barwach
   gospodarzy — nie wstawiaj prawdziwych parkietów ani zdjęć hal. Nic nie dopisuj i nie zmieniaj pola `sim` (opisy akcji są
   generowane z danych); nie usuwaj `src/sim.js`. Możesz wspomnieć najlepszego podającego w `more`, ale bez opisywania animacji.
-- 🕸️ Sieć asyst (prototyp 21.12, od 22.12 na tle boiska; czeka na decyzję użytkownika):
-  `g["net"] = espn.ast_net(mecz_pbp, typy, espn.jerseys(podsumowanie))` — kto komu podawał; kółka z numerami koszulek stoją
-  mniej więcej na pozycjach zawodników, tylko najczęstsze podania. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się
-  na „włączone”.
-- ⏱️ Ostatnie 2 minuty (prototyp 22.12, czeka na decyzję użytkownika): `espn.l2m(mecz_pbp, typy, espn.l2m_archive())` —
-  wyrównana końcówka akcja po akcji (tylko play-by-play ESPN), tablica trenera z miejscami rzutów i „kto bierze ostatnie
-  rzuty” z archiwum data/pbp. Dodaje ją espn.night tylko przy `espn.L2M_ON = True`; NIE zmieniaj tego sam, dopóki ta
-  linijka nie zmieni się na „włączone”. Nie dopisuj nic do pola `l2m`.
+- 🕸️ Sieć asyst — WŁĄCZONE (22.12): espn.night sam dodaje `net` (espn.ast_net) do najwyżej 2 meczów nocy, w których ktoś
+  miał co najmniej 10 asyst (decyzja użytkownika: tylko przy zawodnikach z dużą liczbą asyst). Kółka z numerami koszulek
+  stoją mniej więcej na pozycjach zawodników, tylko najczęstsze podania. Nie dodawaj sieci do innych meczów i nie zmieniaj pola.
+- ⏱️ Ostatnie 2 minuty — WŁĄCZONE (22.12): espn.night sam dodaje `l2m` (espn.l2m) do każdego meczu z wyrównaną końcówką
+  (w ostatnich 2 min różnica w którymś momencie ≤ 5): akcja po akcji tylko z play-by-play ESPN, tablica trenera z miejscami
+  rzutów i „kto bierze ostatnie rzuty” z archiwum data/pbp. Na górze sekcji build.py daje link do końcówki na YouTube
+  (krótki klip o końcówce, jeśli jest wśród `clips`, inaczej skrót całego meczu od ok. 2,5 min przed końcem filmu) — dlatego
+  tytuły klipów o rozstrzygających akcjach pisz jasno (np. „Tatum: trójka na wygraną”). Nie dopisuj nic do pola `l2m`.
+  Animacji końcówki nie robimy (decyzja użytkownika: skrót z YouTube jest ciekawszy niż animacja z częściowo umownym ruchem).
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).
 - Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.
