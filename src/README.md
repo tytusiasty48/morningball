@@ -96,7 +96,8 @@ nie szukaj go i nie proś o niego).
   stoją mniej więcej na pozycjach zawodników, tylko najczęstsze podania. Nie dodawaj sieci do innych meczów i nie zmieniaj pola.
 - ⏱️ Ostatnie 2 minuty — WŁĄCZONE (22.12): espn.night sam dodaje `l2m` (espn.l2m) do każdego meczu z wyrównaną końcówką
   (w ostatnich 2 min różnica w którymś momencie ≤ 5): akcja po akcji tylko z play-by-play ESPN, tablica trenera z miejscami
-  rzutów i „kto bierze ostatnie rzuty” z archiwum data/pbp. Na górze sekcji build.py daje link do końcówki na YouTube
+  rzutów na całym boisku (każda drużyna na swój kosz; strony umowne, rzuty lewego kosza obrócone o 180° względem prawego;
+  parkiet to własny wzór w barwach gospodarzy z logo z nagłówka, bez sponsorów) i „kto bierze ostatnie rzuty” z archiwum data/pbp. Na górze sekcji build.py daje link do końcówki na YouTube
   (krótki klip o końcówce, jeśli jest wśród `clips`, inaczej skrót całego meczu od ok. 2,5 min przed końcem filmu) — dlatego
   tytuły klipów o rozstrzygających akcjach pisz jasno (np. „Tatum: trójka na wygraną”). Nie dopisuj nic do pola `l2m`.
   Animacji końcówki nie robimy (decyzja użytkownika: skrót z YouTube jest ciekawszy niż animacja z częściowo umownym ruchem).
