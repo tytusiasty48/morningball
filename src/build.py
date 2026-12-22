@@ -1015,30 +1015,30 @@ MAP_VB = "-294 -112.5 588 652.5"  # mapa rzutów: od pasa za linią końcową do
 
 
 def map_court(g, k):
-    """🎯 Boisko mapy rzutów = połowa parkietu hali gospodarzy aż za koło środkowe (lewy kosz, obrócony: linia końcowa
-    u góry, pas z napisem drużyny za nią, na dole linia środkowa z logo). Obręcz w (0,0) jak w danych rzutów. Drewno
-    i logo ze wspólnych wzorów #mbtx-* / #mblg-* (with_wood). Nazwa hali poziomo przy linii bocznej. Zwraca viewBox i treść."""
+    """🎯 Boisko mapy rzutów = ta sama hala co w ⏱️ i 🎬: połowa parkietu gospodarzy aż za koło środkowe (lewy kosz,
+    obrócony o 90°: linia końcowa u góry, pas z napisem drużyny za nią, na dole linia środkowa z logo). Logo, małe logo
+    i nazwa hali leżą na parkiecie tak samo jak na tablicy końcówki (więc na mapie są obrócone). Obręcz w (0,0) jak
+    w danych rzutów. Drewno i logo ze wspólnych wzorów #mbtx-* / #mblg-* (with_wood). Zwraca viewBox i treść."""
     h_ = g["home"]["t"]
     ar = g.get("arena", "")
     st = ICONIC.get(h_, {}) if home_hall(h_, ar) else {}
-    body = ('<g transform="matrix(0,1,-1,0,250,-52.5)"><rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>%s</g>'
-            % (floor_tex(h_, ar), uniq_ids(floor_svg(h_, ar, "map"), "m%d" % k)))
-    if h_ in LOGO:  # logo na środku (jak na tablicy ⏱️), w układzie mapy — prosto
+    inner = '<rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>' % floor_tex(h_, ar) + floor_svg(h_, ar, "map")
+    # nazwa hali tylko tam, gdzie mieści się cała (druga, po drugiej stronie linii środkowej, byłaby ucięta)
+    inner += hall_svg(st, ar, [p_ for p_ in st.get("hall_at", ((330, 72), (610, 428))) if p_[0] <= 500])
+    if h_ in LOGO:  # logo na środku i małe logo — w układzie parkietu, jak na tablicy ⏱️
         if st.get("logo_img"):
             from PIL import Image
             w0, h0 = Image.open(os.path.join(HERE, st["logo_img"])).size
             lh = float(st.get("logo_h", 178))
             lw = lh * w0 / h0
-            if lw > 330:
-                lw, lh = 330.0, 330.0 * h0 / w0
         else:
             lw = lh = 190.8 if st.get("logo") == "big" else 111.3
-        body += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (h_, -lw / 2, 417.5 - lh / 2, lw, lh)
-        for mx, mz, mr in st.get("mini", ()):  # małe logo, jeśli wypadają na tej połowie
-            px, py = 250 - mz, mx - 52.5
-            if -280 < px < 280 and -100 < py < 520:
-                body += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="63.6" height="63.6"/>' % (h_, px - 31.8, py - 31.8)
-    body += hall_svg(st, ar, ((-148, 300),))
+        inner += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (h_, 470 - lw / 2, 250 - lh / 2, lw, lh)
+        for mx, mz, mr in st.get("mini", ()):
+            if mx <= 560:
+                inner += ('<use href="#mblg-%s" x="%.1f" y="%.1f" width="63.6" height="63.6" transform="rotate(%d %d %d)"/>'
+                          % (h_, mx - 31.8, mz - 31.8, mr, mx, mz))
+    body = '<g transform="matrix(0,1,-1,0,250,-52.5)">%s</g>' % uniq_ids(inner, "m%d" % k)
     body += '<circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff7a3d" stroke-width="2.5" opacity="0"/>'  # punkt odniesienia dla shot.js
     return MAP_VB, body
 
