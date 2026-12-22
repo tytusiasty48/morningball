@@ -817,6 +817,25 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     "LAL": {"band": "#fdb927", "lane": "#552583", "lane_op": "1", "line": "#552583", "ft_color": "#ffffff", "mid": "#ffffff",
             "txt_fill": "#552583", "left": "LAKERS", "right": "LAKERS", "lower": True, "circle": False, "logo": "big",
             "star_ring": (17, "#552583"), "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#0b2a5c"},
+    # Minnesota: granatowe pasy, szare trumny z białymi liniami, granatowe linie za 3, zielone choinki, „MINN” na pasie
+    "MIN": {"band": "#0c2d74", "lane": "#b5b7bc", "lane_op": "1", "lane_line": "#ffffff", "line": "#0c2d74", "mid": "#ffffff",
+            "ft_color": "#ffffff", "acc": "#ffffff", "left": "TIMBERWOLVES", "right": "TIMBERWOLVES", "lower": True, "circle": False,
+            "logo": "big", "trees": "#1f8a3b", "apron": "MINN", "hall_color": "#ffffff"},
+    # Milwaukee: zielone pasy z kremowym dołem przeciętym po skosie, zielone trumny, białe linie, niebieska obwódka,
+    # „FEAR THE DEER” na pasie, nazwa hali dwa razy u góry przy linii środkowej
+    "MIL": {"band": "#284e37", "apron_poly": ("-60,190 0,215 0,500 880,500 1000,544 -60,544", "#dcc39b"), "lane": "#284e37",
+            "lane_op": "1", "line": "#ffffff", "boundary": "#1d3f8f", "txt_fill": "#284e37", "txt_fill_r": "#ffffff",
+            "left": "MILWAUKEE", "right": "MILWAUKEE", "lower": True, "circle": False, "logo": "big", "apron": "FEAR THE DEER",
+            "apron_fill": "#284e37", "hall_at": ((322, 70), (618, 70)), "hall_color": "#14121c"},
+    # Miami: czarne pasy, pomarańczowo-żółte trumny z czerwonymi pasami przy krawędziach, czarne linie, białe „HEAT”
+    "MIA": {"band": "#0b0b0d", "lane": "#f9ac3d", "lane_op": "1", "lane_bands": "#c8102e", "lane_line": "#111111", "line": "#111111",
+            "lane_ln2": "#111111", "acc": "#111111", "left": "HEAT", "right": "HEAT", "lower": True, "circle": False, "logo": "big",
+            "hall_color": "#111111"},
+    # Memphis: bez kolorowych pasów (drewno do samej krawędzi), granatowa obwódka i linie, niebieskie trumny,
+    # „MEMPHIS” / „GRIZZLIES”, wzór z kresek na dolnym pasie
+    "MEM": {"band": "#000000", "band_op": "0", "boundary": "#12173f", "lane": "#5d76a9", "lane_op": "1", "lane_line": "#12173f",
+            "line": "#12173f", "lane_ln2": "#12173f", "acc": "#12173f", "txt_fill": "#12173f", "left": "MEMPHIS", "right": "GRIZZLIES",
+            "lower": True, "spaced": True, "circle": False, "logo": "big", "memph": ("#5d76a9", "#12173f"), "hall_color": "#111111"},
 }
 
 
@@ -868,6 +887,8 @@ def floor_svg(home, arena=""):
                 pts_ = [(x0 + sgn * (o_), 330), (x0 + sgn * (o_ + 12), 330), (x0 + sgn * (o_ + 12 + 160), 170), (x0 + sgn * (o_ + 160), 170)]
                 lane += '<polygon points="%s" fill="%s"/>' % (" ".join("%.1f,%.1f" % p for p in pts_), st["stripes"])
             lane += '</g>'
+        if st.get("lane_bands"):  # pasy w drugim kolorze wzdłuż dłuższych boków trumny (Miami)
+            lane += "".join('<rect x="%.1f" y="%d" width="190" height="14" fill="%s" stroke="%s" stroke-width="3"/>' % (min(x0, fx), z_, st["lane_bands"], st.get("lane_line", T)) for z_ in (170, 316))
         ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, st.get("ft_color", ln))
                + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, st.get("lane_ln2", T)))
         ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, st.get("ra_color", st.get("lane_ln2", T)))
@@ -897,7 +918,7 @@ def floor_svg(home, arena=""):
                 ln_ = 288
             return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)" fill="%s" %s %s%s %s'
                     'text-anchor="%s" dominant-baseline="central" textLength="%d" lengthAdjust="spacing%s">%s</text>'
-                    % (x, z0, rot, st.get("txt_fill", T), FONT, look, strk, "" if st.get("spaced") else 'font-size="54" ', anchor, ln_,
+                    % (x, z0, rot, st.get("txt_fill_r", st.get("txt_fill", T)) if rot > 0 else st.get("txt_fill", T), FONT, look, strk, "" if st.get("spaced") else 'font-size="54" ', anchor, ln_,
                        "" if st.get("spaced") else "AndGlyphs", e(s)))
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
@@ -944,6 +965,21 @@ def floor_svg(home, arena=""):
                 a_ = math.pi / 5 * q_ - math.pi / 2
                 pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), cz_ + rr * math.sin(a_)))
             extra += '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), sc_)
+    def tree(x_, z_, rot_, col):  # choinka z trzech trójkątów (Minnesota)
+        return ('<g transform="translate(%.1f,%.1f) rotate(%d)" fill="%s"><polygon points="0,-13 -8,-2 8,-2"/><polygon points="0,-7 -10,6 10,6"/>'
+                '<polygon points="0,0 -12,14 12,14"/></g>' % (x_, z_, rot_, col))
+    if st.get("trees"):  # trzy choinki na pasach za liniami końcowymi (nad napisem) i jedna przed napisem na dolnym pasie
+        for z_ in (128, 158, 188):
+            extra += tree(-30, z_, -90, st["trees"]) + tree(970, z_, 90, st["trees"])
+        if st.get("apron"):
+            extra += tree(470 - len(st["apron"]) * 13 - 22, 518, 0, st["trees"])
+    if st.get("memph"):  # dolny pas: powtarzany wzór z pionowych i poziomych kresek (Memphis)
+        c1_, c2_ = st["memph"]
+        for k, x_ in enumerate(range(-40, 980, 40)):
+            if k % 2 == 0:
+                extra += "".join('<rect x="%d" y="508" width="5" height="30" fill="%s"/>' % (x_ + d_, c1_ if d_ != 9 else c2_) for d_ in (0, 9, 18))
+            else:
+                extra += "".join('<rect x="%d" y="%d" width="30" height="5" fill="%s"/>' % (x_ - 3, 508 + d_, c1_ if d_ != 12 else c2_) for d_ in (0, 12, 25))
     if st.get("dashes"):  # białe kreski wzdłuż pasów (Brooklyn)
         extra += "".join('<rect x="%d" y="%d" width="9" height="6" fill="#fff" fill-opacity=".85"/>' % (x_, z_)
                          for z_ in (-11, 519) for x_ in range(20, 920, 14) if not (400 < x_ < 540 and z_ < 0))
@@ -962,6 +998,10 @@ def floor_svg(home, arena=""):
     if st.get("diag"):  # pas przecięty po skosie: lewy-górny i prawy-dolny róg w drugim kolorze
         diag = ('<clipPath id="ap%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#ap%s)">'
                 '<polygon points="-60,-64 560,-64 -60,400" fill="%s"/><polygon points="1000,130 1000,544 380,544" fill="%s"/></g>' % (home, home, st["diag"], st["diag"]))
+    if st.get("apron_poly"):  # wielokąt w drugim kolorze, widoczny tylko na pasach (Milwaukee: kremowy dół)
+        pts_, col_ = st["apron_poly"]
+        diag += ('<clipPath id="ap3%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath>'
+                 '<polygon clip-path="url(#ap3%s)" points="%s" fill="%s"/>' % (home, home, pts_, col_))
     honey = ""
     if st.get("honey"):  # plaster miodu: wzór z sześciokątów na pasach i w trumnach
         honey = ('<defs><pattern id="hc%s" width="52" height="30" patternUnits="userSpaceOnUse">'
