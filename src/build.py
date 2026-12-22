@@ -938,6 +938,7 @@ def floor_svg(home, arena=""):
     """Własny wzór parkietu w barwach gospodarzy (całe boisko poziomo, 1/10 stopy): jasny klon, trumny i pasy za liniami
     końcowymi w kolorze drużyny, na pasach miasto i nazwa, w kole środkowym logo (to samo co w nagłówku strony).
     Bez logotypów sponsorów, ligi i hali."""
+    arena = re.sub(r"\s*\([^)]*\)", "", arena or "").strip()  # ESPN: „Toyota Center (Houston)” → bez dopisku w nawiasie
     import math
     c1, c2 = C.get(home, ("#1d428a", "#ffffff"))[:2]
     B = ICONIC.get(home, {}).get("band") or _darken(c1 if lum(c1) < 0.75 else c2)
@@ -1229,6 +1230,37 @@ def floor_image_svg(home, arena=""):
     return "".join(out)
 
 
+def floor_jpeg_uri(home, arena=""):
+    """Parkiet dla animacji asyst jako gotowy obraz JPEG 2048×1024 (potęga dwójki: mipmapy w WebGL; zwykły obraz zamiast
+    SVG, bo Safari nie wpuszcza obrazów SVG do WebGL). Pliki w src/floors/<drużyna>-<skrót wzoru>.jpg: gotowe dla 30 hal;
+    gdy wzór lub nazwa hali się zmieni, obraz powstaje od nowa przez playwright (bez playwright — None: prosty parkiet)."""
+    import base64, glob, hashlib
+    svg = floor_image_svg(home, arena)
+    key = hashlib.sha1(svg.encode()).hexdigest()[:10]
+    d_ = os.path.join(HERE, "floors")
+    f = os.path.join(d_, "%s-%s.jpg" % (home, key))
+    if not os.path.exists(f):
+        try:
+            from playwright.sync_api import sync_playwright
+            svg2 = svg.replace('width="2120" height="1216">', 'width="2048" height="1024" preserveAspectRatio="none">', 1)
+            os.makedirs(d_, exist_ok=True)
+            with sync_playwright() as p_:
+                b_ = p_.chromium.launch()
+                pg = b_.new_page(viewport={"width": 2048, "height": 1024}, device_scale_factor=1)
+                pg.set_content('<html><body style="margin:0;background:#000">%s</body></html>' % svg2)
+                pg.evaluate("document.fonts.ready.then(()=>1)")
+                pg.wait_for_timeout(300)
+                pg.screenshot(path=f, type="jpeg", quality=82, clip={"x": 0, "y": 0, "width": 2048, "height": 1024})
+                b_.close()
+            for old in glob.glob(os.path.join(d_, home + "-*.jpg")):  # starsze wersje tej hali
+                if old != f:
+                    os.remove(old)
+        except Exception as ex:  # noqa: BLE001
+            print("floor_jpeg_uri:", home, ex)
+            return None
+    return "data:image/jpeg;base64," + base64.b64encode(open(f, "rb").read()).decode()
+
+
 def espn_clk(sec):
     if sec >= 60 or sec == int(sec):
         return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
@@ -1281,7 +1313,7 @@ def asim(g):
             '(przycisk na boisku). Dotknij boiska: pauza.</p></div>'
             % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
                e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"),
-               floor_image_svg(h, s.get("arena", "")).replace("</script", "<\\/script"), e(hala), e(s["short"])))
+               floor_jpeg_uri(h, s.get("arena", "")) or "", e(hala), e(s["short"])))
 
 
 def momentum(g):

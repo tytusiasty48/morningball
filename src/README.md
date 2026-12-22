@@ -9,7 +9,7 @@ Pliki w `src/`:
   `build.py` — generator strony (wygląd, CSS i wszystkie sekcje), `example_night.json` — wzór części redakcyjnej.
 - Skrypty i zasoby strony (osadzane przez build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `sim.js` (animacja asyst),
   `l2m.js` (ostatnie 2 minuty), `logos.json`, tekstury parkietów `*.jpg` (generuje ręcznie `textures.py`), logo na parkiety
-  `*_court_logo.png`, czcionka `archivo-court.woff2` (SIL OFL 1.1, licencja `archivo-OFL.txt`).
+  `*_court_logo.png`, gotowe parkiety do animacji `floors/*.jpg`, czcionka `archivo-court.woff2` (SIL OFL 1.1, licencja `archivo-OFL.txt`).
 
 ## Zasady użytkownika
 - Tylko prawdziwe dane. Nic „dla sensacji”, nic nie zmyślaj. Każda liczba ma pokrycie w danych ESPN albo w źródle z linkiem.
@@ -75,7 +75,7 @@ Pliki w `src/`:
    jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
    - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json`
-     i `data/pbp/…json.gz`. Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
+     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.jpg`, jeśli build je utworzył). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
      `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` tylko z `index.html`
      i `data/RRRR-MM-DD.json`, `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny
@@ -101,7 +101,8 @@ Pliki w `src/`:
   Animacji ruchu zawodników w końcówce nie robimy (decyzja użytkownika).
 - 🎬 Asysty na boisku (`sim`): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
   strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
-  Podłoga = ten sam parkiet hali gospodarzy co w ⏱️ (build.floor_image_svg → tekstura WebGL w sim.js; bez WebGL prosty parkiet).
+  Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.jpg` (build.floor_jpeg_uri;
+  gdy wzór lub nazwa hali się zmieni, powstaje nowy przez playwright) jako tekstura WebGL pod płótnem animacji; bez WebGL prosty parkiet.
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst.
 - 🛡️ Cicha obrona (`df`): 1–2 zawodników (≤ 14 pkt, nie gracz meczu) — rywale z nim na boisku i bez niego, na 100 posiadań;
   wejścia/zejścia z play-by-play sprawdzone z +/- w box score. To NIE jest „DFG%” (tych danych nie mamy) — nie pisz tak.
