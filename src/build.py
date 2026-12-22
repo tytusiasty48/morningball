@@ -759,7 +759,7 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     # Boston: mozaika, zielone pasy, „BOSTON CELTICS” w dolnej części obu linii końcowych, nazwa hali u góry przy linii
     # środkowej, logo główne na środku i 6 Billa Russella (numer zastrzeżony w całej lidze) na pasie pod boiskiem
     "BOS": {"tex": "parquet", "line": "#ffffff", "left": "BOSTON CELTICS", "right": "BOSTON CELTICS", "circle": False,
-            "logo_img": "bos_court_logo.png", "lower": True, "hall_at": ((322, 70), (618, 70)), "apron": "6"},
+            "logo_img": "bos_court_logo.png", "lower": True, "band": "#005a36", "hall_at": ((322, 70), (618, 70)), "apron": "6"},
 }
 
 
@@ -769,7 +769,7 @@ def floor_svg(home, arena=""):
     Bez logotypów sponsorów, ligi i hali."""
     import math
     c1, c2 = C.get(home, ("#1d428a", "#ffffff"))[:2]
-    B = _darken(c1 if lum(c1) < 0.75 else c2)
+    B = ICONIC.get(home, {}).get("band") or _darken(c1 if lum(c1) < 0.75 else c2)
     T = "#ffffff"
     st = ICONIC.get(home, {})
     ln = st.get("line", "#24262c")
@@ -788,7 +788,10 @@ def floor_svg(home, arena=""):
         ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, ln)
                + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, T))
         ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, T)
-        hashes = "".join('<path d="M%.1f,%d v%d" stroke="%s" stroke-width="3"/>' % (x0 + sgn * d, z, h_, T) for d in (70, 110, 140) for z, h_ in ((162, 8), (330, 8)))
+        hashes = "".join('<path d="M%.1f,%d v%d" stroke="%s" stroke-width="3"/>' % (x0 + sgn * d, z, h_, T) for d in (110, 140) for z, h_ in ((162, 8), (330, 8)))
+        hashes += "".join('<rect x="%.1f" y="%d" width="10" height="9" fill="%s"/>' % (x0 + sgn * 70 - (10 if sgn < 0 else 0), z, T) for z in (161, 330))  # bloki przy trumnie
+        hashes += "".join('<path d="M%.1f,%d H%.1f" stroke="%s" stroke-opacity=".55" stroke-width="2.5"/>' % (x0 - sgn * 60, z, x0 - sgn * 50, T)
+                          for z in (40, 150, 350, 460))  # linie stref ławek na pasie
         bb = '<path d="M%.1f,220 V280" stroke="%s" stroke-width="5"/>' % (x0 + sgn * 40, "#24262c")
         rim = '<circle cx="%.1f" cy="250" r="7.5" fill="none" stroke="#f26b21" stroke-width="3.5"/>' % rx
         return lane + ftc + ra + hashes + arc3(rx, sgn) + bb + rim
