@@ -61,14 +61,14 @@ nie szukaj go i nie proś o niego).
    play-by-play nocy do `<repo>/data/pbp/RRRR-MM-DD.json.gz` (materiał do nauki użytkownika). Jeśli wypisze linię
    `MorningBall MILESTONE: …`, przepisz ją jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
-   - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json` i `data/pbp/…json.gz`.
+   - GitHub (repozytorium z archiwum; od 22.12 użytkownik przestawia je na prywatne, strona github.io może wtedy nie działać): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json` i `data/pbp/…json.gz`.
      Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`, `icon-*.png`, `.nojekyll`.
-   - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` z `index.html` i `data/RRRR-MM-DD.json`,
+   - Artefakt (GŁÓWNA strona od 22.12, prywatna dla użytkownika): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` z `index.html` i `data/RRRR-MM-DD.json`,
      `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny tytuł. Nie zmieniaj udostępniania.
      Jeśli `publish_files` odpowie 409 (użytkownik edytował stronę artefaktu), NIE wymuszaj zapisu „!”: pomiń artefakt
      i napisz w mailu jedno zdanie, że w artefakcie są zmiany użytkownika do przeniesienia do generatora.
-9. Mail (Gmail `send_message`, adres z polecenia zadania): jeden, temat „MorningBall · <data> 🏀”, 1–2 zdania + link
-   https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej — poza zdaniem z linii MILESTONE (krok 7), gdy się pojawi.
+9. Mail (Gmail `send_message`, adres z polecenia zadania): jeden, temat „MorningBall · <data> 🏀”, 1–2 zdania + link do artefaktu
+   https://claude.ai/artifact/5XJ7eEHXdPn7EMSuszarw7 (gdy publikacja artefaktu się nie udała: napisz to i nie dawaj innego linku). Nic więcej — poza zdaniem z linii MILESTONE (krok 7), gdy się pojawi.
 
 ## Ściąga techniczna
 - ☕ Zagadka na kawę (od 22.12, na górze strony): build.py sam losuje mapę rzutów bez nazwiska i 3 odpowiedzi z danych nocy
