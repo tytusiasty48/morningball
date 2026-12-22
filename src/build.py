@@ -73,6 +73,15 @@ def logo(t, cls="lg"):  # przezroczyste PNG ESPN (wersja na ciemne tło), osadzo
     return '<i class="%s lgo L%s" role="img" aria-label="%s"></i>' % (cls, e(t), e(t))
 
 
+def with_wood(h):
+    """⏱️ tekstura parkietu tablicy trenera (src/wood.jpg, ~90 KB) — tylko gdy na stronie jest sekcja Ostatnie 2 minuty."""
+    if 'class="blk l2"' not in h:
+        return h
+    import base64
+    uri = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(HERE, "wood.jpg"), "rb").read()).decode()
+    return h.replace("</head>", '<style id="wood">.l2b{background:url(%s) 0 0/100%% 100%% no-repeat}</style></head>' % uri, 1)
+
+
 def with_logos(h):
     used = sorted(set(re.findall(r'lgo L([A-Z]{3})', h)))
     css = ".lgo{display:inline-block;background:center/contain no-repeat;flex:none}" + "".join(
@@ -744,10 +753,7 @@ def floor_svg(home):
     c1, c2 = C.get(home, ("#1d428a", "#ffffff"))[:2]
     B = _darken(c1 if lum(c1) < 0.75 else c2)
     T = "#ffffff"
-    wood = "#e4c896"
     ln = "#24262c"
-    planks = "".join('<rect x="0" y="%d" width="940" height="25" fill="%s"/>' % (i * 25, "#ffffff16" if i % 2 else "#0000000d") for i in range(20))
-    seams = "".join('<path d="M%d,%d h%d" stroke="#00000014" stroke-width="2"/>' % ((i * 137) % 900, 12 + 25 * (i % 20), 40 + (i * 53) % 80) for i in range(60))
 
     def arc3(rx, sgn):  # linia za 3: proste w narożnikach + łuk r = 23,75 stopy wokół obręczy
         a = math.asin(220 / 237.5)
@@ -759,7 +765,7 @@ def floor_svg(home):
         x0 = 0 if sgn > 0 else 940
         rx = x0 + sgn * 52.5
         fx = x0 + sgn * 190
-        lane = '<rect x="%.1f" y="170" width="190" height="160" fill="%s" stroke="%s" stroke-width="3"/>' % (min(x0, fx), B, T)
+        lane = '<rect x="%.1f" y="170" width="190" height="160" fill="%s" fill-opacity=".9" stroke="%s" stroke-width="3"/>' % (min(x0, fx), B, T)
         ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, ln)
                + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, T))
         ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, T)
@@ -772,11 +778,12 @@ def floor_svg(home):
     txt = lambda s, x, rot: ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" font-family="Figtree,sans-serif" font-weight="900" '
                              'font-size="%d" text-anchor="middle" dominant-baseline="central" letter-spacing="6"%s>%s</text>'
                              % (x, rot, T, fs, (' textLength="470" lengthAdjust="spacingAndGlyphs"' if len(s) * fs * 0.72 > 470 else ""), e(s)))
-    return ('<rect x="-60" y="-16" width="1060" height="532" fill="%s"/>' % B
-            + '<rect x="0" y="0" width="940" height="500" fill="%s"/>%s%s' % (wood, planks, seams)
+    # 22.12: drewno to wspólna tekstura src/wood.jpg (własna, generowana proceduralnie: deski, słoje, połysk) jako tło
+    # .l2b — tu tylko rama w barwach drużyny wokół boiska; trumny i koło lekko przezroczyste, żeby było widać słoje
+    return ('<path d="M-60,-16 H1000 V516 H-60 Z M0,0 V500 H940 V0 Z" fill="%s" fill-rule="evenodd"/>' % B
             + end(1) + end(-1)
             + '<path d="M470,0 V500" stroke="%s" stroke-width="3"/>' % ln
-            + '<circle cx="470" cy="250" r="60" fill="%s" stroke="%s" stroke-width="3"/>' % (B, ln)
+            + '<circle cx="470" cy="250" r="60" fill="%s" fill-opacity=".9" stroke="%s" stroke-width="3"/>' % (B, ln)
             + '<rect x="0" y="0" width="940" height="500" fill="none" stroke="%s" stroke-width="4"/>' % T
             + txt(city, -30, -90) + txt(nick, 970, 90))
 
@@ -1352,7 +1359,7 @@ def tonight(d):
 
 
 def build(d):
-    return with_logos(build_raw(d))
+    return with_wood(with_logos(build_raw(d)))
 
 
 def build_raw(d):
