@@ -3,7 +3,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MorningBall">
 <meta name="theme-color" content="#0b0d12"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
-<meta name="mb-version" content="20261222155559">
+<meta name="mb-version" content="20261222160517">
 <title>MorningBall · 20 grudnia</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-28 -2 116 119'%3E%3CclipPath id='c'%3E%3Crect x='2' y='2' width='56' height='111' rx='10'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='60' height='115' fill='%231d428a'/%3E%3Cpolygon points='0,0 60,0 60,115' fill='%23c8102e'/%3E%3C/g%3E%3Crect x='2' y='2' width='56' height='111' rx='10' fill='none' stroke='%23fff' stroke-width='4'/%3E%3Ccircle cx='30' cy='57' r='19' fill='%23fff'/%3E%3Cpath d='M11,57 H49 M30,38 V76' stroke='%23c8102e' stroke-width='3'/%3E%3C/svg%3E">
 <meta name="claude:search" content="Poranny przegląd nocy NBA do przewijania na telefonie: karty meczów w barwach drużyn, przebieg kwart, najlepsi zawodnicy i linki do klipów z akcjami na YouTube. Ciemny, sportowy wygląd w stylu transmisji telewizyjnej.">
@@ -1089,12 +1089,28 @@ function init(box){
  /* logo gospodarzy na środku parkietu: obrazek już osadzony w CSS strony (bez pobierania) */
  try{var li=document.createElement("i");li.className="lgo L"+D.home;li.style.cssText="position:absolute;width:1px;height:1px;opacity:0";document.body.appendChild(li);
   var bg=getComputedStyle(li).backgroundImage;document.body.removeChild(li);var mm=/url\(["']?(.*?)["']?\)/.exec(bg||"");if(mm){logo=new Image();logo.onload=function(){draw()};logo.src=mm[1]}}catch(e){}
- /* parkiet hali gospodarzy (ten sam wzór co tablica ⏱️): obraz SVG z build.py, raz rysowany do bufora, potem nakładany
-    w perspektywie trójkątami (podział tam, gdzie perspektywa wygina obraz); dopóki się nie wczyta — prosty parkiet niżej */
- var TEX=null,TW=2120,TH=1216;
- try{var fl=box.querySelector(".asfl");if(fl&&fl.textContent.length>100){var fi=new Image(),fu=URL.createObjectURL(new Blob([fl.textContent],{type:"image/svg+xml"}));
-  fi.onload=function(){try{var c2=document.createElement("canvas");c2.width=TW;c2.height=TH;c2.getContext("2d").drawImage(fi,0,0,TW,TH);TEX=c2;draw()}catch(e){}URL.revokeObjectURL(fu)};
-  fi.onerror=function(){URL.revokeObjectURL(fu)};fi.src=fu}}catch(e){}
+ /* parkiet hali gospodarzy (ten sam wzór co tablica ⏱️): obraz SVG z build.py → tekstura WebGL nakładana na podłogę
+    w prawdziwej perspektywie (karta graficzna, mipmapy); bez WebGL albo zanim się wczyta — prosty parkiet niżej */
+ var GLF=null;
+ function glFloor(img){try{var t2=document.createElement("canvas");t2.width=2048;t2.height=1024;t2.getContext("2d").drawImage(img,0,0,2048,1024);
+  var gc=document.createElement("canvas"),gl=gc.getContext("webgl",{alpha:true,premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)return;
+  function sh(tp,src){var o=gl.createShader(tp);gl.shaderSource(o,src);gl.compileShader(o);return o}
+  var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,"attribute vec2 p;uniform vec3 cp,R,U,F;uniform vec3 k;varying vec2 uv;"+
+   "void main(){vec3 d=vec3(p.x,0.0,p.y)-cp;float c0=dot(d,R),c1=dot(d,U),c2=dot(d,F);gl_Position=vec4(k.x*c0,k.z*c2+k.y*c1,0.0,c2);uv=vec2((p.x+6.0)/106.0,(p.y+6.4)/60.8);}"));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,"precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,uv);}"));
+  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return;gl.useProgram(pr);
+  var bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);var q=[],n=16;for(var i=0;i<n;i++)for(var j=0;j<n;j++){var x0=-6+106*i/n,x1=-6+106*(i+1)/n,z0=-6.4+60.8*j/n,z1=-6.4+60.8*(j+1)/n;
+   q.push(x0,z0,x1,z0,x1,z1,x0,z0,x1,z1,x0,z1)}
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(q),gl.STATIC_DRAW);var lp=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
+  var tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,t2);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  var an=gl.getExtension("EXT_texture_filter_anisotropic")||gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+  if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  GLF={c:gc,g:gl,n:q.length/2,u:{cp:gl.getUniformLocation(pr,"cp"),R:gl.getUniformLocation(pr,"R"),U:gl.getUniformLocation(pr,"U"),F:gl.getUniformLocation(pr,"F"),k:gl.getUniformLocation(pr,"k")}};
+  gc.addEventListener("webglcontextlost",function(ev){ev.preventDefault();GLF=null});draw()}catch(e){GLF=null}}
+ try{var fl=box.querySelector(".asfl");if(fl&&fl.textContent.length>100){var fi=new Image();  /* data: zamiast blob: — działa też tam, gdzie zasady strony nie wpuszczają blob: (artefakt) */
+  fi.onload=function(){glFloor(fi)};fi.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(fl.textContent)}}catch(e){}
  function size(){var r=wrap.getBoundingClientRect(),w=Math.round(r.width);if(!w)return;dpr=Math.min(3,window.devicePixelRatio||1);Wd=w;H=Math.round(w*0.64);
   cv.width=Math.round(Wd*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+"px"}
  /* — kamera dowolna: pozycja + punkt, na który patrzy; przycinanie przed kamerą — */
@@ -1115,25 +1131,14 @@ function init(box){
  function rect(x0,z0,x1,z1){path([[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]],1)}
  function pxft(){return Wd*cam.k/(Math.hypot(cam.tx-cam.px,cam.ty-cam.py,cam.tz-cam.pz)||1)}
  /* parkiet: nasz własny wzór w barwach gospodarzy (bez kopiowania prawdziwych parkietów) */
- function tuv(x,z){return[(x+6)*TW/106,(z+6.4)*TH/60.8]}
- function texTri(s0,s1,s2,t0,t1,t2){var du1=t1[0]-t0[0],dv1=t1[1]-t0[1],du2=t2[0]-t0[0],dv2=t2[1]-t0[1],det=du1*dv2-du2*dv1;if(Math.abs(det)<1e-6)return;
-  var dx1=s1[0]-s0[0],dy1=s1[1]-s0[1],dx2=s2[0]-s0[0],dy2=s2[1]-s0[1],a=(dx1*dv2-dx2*dv1)/det,c=(dx2*du1-dx1*du2)/det,b=(dy1*dv2-dy2*dv1)/det,d=(dy2*du1-dy1*du2)/det,
-   e=s0[0]-a*t0[0]-c*t0[1],f=s0[1]-b*t0[0]-d*t0[1],cx=(s0[0]+s1[0]+s2[0])/3,cy=(s0[1]+s1[1]+s2[1])/3;
-  function ex(q){var dx=q[0]-cx,dy=q[1]-cy,l=Math.hypot(dx,dy)||1;return[q[0]+dx/l*0.7,q[1]+dy/l*0.7]}
-  var A=ex(s0),Bq=ex(s1),Cq=ex(s2);ctx.save();ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(Bq[0],Bq[1]);ctx.lineTo(Cq[0],Cq[1]);ctx.closePath();ctx.clip();
-  var u0=Math.max(0,Math.floor(Math.min(t0[0],t1[0],t2[0]))-2),v0=Math.max(0,Math.floor(Math.min(t0[1],t1[1],t2[1]))-2),
-   u1=Math.min(TW,Math.ceil(Math.max(t0[0],t1[0],t2[0]))+2),v1=Math.min(TH,Math.ceil(Math.max(t0[1],t1[1],t2[1]))+2);
-  ctx.setTransform(dpr*a,dpr*b,dpr*c,dpr*d,dpr*e,dpr*f);if(u1>u0&&v1>v0)ctx.drawImage(TEX,u0,v0,u1-u0,v1-v0,u0,v0,u1-u0,v1-v0);ctx.restore()}
- function texCell(x0,z0,x1,z1,dep){var C=[cs(x0,0,z0),cs(x1,0,z0),cs(x1,0,z1),cs(x0,0,z1)],bh=0;C.forEach(function(c){if(c[2]<=NEAR)bh++});
-  if(bh===4)return;if(bh){if(dep<6){var xm=(x0+x1)/2,zm=(z0+z1)/2;texCell(x0,z0,xm,zm,dep+1);texCell(xm,z0,x1,zm,dep+1);texCell(x0,zm,xm,z1,dep+1);texCell(xm,zm,x1,z1,dep+1)}return}
-  var S=C.map(pj),mx=Math.min(S[0][0],S[1][0],S[2][0],S[3][0]),Mx=Math.max(S[0][0],S[1][0],S[2][0],S[3][0]),my=Math.min(S[0][1],S[1][1],S[2][1],S[3][1]),My=Math.max(S[0][1],S[1][1],S[2][1],S[3][1]);
-  if(Mx<-4||mx>Wd+4||My<-4||my>H+4)return;
-  var M=pj(cs((x0+x1)/2,0,(z0+z1)/2)),ax=(S[0][0]+S[1][0]+S[2][0]+S[3][0])/4,ay=(S[0][1]+S[1][1]+S[2][1]+S[3][1])/4,err=Math.hypot(M[0]-ax,M[1]-ay);
-  if(dep<6&&(err>0.6||Math.max(Mx-mx,My-my)>220)){var xm=(x0+x1)/2,zm=(z0+z1)/2;texCell(x0,z0,xm,zm,dep+1);texCell(xm,z0,x1,zm,dep+1);texCell(x0,zm,xm,z1,dep+1);texCell(xm,zm,x1,z1,dep+1);return}
-  var T=[tuv(x0,z0),tuv(x1,z0),tuv(x1,z1),tuv(x0,z1)];texTri(S[0],S[1],S[2],T[0],T[1],T[2]);texTri(S[0],S[2],S[3],T[0],T[2],T[3])}
- function texFloor(){for(var i=0;i<8;i++)for(var j=0;j<4;j++)texCell(-6+i*106/8,-6.4+j*60.8/4,-6+(i+1)*106/8,-6.4+(j+1)*60.8/4,0);
-  var gl=P(47,0,25),gr=ctx.createRadialGradient(gl[0],gl[1]-H*0.08,5,gl[0],gl[1],Wd*0.6);gr.addColorStop(0,"rgba(255,248,230,0.12)");gr.addColorStop(1,"rgba(255,248,230,0)");ctx.fillStyle=gr;rect(0,0,94,50);ctx.fill()}
- function court(){if(TEX){texFloor();return}var v=D.cv,hc=D.hc,h2=D.hc2;
+ function texFloor(){var gc=GLF.c,gl=GLF.g,gq=Math.min(dpr,2),w=Math.round(Wd*gq),h=Math.round(H*gq);if(gc.width!==w||gc.height!==h){gc.width=w;gc.height=h}
+  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);var F=Wd*cam.k,u=GLF.u;
+  gl.uniform3f(u.cp,cam.px,cam.py,cam.pz);gl.uniform3f(u.R,B3.rx,0,B3.rz);gl.uniform3f(u.U,B3.ux,B3.uy,B3.uz);gl.uniform3f(u.F,B3.fx,B3.fy,B3.fz);
+  gl.uniform3f(u.k,2*F/Wd,2*F/H,1-2*cam.cy);gl.drawArrays(gl.TRIANGLES,0,GLF.n);var t0=performance.now();ctx.drawImage(gc,0,0,Wd,H);
+  /* zabezpieczenie: gdy kopiowanie obrazu z karty graficznej jest na tym urządzeniu bardzo wolne, wracamy do prostego parkietu */
+  var ms=performance.now()-t0;GLF.k=(GLF.k||0)+1;GLF.m=(GLF.m||0)+ms;if(GLF.k===40&&GLF.m/40>20)GLF=null;
+  var gl2=P(47,0,25),gr=ctx.createRadialGradient(gl2[0],gl2[1]-H*0.08,5,gl2[0],gl2[1],Wd*0.6);gr.addColorStop(0,"rgba(255,248,230,0.12)");gr.addColorStop(1,"rgba(255,248,230,0)");ctx.fillStyle=gr;rect(0,0,94,50);ctx.fill()}
+ function court(){if(GLF){texFloor();return}var v=D.cv,hc=D.hc,h2=D.hc2;
   ctx.fillStyle=v===1?shade(h2,-0.25):shade(hc,-0.2);rect(-4,-4,98,54);ctx.fill();
   ctx.fillStyle=D.wood;rect(0,0,94,50);ctx.fill();
   [[1,"rgba(255,236,200,0.06)"],[-1,"rgba(60,30,10,0.07)"]].forEach(function(gp){ctx.beginPath();planks.forEach(function(q,k){if((q>0?1:-1)!==gp[0])return;var z0=k*50/34,z1=z0+50/34;poly([[0,0,z0],[94,0,z0],[94,0,z1],[0,0,z1]])});ctx.fillStyle=gp[1];ctx.fill()});
@@ -1299,14 +1304,14 @@ function init(box){
   pb.setAttribute("aria-label",paused?"Odtwórz":"Pauza")}
  function camLabel(){if(camBtn){camBtn.textContent=camMode==="side"?"🎥 Jak w TV":"🎥 Zza pleców";camBtn.setAttribute("aria-label","Kamera: "+(camMode==="side"?"jak w telewizji":"zza pleców podającego")+" (dotknij, żeby zmienić)")}}
  function kick(){if(mode==="test")return;if(!raf&&vis&&open){last=performance.now();raf=requestAnimationFrame(frame)}}
- function frame(ts){raf=0;var dt=Math.min(0.05,(ts-last)/1000);last=ts;var pl=null,t=0,moving=true;
+ function frame(ts){raf=0;var dt=Math.max(0,Math.min(0.05,(ts-last)/1000));last=Math.max(last,ts);var pl=null,t=0,moving=true;
   if(mode==="play"){pl=PL[queue[qi]];if(!paused){var was=pt;pt+=dt*SPD;if(was<0&&pt>=0)caption(pl);if(was<pl.ev.make&&pt>=pl.ev.make)showBug(pl.p,true);
     if(pt>=pl.dur){qi++;pt=0;if(qi>=queue.length){single=false;toSum();pl=null}else{var pv=pl;pl=PL[queue[qi]];caption(pl);showBug(pl.p,false);
      if(!single&&pv.left!==pl.left){pt=-0.9;capW.textContent="Przerwa: drużyny zmieniają kosze (jak w NBA)"}}}}
    t=Math.max(0,pt);if(pl)goal=pt<0?FULL:poseFor(pl,t);segsUpd()}
   if(mode==="sum"){sumA=Math.min(1,sumA+dt*1.6)}
   moving=camStep(dt);draw(pl,t);
-  if(mode==="play"||moving||(mode==="sum"&&sumA<1))kick()}
+  if((mode==="play"||moving||(mode==="sum"&&sumA<1))&&vis&&open&&!raf)raf=requestAnimationFrame(frame)}  /* bez kick(): kick zeruje zegar, a przy wolnych klatkach animacja stała */
  pb.addEventListener("click",function(){paused=!paused;setPause();kick()});
  skip.addEventListener("click",function(){toSum()});
  if(camBtn)camBtn.addEventListener("click",function(ev){ev.stopPropagation();camMode=camMode==="side"?"behind":"side";try{localStorage.setItem("mbcam",camMode)}catch(e){}camLabel();kick()});

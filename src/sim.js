@@ -161,8 +161,8 @@ function init(box){
   if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   GLF={c:gc,g:gl,n:q.length/2,u:{cp:gl.getUniformLocation(pr,"cp"),R:gl.getUniformLocation(pr,"R"),U:gl.getUniformLocation(pr,"U"),F:gl.getUniformLocation(pr,"F"),k:gl.getUniformLocation(pr,"k")}};
   gc.addEventListener("webglcontextlost",function(ev){ev.preventDefault();GLF=null});draw()}catch(e){GLF=null}}
- try{var fl=box.querySelector(".asfl");if(fl&&fl.textContent.length>100){var fi=new Image(),fu=URL.createObjectURL(new Blob([fl.textContent],{type:"image/svg+xml"}));
-  fi.onload=function(){glFloor(fi);URL.revokeObjectURL(fu)};fi.onerror=function(){URL.revokeObjectURL(fu)};fi.src=fu}}catch(e){}
+ try{var fl=box.querySelector(".asfl");if(fl&&fl.textContent.length>100){var fi=new Image();  /* data: zamiast blob: — działa też tam, gdzie zasady strony nie wpuszczają blob: (artefakt) */
+  fi.onload=function(){glFloor(fi)};fi.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(fl.textContent)}}catch(e){}
  function size(){var r=wrap.getBoundingClientRect(),w=Math.round(r.width);if(!w)return;dpr=Math.min(3,window.devicePixelRatio||1);Wd=w;H=Math.round(w*0.64);
   cv.width=Math.round(Wd*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+"px"}
  /* — kamera dowolna: pozycja + punkt, na który patrzy; przycinanie przed kamerą — */
