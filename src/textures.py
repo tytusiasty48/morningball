@@ -172,3 +172,169 @@ if __name__ == "__main__":
     weave().save(os.path.join(HERE, "weave.jpg"), quality=78, optimize=True, progressive=True)
     for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg", "vplank.jpg", "weave.jpg"):
         print(f, os.path.getsize(os.path.join(HERE, f)))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Kafelki (22.12, kompresja): na stronie zamiast pełnych obrazów 1272×730 jest mały, powtarzalny kafelek każdego wzoru;
+# przeglądarka składa z niego pełne drewno (z tym samym światłem i winietą) — strona lżejsza o ~400 KB.
+# Kafelek zaczyna się w punkcie (0,0) boiska, więc mozaiki trzymają się linii. Pełne obrazy wyżej zostają do
+# parkietów animacji (floors/*.jpg, robione przy budowie).
+
+TS = 1.6  # pikseli na jednostkę w kafelku (ostrzej niż pełny obraz, bo i tak jest mały)
+
+
+def _pgrain(rng, w, h, axis, cell=12):
+    """Szum słojów powtarzalny na brzegach kafelka (słoje wzdłuż osi axis: 0 = poziomo, 1 = pionowo)."""
+    sh = (h, max(2, w // cell)) if axis == 0 else (max(2, h // cell), w)
+    g = rng.normal(0, 1, sh).astype(np.float32)
+    big = np.tile(g, (3, 3))
+    gi = Image.fromarray(((big - big.min()) / (big.max() - big.min()) * 255).astype(np.uint8)).resize((w * 3, h * 3), Image.BICUBIC)
+    a = np.asarray(gi, np.float32)[h:2 * h, w:2 * w] / 255 - 0.5
+    return a
+
+
+def _tnoise(img, rng):
+    return img * (1 + rng.normal(0, 1, img.shape[:2]).astype(np.float32)[..., None] * 0.012)
+
+
+def maple_tile(seed=22, base=(228, 195, 143), wu=330, rows=18):
+    rng = np.random.default_rng(seed)
+    sh = 5.5
+    hu = sh * rows
+    w, h = int(round(wu * TS)), int(round(hu * TS))
+    img = np.zeros((h, w, 3), np.float32)
+    base = np.array(base, np.float32)
+    for r in range(rows):
+        y0, y1 = int(round(r * sh * TS)), int(round((r + 1) * sh * TS))
+        row = np.zeros((y1 - y0, w, 3), np.float32)
+        x = 0.0
+        while x < w:  # deski w rzędzie, potem obrót rzędu o losowe przesunięcie — łączenia przechodzą przez brzeg kafelka
+            L = rng.uniform(140, 330) * TS
+            L = min(L, w - x) if w - x < 140 * TS * 1.5 else L
+            tone, warm = 1 + rng.normal(0, 0.028), rng.normal(0, 0.015)
+            x0, x1 = int(x), int(min(w, x + L))
+            row[:, x0:x1] = base * tone * np.array([1 + warm, 1, 1 - warm * 1.5])
+            row[:, max(0, x1 - 1):x1] *= 0.9
+            x += L
+        row = np.roll(row, int(rng.uniform(0, w)), axis=1)
+        row[-1:, :] *= 0.95
+        img[y0:y1] = row
+    img *= (1 + _pgrain(rng, w, h, 0)[..., None] * 0.09)
+    return Image.fromarray(np.clip(_tnoise(img, rng), 0, 255).astype(np.uint8)), (wu, hu)
+
+
+def parquet_tile(seed=6, n=4):
+    rng = np.random.default_rng(seed)
+    sq, ns = 50, 5
+    wu = hu = sq * n
+    w = h = int(round(wu * TS))
+    img = np.zeros((h, w, 3), np.float32)
+    base = np.array([214, 160, 98], np.float32)
+    gh, gv = _pgrain(rng, w, h, 0), _pgrain(rng, w, h, 1)
+    for i in range(n):
+        for j in range(n):
+            x0, y0, horiz = i * sq * TS, j * sq * TS, (i + j) % 2 == 0
+            sw = sq * TS / ns
+            for s in range(ns):
+                tone, warm = 1 + rng.normal(0, 0.05), rng.normal(0, 0.025)
+                c = base * tone * np.array([1 + warm, 1, 1 - warm * 1.6])
+                xa, xb, ya, yb = (x0, x0 + sq * TS, y0 + s * sw, y0 + (s + 1) * sw) if horiz else (x0 + s * sw, x0 + (s + 1) * sw, y0, y0 + sq * TS)
+                xa, xb, ya, yb = [int(round(v)) for v in (xa, xb, ya, yb)]
+                img[ya:yb, xa:xb] = c * (1 + (gh if horiz else gv)[ya:yb, xa:xb][..., None] * 0.16)
+                if horiz:
+                    img[max(0, yb - 1):yb, xa:xb] *= 0.88
+                else:
+                    img[ya:yb, max(0, xb - 1):xb] *= 0.88
+            xi, yi = int(round(x0)), int(round(y0))
+            img[yi:int(round(y0 + sq * TS)), xi:xi + 1] *= 0.8
+            img[yi:yi + 1, xi:int(round(x0 + sq * TS))] *= 0.8
+    return Image.fromarray(np.clip(_tnoise(img, rng), 0, 255).astype(np.uint8)), (wu, hu)
+
+
+def herringbone_tile(seed=11, nk=40, nc=6):
+    rng = np.random.default_rng(seed)
+    wb, sb = 20, 7
+    wu, hu = sb * nk, wb * nc
+    w, h = int(round(wu * TS)), int(round(hu * TS))
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ww, ss = wb * TS, sb * TS
+    c = np.floor(yy / ww)
+    u = yy - c * ww
+    v = xx + np.where(c % 2 == 0, u, ww - u)
+    k = np.floor(v / ss)
+    tones = 1 + rng.normal(0, 0.06, nk * nc).astype(np.float32)
+    idx = ((c.astype(np.int64) % nc) * nk + (k.astype(np.int64) % nk)) % (nk * nc)
+    base = np.array([150, 138, 124], np.float32)
+    img = base[None, None, :] * tones[idx][..., None]
+    edge = ((v / ss) - k < 0.08) | (u < 1)
+    img[edge] *= 0.82
+    img *= (1 + _pgrain(rng, w, h, 0)[..., None] * 0.06)
+    return Image.fromarray(np.clip(_tnoise(img, rng), 0, 255).astype(np.uint8)), (wu, hu)
+
+
+def vplank_tile(seed=8, n=20):
+    rng = np.random.default_rng(seed)
+    pwu = 12
+    wu, hu = pwu * n, 608
+    w, h = int(round(wu * TS)), int(round(hu * TS))
+    oy = 64 * TS  # kafelek ma pełną wysokość tablicy (od -64), bo łączenia są w stałych miejscach boiska
+    img = np.zeros((h, w, 3), np.float32)
+    base = np.array([238, 196, 140], np.float32)
+    for i in range(n):
+        x0, x1 = int(round(i * pwu * TS)), int(round((i + 1) * pwu * TS))
+        cuts = [0, int(oy + 165 * TS), int(oy + 335 * TS), h]
+        for ya, yb in zip(cuts, cuts[1:]):
+            ks = sorted([ya, yb] + ([int(rng.uniform(ya + 30 * TS, yb - 30 * TS))] if rng.random() < 0.5 else []))
+            for y0, y1 in zip(ks, ks[1:]):
+                tone, warm = 1 + rng.normal(0, 0.06), rng.normal(0, 0.02)
+                img[y0:y1, x0:x1] = base * tone * np.array([1 + warm, 1, 1 - warm * 1.6])
+                img[max(0, y1 - 1):y1, x0:x1] *= 0.86
+        img[:, max(0, x1 - 1):x1] *= 0.9
+    img *= (1 + _pgrain(rng, w, h, 1)[..., None] * 0.12)
+    return Image.fromarray(np.clip(_tnoise(img, rng), 0, 255).astype(np.uint8)), (wu, hu)
+
+
+def weave_tile(seed=14, n=4):
+    rng = np.random.default_rng(seed)
+    sq, ns = 44, 6
+    wu = hu = sq * n
+    w = h = int(round(wu * TS))
+    img = np.zeros((h, w, 3), np.float32)
+    base = np.array([236, 206, 160], np.float32)
+    seam = np.array([196, 146, 116], np.float32)
+    gh, gv = _pgrain(rng, w, h, 0), _pgrain(rng, w, h, 1)
+    for i in range(n):
+        for j in range(n):
+            x0, y0 = i * sq * TS, j * sq * TS
+            horiz = ((i + j) % 2 == 0) != (rng.random() < 0.18)
+            sw = sq * TS / ns
+            for k in range(ns):
+                tone, warm = 1 + rng.normal(0, 0.022), rng.normal(0, 0.012)
+                c = base * tone * np.array([1 + warm, 1, 1 - warm * 1.5])
+                xa, xb, ya, yb = (x0, x0 + sq * TS, y0 + k * sw, y0 + (k + 1) * sw) if horiz else (x0 + k * sw, x0 + (k + 1) * sw, y0, y0 + sq * TS)
+                xa, xb, ya, yb = [int(round(v)) for v in (xa, xb, ya, yb)]
+                img[ya:yb, xa:xb] = c * (1 + (gh if horiz else gv)[ya:yb, xa:xb][..., None] * 0.08)
+                if horiz:
+                    img[max(0, yb - 1):yb, xa:xb] = seam
+                else:
+                    img[ya:yb, max(0, xb - 1):xb] = seam
+            xi, yi = int(round(x0)), int(round(y0))
+            img[yi:int(round(y0 + sq * TS)), xi:xi + 1] = seam
+            img[yi:yi + 1, xi:int(round(x0 + sq * TS))] = seam
+    return Image.fromarray(np.clip(_tnoise(img, rng), 0, 255).astype(np.uint8)), (wu, hu)
+
+
+def make_tiles():
+    """src/tiles/<wzór>.jpg + tiles.json: {wzór: [szerokość, wysokość kafelka w jednostkach, przesunięcie y]}."""
+    import json
+    d_ = os.path.join(HERE, "tiles")
+    os.makedirs(d_, exist_ok=True)
+    meta = {}
+    for name, (im, (wu, hu)), oy in (("wood", maple_tile(), 0), ("graywood", maple_tile(33, (190, 192, 196)), 0),
+                                      ("parquet", parquet_tile(), 0), ("herringbone", herringbone_tile(), 0),
+                                      ("vplank", vplank_tile(), -64), ("weave", weave_tile(), 0)):
+        f = os.path.join(d_, name + ".jpg")
+        im.save(f, quality=80, optimize=True, progressive=True)
+        meta[name] = [wu, hu, oy]
+        print(name, im.size, os.path.getsize(f))
+    json.dump(meta, open(os.path.join(d_, "tiles.json"), "w"))

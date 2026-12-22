@@ -73,14 +73,34 @@ def logo(t, cls="lg"):  # przezroczyste PNG ESPN (wersja na ciemne tło), osadzo
     return '<i class="%s lgo L%s" role="img" aria-label="%s"></i>' % (cls, e(t), e(t))
 
 
+# składanie drewna z kafelka: kafelek powtórzony na całą tablicę (1060 × 608 jednostek) + dwa odbicia świateł i winieta
+# (te same wzory co w textures._finish), wynik jako obraz wzoru SVG; bez JS zostaje sam powtarzany kafelek
+TILE_JS = ("(function(){var S=1.4,W=Math.round(1060*S),H=Math.round(608*S);"
+           "function go(p){var im=p.querySelector('image'),i=new Image(),tw=+p.getAttribute('width'),th=+p.getAttribute('height'),"
+           "oy=+p.getAttribute('y');i.onload=function(){try{var c=document.createElement('canvas');c.width=W;c.height=H;"
+           "var x=c.getContext('2d'),pt=x.createPattern(i,'repeat');pt.setTransform(new DOMMatrix([tw/i.width*S,0,0,th/i.height*S,60*S,(oy+64)*S]));"
+           "x.fillStyle=pt;x.fillRect(0,0,W,H);"
+           "function bl(cx,cy,rx,ry,a){x.save();x.translate(cx,cy);x.scale(1,ry/rx);var g=x.createRadialGradient(0,0,0,0,0,2*rx);"
+           "[[0,1],[.25,.78],[.5,.37],[.75,.105],[1,0]].forEach(function(s){g.addColorStop(s[0],'rgba(255,255,255,'+(a*s[1]).toFixed(4)+')')});"
+           "x.fillStyle=g;x.fillRect(-2*rx,-2*rx,4*rx,4*rx);x.restore()}"
+           "bl(W*.30,H*.40,W*.24,H*.32,.16);bl(W*.71,H*.56,W*.21,H*.30,.13);"
+           "x.save();x.translate(W/2,H/2);x.scale(1,H/W);var g=x.createRadialGradient(0,0,0,0,0,W/2*1.4142);"
+           "[[0,0],[.25,.0125],[.5,.05],[.75,.1125],[1,.2]].forEach(function(s){g.addColorStop(s[0],'rgba(0,0,0,'+s[1]+')')});"
+           "x.fillStyle=g;x.fillRect(-W,-W,2*W,2*W);x.restore();"
+           "var u=c.toDataURL('image/jpeg',.9);p.setAttribute('x',-60);p.setAttribute('y',-64);p.setAttribute('width',1060);p.setAttribute('height',608);"
+           "im.setAttribute('width',1060);im.setAttribute('height',608);im.setAttribute('href',u);p.removeAttribute('data-tile')}catch(e){}};"
+           "i.src=im.getAttribute('href')}"
+           "document.querySelectorAll('pattern[data-tile]').forEach(go)})();")
+
+
 def with_wood(h):
     """Drewno parkietów (src/wood.jpg i tekstury hal) raz na stronę jako wspólne wzory SVG #mbtx-* (tablica ⏱️ i mapy 🎯)
     + czcionka napisów na parkiecie. Tylko gdy na stronie jest jakiś parkiet."""
     import base64
     # można wołać wielokrotnie: najpierw usuń to, co dodało poprzednie wywołanie
     h = re.sub(r'<style id="wood">.*?</style>', "", h, flags=re.S)
-    h = re.sub(r'<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><pattern id="mbtx-.*?</defs></svg>',
-               "", h, flags=re.S)
+    h = re.sub(r'<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>.*?</defs></svg>'
+               r'(?:<script>\(function\(\)\{var S=1\.4.*?</script>)?', "", h, flags=re.S)
     # tablica ⏱️: drewno jako pierwszy element jej rysunku
     def l2(m):
         return m.group(0) + '<rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>' % (m.group(1) or "wood")
@@ -95,7 +115,19 @@ def with_wood(h):
         if src:
             defs += ('<symbol id="mblg-%s" viewBox="0 0 100 100"><image href="%s" width="100" height="100" '
                      'preserveAspectRatio="xMidYMid meet"/></symbol>' % (t_, src))
+    tiles = {}
+    try:
+        tiles = json.load(open(os.path.join(HERE, "tiles", "tiles.json")))
+    except (OSError, ValueError):
+        pass
     for tx in used:
+        tf = os.path.join(HERE, "tiles", tx + ".jpg")
+        if tx in tiles and os.path.exists(tf):  # mały kafelek; pełne drewno (ze światłem) składa w przeglądarce TILE_JS
+            tw, th, oy = tiles[tx]
+            defs += ('<pattern id="mbtx-%s" data-tile="1" patternUnits="userSpaceOnUse" x="0" y="%s" width="%s" height="%s">'
+                     '<image href="data:image/jpeg;base64,%s" width="%s" height="%s" preserveAspectRatio="none"/></pattern>'
+                     % (tx, oy, tw, th, base64.b64encode(open(tf, "rb").read()).decode(), tw, th))
+            continue
         p_ = os.path.join(HERE, tx + ".jpg")
         if not os.path.exists(p_):
             p_ = os.path.join(HERE, "wood.jpg")
@@ -103,7 +135,7 @@ def with_wood(h):
                  '<image href="data:image/jpeg;base64,%s" width="1060" height="608" preserveAspectRatio="none"/></pattern>'
                  % (tx, base64.b64encode(open(p_, "rb").read()).decode()))
     svg = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>%s</defs></svg>' % defs
-    h = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + svg, h, count=1)
+    h = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + svg + ("<script>" + TILE_JS + "</script>" if 'data-tile="1"' in svg else ""), h, count=1)
     css = ""
     fnt = os.path.join(HERE, "archivo-court.woff2")  # Archivo (SIL OFL 1.1, src/archivo-OFL.txt): tylko znaki ASCII, grubości 700–900
     if os.path.exists(fnt):
@@ -1331,7 +1363,7 @@ def floor_jpeg_uri(home, arena=""):
     svg = floor_image_svg(home, arena)
     key = hashlib.sha1(svg.encode()).hexdigest()[:10]
     d_ = os.path.join(HERE, "floors")
-    f = os.path.join(d_, "%s-%s.jpg" % (home, key))
+    f = os.path.join(d_, "%s-%s.webp" % (home, key))  # WebP: ~3× mniejszy niż JPEG przy tej samej jakości (iOS 14+)
     if not os.path.exists(f):
         try:
             from playwright.sync_api import sync_playwright
@@ -1343,15 +1375,18 @@ def floor_jpeg_uri(home, arena=""):
                 pg.set_content('<html><body style="margin:0;background:#000">%s</body></html>' % svg2)
                 pg.evaluate("document.fonts.ready.then(()=>1)")
                 pg.wait_for_timeout(300)
-                pg.screenshot(path=f, type="jpeg", quality=82, clip={"x": 0, "y": 0, "width": 2048, "height": 1024})
+                png = pg.screenshot(type="png", clip={"x": 0, "y": 0, "width": 2048, "height": 1024})
                 b_.close()
-            for old in glob.glob(os.path.join(d_, home + "-*.jpg")):  # starsze wersje tej hali
+            import io
+            from PIL import Image
+            Image.open(io.BytesIO(png)).convert("RGB").save(f, "WEBP", quality=78, method=6)
+            for old in glob.glob(os.path.join(d_, home + "-*.*")):  # starsze wersje tej hali
                 if old != f:
                     os.remove(old)
         except Exception as ex:  # noqa: BLE001
             print("floor_jpeg_uri:", home, ex)
             return None
-    return "data:image/jpeg;base64," + base64.b64encode(open(f, "rb").read()).decode()
+    return "data:image/webp;base64," + base64.b64encode(open(f, "rb").read()).decode()
 
 
 def espn_clk(sec):
