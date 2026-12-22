@@ -799,16 +799,24 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     "IND": {"band": "#0c2340", "lane": "#0c2340", "line": "#ffffff", "left": "INDIANA PACERS", "right": "INDIANA PACERS", "lower": True,
             "circle": False, "logo": "big", "apron": "BOOM BABY!", "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#0c2340"},
     # Houston: czerwone pasy i trumny, białe linie, żółte półkola pod koszem, żółte paski w narożnikach pasów
-    "HOU": {"band": "#ce1141", "lane": "#ce1141", "line": "#ffffff", "ra_color": "#fdb927", "left": "HOUSTON", "right": "ROCKETS",
+    "HOU": {"band": "#c4122f", "lane": "#c4122f", "lane_op": "1", "line": "#ffffff", "ra_color": "#fdb927", "left": "HOUSTON", "right": "ROCKETS",
             "lower": True, "circle": False, "logo": "big", "corner": "#fdb927", "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#1a1a1a"},
     # Golden State: żółte pasy i trumny, granatowe linie i napisy
     "GSW": {"band": "#ffc72c", "lane": "#ffc72c", "line": "#1d428a", "lane_line": "#1d428a", "lane_ln2": "#1d428a", "acc": "#1d428a",
-            "txt_fill": "#1d428a", "left": "GOLDEN STATE WARRIORS", "right": "SAN FRANCISCO", "lower": True, "circle": False, "logo": "big",
+            "txt_fill": "#1d428a", "left": "GOLDEN STATE WARRIORS", "right": "SAN FRANCISCO", "circle": False, "logo": "big",
             "hall_color": "#1d428a"},
     # Detroit: niebieskie pasy, trumny z drewna z niebieskimi liniami, czerwono-białe łuki na pasach przy linii środkowej
     "DET": {"band": "#0a3a8c", "lane": "#0a3a8c", "lane_op": "0", "lane_line": "#0a3a8c", "line": "#0a3a8c", "lane_ln2": "#0a3a8c",
             "acc": "#0a3a8c", "left": "DETROIT PISTONS", "right": "DETROIT PISTONS", "lower": True, "circle": False, "logo": "big",
             "rings": "#c8102e", "hall_color": "#14161a"},
+    # Clippers: granatowe pasy i trumny, białe linie, czerwone łuki rzutów wolnych i znaczniki, współrzędne hali na pasie
+    "LAC": {"band": "#0a1a3f", "lane": "#0a1a3f", "lane_op": "1", "line": "#ffffff", "ft_color": "#c8102e", "acc": "#c8102e",
+            "left": "LA CLIPPERS", "right": "LA CLIPPERS", "lower": True, "circle": False, "logo": "big",
+            "apron": "33.945° N, 118.342° W", "apron_fill": "#c8102e", "hall_color": "#1d6fb8"},
+    # Lakers: złote pasy, fioletowe trumny i linie, białe łuki rzutów wolnych i linia środkowa, 17 gwiazdek (tytuły) wokół logo
+    "LAL": {"band": "#fdb927", "lane": "#552583", "lane_op": "1", "line": "#552583", "ft_color": "#ffffff", "mid": "#ffffff",
+            "txt_fill": "#552583", "left": "LAKERS", "right": "LAKERS", "lower": True, "circle": False, "logo": "big",
+            "star_ring": (17, "#552583"), "mini": ((150, 385, 0), (790, 118, 0)), "hall_color": "#0b2a5c"},
 }
 
 
@@ -845,7 +853,7 @@ def floor_svg(home, arena=""):
                 pts_ = [(x0 + sgn * (o_), 330), (x0 + sgn * (o_ + 12), 330), (x0 + sgn * (o_ + 12 + 160), 170), (x0 + sgn * (o_ + 160), 170)]
                 lane += '<polygon points="%s" fill="%s"/>' % (" ".join("%.1f,%.1f" % p for p in pts_), st["stripes"])
             lane += '</g>'
-        ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, ln)
+        ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, st.get("ft_color", ln))
                + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, st.get("lane_ln2", T)))
         ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, st.get("ra_color", st.get("lane_ln2", T)))
         if st.get("lane_text"):  # np. „5280” w trumnie (Denver), półprzezroczyste
@@ -878,7 +886,7 @@ def floor_svg(home, arena=""):
                        "" if st.get("spaced") else "AndGlyphs", e(s)))
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
-                % (x, rot, T, FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
+                % (x, rot, st.get("txt_fill", T), FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
     hall = ""  # nazwa hali z ESPN zwykłym tekstem, szeroka gruba czcionka (bez logo sponsora — tego nie podrabiamy)
     if arena:  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
         an = arena.upper()
@@ -910,6 +918,17 @@ def floor_svg(home, arena=""):
                 a_ = math.pi / 6 * k - math.pi / 2
                 pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), 523 + rr * math.sin(a_)))
             extra += '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), st["stars"])
+    if st.get("star_ring"):  # gwiazdki wokół logo (np. 17 tytułów Lakers)
+        n_, sc_ = st["star_ring"]
+        for k in range(n_):
+            a0_ = -math.pi / 2 + (2 * math.pi) * (k + 0.5) / n_
+            cx_, cz_ = 470 + 112 * math.cos(a0_), 250 + 112 * math.sin(a0_)
+            pts_ = []
+            for q_ in range(10):
+                rr = 9 if q_ % 2 == 0 else 3.8
+                a_ = math.pi / 5 * q_ - math.pi / 2
+                pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), cz_ + rr * math.sin(a_)))
+            extra += '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), sc_)
     if st.get("dashes"):  # białe kreski wzdłuż pasów (Brooklyn)
         extra += "".join('<rect x="%d" y="%d" width="9" height="6" fill="#fff" fill-opacity=".85"/>' % (x_, z_)
                          for z_ in (-11, 519) for x_ in range(20, 920, 14) if not (400 < x_ < 540 and z_ < 0))
