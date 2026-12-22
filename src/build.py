@@ -563,6 +563,9 @@ def l2m(g):
             txt = "czas: %s" % NAMES.get(t_, t_)
         elif kind == "rev" and t_ and "challenge" in txt:
             txt = txt.replace("challenge trenera", "challenge trenera (%s)" % NAMES.get(t_, t_), 1)
+        for ab_ in (A, H):  # zbiórka/strata zespołowa: ESPN podaje skrót drużyny — pokazujemy nazwę
+            txt = re.sub(r"(?<![A-Za-z])%s(?![A-Za-z])" % ab_, NAMES.get(ab_, ab_), txt)
+            extra = re.sub(r"(?<![A-Za-z])%s(?![A-Za-z])" % ab_, NAMES.get(ab_, ab_), extra or "")
         sub = [extra] if extra else []
         if L.get("good") == k:
             sub.append("⭐ od tej akcji %s prowadzili do końca" % NAMES[wt])
