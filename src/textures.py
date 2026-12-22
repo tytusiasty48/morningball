@@ -1,13 +1,13 @@
 """Tekstury parkietu tablicy trenera (⏱️ Ostatnie 2 minuty), generowane proceduralnie — własne, bez cudzych grafik.
 Uruchamiane ręcznie (potrzebny numpy i Pillow): python3 src/textures.py  →  src/wood.jpg, src/parquet.jpg.
-Obraz pokrywa cały viewBox tablicy: x od -60 do 1000, y od -16 do 544 (1/10 stopy; boisko 0–940 × 0–500)."""
+Obraz pokrywa cały viewBox tablicy: x od -60 do 1000, y od -64 do 544 (1/10 stopy; boisko 0–940 × 0–500)."""
 import os
 import numpy as np
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = 1.2                       # pikseli na jednostkę
-VX, VY, VW, VH = -60, -16, 1060, 560
+VX, VY, VW, VH = -60, -64, 1060, 608
 W, H = int(VW * S), int(VH * S)
 OX, OY = -VX * S, -VY * S     # punkt (0,0) boiska w pikselach
 
@@ -104,10 +104,35 @@ def herringbone(seed=11):
     return _finish(img, rng)
 
 
+def vplank(seed=8):
+    """Pionowe deski (jak w Memphis): szerokie deski w poprzek boiska, wyraźnie jaśniejsze i ciemniejsze na przemian,
+    łączenia na trzech wysokościach, każda deska trochę przesunięta."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((H, W, 3), np.float32)
+    base = np.array([226, 172, 112], np.float32)
+    pw = 12 * S
+    x, i = 0.0, 0
+    while x < W:
+        x1 = min(W, int(round(x + pw)))
+        cuts = [0, int(OY + 165 * S), int(OY + 335 * S), H]  # dwa łączenia przez całą szerokość boiska (jak na wzorze)
+        for ya, yb in zip(cuts, cuts[1:]):
+            ks = sorted([ya, yb] + ([int(rng.uniform(ya + 30 * S, yb - 30 * S))] if rng.random() < 0.5 else []))
+            for y0, y1 in zip(ks, ks[1:]):
+                tone, warm = 1 + rng.normal(0, 0.075), rng.normal(0, 0.02)
+                img[y0:y1, int(x):x1] = base * tone * np.array([1 + warm, 1, 1 - warm * 1.6])
+                img[max(0, y1 - 1):y1, int(x):x1] *= 0.86
+        img[:, max(0, x1 - 1):x1] *= 0.9
+        x += pw
+        i += 1
+    img *= (1 + _grain(rng, 1)[..., None] * 0.12)
+    return _finish(img, rng)
+
+
 if __name__ == "__main__":
     maple().save(os.path.join(HERE, "wood.jpg"), quality=78, optimize=True, progressive=True)
     parquet().save(os.path.join(HERE, "parquet.jpg"), quality=78, optimize=True, progressive=True)
     herringbone().save(os.path.join(HERE, "herringbone.jpg"), quality=72, optimize=True, progressive=True)
     maple(33, (190, 192, 196)).save(os.path.join(HERE, "graywood.jpg"), quality=74, optimize=True, progressive=True)
-    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg"):
+    vplank().save(os.path.join(HERE, "vplank.jpg"), quality=76, optimize=True, progressive=True)
+    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg", "vplank.jpg"):
         print(f, os.path.getsize(os.path.join(HERE, f)))

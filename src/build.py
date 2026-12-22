@@ -835,7 +835,19 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     # „MEMPHIS” / „GRIZZLIES”, wzór z kresek na dolnym pasie
     "MEM": {"band": "#000000", "band_op": "0", "boundary": "#12173f", "lane": "#5d76a9", "lane_op": "1", "lane_line": "#12173f",
             "line": "#12173f", "lane_ln2": "#12173f", "acc": "#12173f", "txt_fill": "#12173f", "left": "MEMPHIS", "right": "GRIZZLIES",
-            "lower": True, "spaced": True, "circle": False, "logo": "big", "memph": ("#5d76a9", "#12173f"), "hall_color": "#111111"},
+            "lower": True, "look": ('font-weight="800" style="font-stretch:88%" font-size="50"', 200, "AndGlyphs"), "circle": False,
+            "logo": "big", "memph": ("#5d76a9", "#12173f"), "hall_color": "#111111", "tex": "vplank"},
+    # Oklahoma City: niebieskie pasy i trumny, białe linie, cienki rozstrzelony napis „OKLAHOMA CITY THUNDER”,
+    # nazwa hali dwukolorowa (pierwsze słowo zielone, drugie czarne)
+    "OKC": {"band": "#0b5ca8", "lane": "#0b5ca8", "lane_op": "1", "line": "#ffffff", "left": "OKLAHOMA CITY THUNDER",
+            "right": "OKLAHOMA CITY THUNDER", "lower": True, "look": ('font-weight="700" style="font-stretch:62%" font-size="27"', 288, ""),
+            "circle": False, "logo": "big", "hall_colors": ("#13803c", "#111111")},
+    # Nowy Orlean: granatowe pasy (dół ciemniejszy), trumny z drewna z granatowymi liniami, czerwona obwódka,
+    # jasne lilie na drewnie, trzy złote lilie na pasie, białe „PELICANS”, czerwona nazwa hali
+    "NOP": {"band": "#0c2a5c", "apron_poly": ("-60,330 0,330 0,500 940,500 940,330 1000,330 1000,544 -60,544", "#1b2235"),
+            "lane": "#0c2a5c", "lane_op": "0", "lane_line": "#0c2340", "line": "#0c2340", "lane_ln2": "#0c2340", "acc": "#0c2340",
+            "boundary": "#c8102e", "left": "PELICANS", "right": "PELICANS", "lower": True, "circle": False, "logo": "big",
+            "fleur": "#b4975a", "hall_color": "#c8102e", "hall_cut": 2},
 }
 
 
@@ -916,10 +928,13 @@ def floor_svg(home, arena=""):
             ln_ = 288 if len(s) > 9 else 200
             if st.get("spaced"):
                 ln_ = 288
+            fsz, adj = "" if st.get("spaced") else 'font-size="54" ', "" if st.get("spaced") else "AndGlyphs"
+            if st.get("look"):  # własny krój: (atrybuty z font-size, długość napisu, „AndGlyphs” albo „”)
+                look, ln_, adj = st["look"]
+                fsz = ""
             return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)" fill="%s" %s %s%s %s'
                     'text-anchor="%s" dominant-baseline="central" textLength="%d" lengthAdjust="spacing%s">%s</text>'
-                    % (x, z0, rot, st.get("txt_fill_r", st.get("txt_fill", T)) if rot > 0 else st.get("txt_fill", T), FONT, look, strk, "" if st.get("spaced") else 'font-size="54" ', anchor, ln_,
-                       "" if st.get("spaced") else "AndGlyphs", e(s)))
+                    % (x, z0, rot, st.get("txt_fill_r", st.get("txt_fill", T)) if rot > 0 else st.get("txt_fill", T), FONT, look, strk, fsz, anchor, ln_, adj, e(s)))
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
                 % (x, rot, st.get("txt_fill", T), FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
@@ -928,9 +943,9 @@ def floor_svg(home, arena=""):
         an = arena.upper()
         ws = an.split()
         if len(an) > 11 and len(ws) > 1:
-            cut = min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
+            cut = st.get("hall_cut") or min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
             lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
-            if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3:  # np. AMERICAN / AIRLINES / CENTER
+            if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3 and not st.get("hall_cut"):  # np. AMERICAN / AIRLINES / CENTER
                 lines = ws if len(ws) == 3 else [" ".join(ws[:-2]), ws[-2], ws[-1]]
         else:
             lines = [an]
@@ -938,6 +953,7 @@ def floor_svg(home, arena=""):
         fs_ = min(27.0, min(175.0 / (len(l_) * 0.8) for l_ in lines))  # jedna wielkość dla obu linijek
         for x_, z_ in st.get("hall_at", ((330, 72), (610, 428))):
             for k, l_ in enumerate(lines):  # szerokość wymuszona (textLength), więc napis nigdy nie wejdzie na linię za 3
+                hc = st["hall_colors"][min(k, len(st["hall_colors"]) - 1)] if st.get("hall_colors") else st.get("hall_color", "#101215")
                 hall += ('<text x="%d" y="%.1f" fill="%s" %s font-weight="800" style="font-stretch:125%%" font-size="%.1f" '
                          'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
                          % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
@@ -965,6 +981,16 @@ def floor_svg(home, arena=""):
                 a_ = math.pi / 5 * q_ - math.pi / 2
                 pts_.append("%.1f,%.1f" % (cx_ + rr * math.cos(a_), cz_ + rr * math.sin(a_)))
             extra += '<polygon points="%s" fill="%s"/>' % (" ".join(pts_), sc_)
+    def fleur(x_, z_, k_, col, op="1"):  # lilia (fleur-de-lis), rysowana od zera; k_ = skala (1 = ok. 40 jednostek)
+        return ('<g transform="translate(%.1f,%.1f) scale(%.2f)" fill="%s" fill-opacity="%s">'
+                '<path d="M0,-20 C7,-12 8,-2 0,6 C-8,-2 -7,-12 0,-20Z"/>'
+                '<path d="M-3,5 C-6,-4 -14,-9 -19,-4 C-23,1 -19,8 -13,7 C-15,3 -12,0 -9,2 C-7,4 -6,6 -5,8Z"/>'
+                '<path d="M3,5 C6,-4 14,-9 19,-4 C23,1 19,8 13,7 C15,3 12,0 9,2 C7,4 6,6 5,8Z"/>'
+                '<rect x="-10" y="7" width="20" height="4" rx="1"/><path d="M-3,11 H3 L6,20 L0,15 L-6,20Z"/></g>' % (x_, z_, k_, col, op))
+    if st.get("fleur"):  # Nowy Orlean: trzy złote lilie na dolnym pasie i cztery duże, jasne na drewnie
+        fc_ = st["fleur"]
+        extra += fleur(440, 520, 0.6, fc_) + fleur(500, 520, 0.6, fc_) + fleur(470, 530, 0.6, fc_)
+        extra += "".join(fleur(x_, z_, 1.9, "#b07a45", ".22") for x_ in (100, 840) for z_ in (110, 395))
     def tree(x_, z_, rot_, col):  # choinka z trzech trójkątów (Minnesota)
         return ('<g transform="translate(%.1f,%.1f) rotate(%d)" fill="%s"><polygon points="0,-13 -8,-2 8,-2"/><polygon points="0,-7 -10,6 10,6"/>'
                 '<polygon points="0,0 -12,14 12,14"/></g>' % (x_, z_, rot_, col))
