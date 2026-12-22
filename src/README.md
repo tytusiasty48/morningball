@@ -98,7 +98,9 @@ nie szukaj go i nie proś o niego).
   (w ostatnich 2 min różnica w którymś momencie ≤ 5): akcja po akcji tylko z play-by-play ESPN, tablica trenera z miejscami
   rzutów na całym boisku (każda drużyna na swój kosz; strony umowne, rzuty lewego kosza obrócone o 180° względem prawego;
   parkiet to własny wzór w barwach gospodarzy z logo z nagłówka i nazwą hali z ESPN zwykłym tekstem, bez logo sponsorów i ligi;
-  hale z charakterem w build.ICONIC — na razie Celtics: mozaika src/parquet.jpg; nie rób podróbek logotypów sponsorów).
+  hale z charakterem w build.ICONIC — na razie Celtics: mozaika src/parquet.jpg, logo główne src/bos_court_logo.png, „6” na pasie;
+  nie rób podróbek logotypów sponsorów). Napisy na parkiecie: czcionka Archivo (SIL OFL 1.1, src/archivo-court.woff2, licencja
+  src/archivo-OFL.txt), osadzona w stronie. Tekstury: src/textures.py (ręcznie, numpy).
   Animacje odtwarzania (src/l2m.js, dane w `data-an`): lot piłki z miejsca rzutu, rzuty wolne po kolei, gwizdek w miejscu faulu,
   przechwyt w miejscu straty i — gdy zaraz po nim pada kosz tej drużyny (≤ 8 s) — kozioł przez boisko do miejsca rzutu i „kto bierze ostatnie rzuty” z archiwum data/pbp. Na górze sekcji build.py daje link do końcówki na YouTube
   (krótki klip o końcówce, jeśli jest wśród `clips`, inaczej skrót całego meczu od ok. 2,5 min przed końcem filmu) — dlatego
