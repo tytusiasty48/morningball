@@ -533,7 +533,7 @@ def l2m(g):
     for k, r in enumerate(L["rows"]):
         if r[7]:
             x, y = (r[7][0] - 25) * 10.0, r[7][1] * 10.0 - 2
-            dots.append([k, max(-238.0, min(238.0, x)), max(-32.0, min(268.0, y)), r[1], r[7][2], r[7][3]])
+            dots.append([k, max(-238.0, min(238.0, x)), max(-32.0, min(388.0, y)), r[1], r[7][2], r[7][3]])
             sk[k] = len(dots)
     for _ in range(60):  # rozsuń nachodzące kółka (np. kilka dwutaktów spod kosza)
         for i_ in range(len(dots)):
@@ -545,7 +545,7 @@ def l2m(g):
                     f = (30 - d) / 2
                     ux, uy = (dx / d, dy / d) if d > 0.02 else (1.0, 0.0)
                     p_[1] -= ux * f; p_[2] -= uy * f; o_[1] += ux * f; o_[2] += uy * f
-    court = ('<rect x="-250" y="-47.5" width="500" height="330" fill="#16251f"/>'
+    court = ('<rect x="-250" y="-47.5" width="500" height="450" fill="#16251f"/>'
              '<g fill="none" stroke="#e9efe9" stroke-opacity=".5" stroke-width="2.2" stroke-linecap="round">'
              '<path d="M-250,-47.5 H250"/><rect x="-80" y="-47.5" width="160" height="190"/>'
              '<path d="M-60,142.5 A60,60 0 0 0 60,142.5"/><path d="M-60,142.5 A60,60 0 0 1 60,142.5" stroke-dasharray="7 8"/>'
@@ -613,15 +613,16 @@ def l2m(g):
         if t0:
             yt = ('<a class="l2yt" href="%s&amp;t=%ds"><span>▶</span><b>Końcówka w skrócie meczu na YouTube</b><small>od %d:%02d filmu</small></a>'
                   % (e(full["url"]), t0, t0 // 60, t0 % 60))
+    vh = int(max([330.0] + [y + 47.5 + 22 for _, x, y, _t, _m, _v in dots]))  # dalekie rzuty (np. trójki z 33 stóp) na swoim miejscu
     return ('<div class="blk l2" data-a="%d:%d"><!--yt--><p class="l2h">%s</p>'
-            '<div class="l2b"><svg viewBox="-250 -47.5 500 330" role="img" aria-label="Tablica trenera: miejsca rzutów z ostatnich 2 minut">%s%s</svg>'
+            '<div class="l2b"><svg viewBox="-250 -47.5 500 %d" role="img" aria-label="Tablica trenera: miejsca rzutów z ostatnich 2 minut">%s%s</svg>'
             '<div class="l2sb"><time>2:00</time><span>%d:%d</span></div><button type="button" class="l2go">▶ Odtwórz końcówkę</button></div>'
             '<div class="l2cap"></div><ol class="l2l">%s</ol>%s'
             '<p class="wpn">Wszystko z play-by-play ESPN: kolejność, czas, wynik, zawodnicy i miejsca rzutów (wypełnione kółko = celny, '
             'puste = pudło; numer jak na liście; rzuty obu drużyn na jednym koszu). Wyrównana końcówka: w ostatnich 2 minutach różnica '
             'w którymś momencie najwyżej 5 pkt. '
             'Dotknij akcji albo kółka.</p></div>'
-            % (a0, h0, " · ".join(facts), court, dsv, a0, h0, "".join(items), arch)).replace("<!--yt-->", yt, 1)
+            % (a0, h0, " · ".join(facts), vh, court, dsv, a0, h0, "".join(items), arch)).replace("<!--yt-->", yt, 1)
 
 
 def defense(g):
