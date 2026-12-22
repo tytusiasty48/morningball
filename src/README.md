@@ -101,6 +101,7 @@ Pliki w `src/`:
   Animacji ruchu zawodników w końcówce nie robimy (decyzja użytkownika).
 - 🎬 Asysty na boisku (`sim`): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
   strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
+  Podłoga = ten sam parkiet hali gospodarzy co w ⏱️ (build.floor_image_svg → tekstura WebGL w sim.js; bez WebGL prosty parkiet).
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst.
 - 🛡️ Cicha obrona (`df`): 1–2 zawodników (≤ 14 pkt, nie gracz meczu) — rywale z nim na boisku i bez niego, na 100 posiadań;
   wejścia/zejścia z play-by-play sprawdzone z +/- w box score. To NIE jest „DFG%” (tych danych nie mamy) — nie pisz tak.

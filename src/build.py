@@ -1206,6 +1206,29 @@ def floor_svg(home, arena=""):
             + mb_mark(470 - 29 * 60 / 115, -61, 58, home))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
 
 
+def floor_image_svg(home, arena=""):
+    """Cały parkiet gospodarzy jako samodzielny obraz SVG (drewno, logo, małe logo, czcionka w środku) — dla animacji
+    asyst (sim.js nakłada go w perspektywie na podłogę). Ten sam wzór co tablica ⏱️, więc obie sekcje wyglądają tak samo."""
+    import base64
+    st = ICONIC.get(home, {})
+    b64 = lambda f: base64.b64encode(open(os.path.join(HERE, f), "rb").read()).decode()
+    tex = st.get("tex") if st.get("tex") and os.path.exists(os.path.join(HERE, st["tex"] + ".jpg")) else "wood"
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-60 -64 1060 608" width="2120" height="1216">']
+    if os.path.exists(os.path.join(HERE, "archivo-court.woff2")):
+        out.append('<style>@font-face{font-family:"MBCourt";src:url(data:font/woff2;base64,%s) format("woff2");font-weight:700 900;'
+                   'font-stretch:62%% 125%%}</style>' % b64("archivo-court.woff2"))
+    out.append('<image href="data:image/jpeg;base64,%s" x="-60" y="-64" width="1060" height="608" preserveAspectRatio="none"/>' % b64(tex + ".jpg"))
+    out.append(floor_svg(home, arena))
+    lg = LOGO.get(home)
+    if lg and not st.get("logo_img"):  # logo na środku (jak nakładka .l2lg na tablicy)
+        w_ = 190.8 if st.get("logo") == "big" else 111.3
+        out.append('<image href="%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (lg, 470 - w_ / 2, 250 - w_ / 2, w_, w_))
+    for mx, mz, mr in st.get("mini", ()) if lg else ():
+        out.append('<image href="%s" x="%.1f" y="%.1f" width="63.6" height="63.6" transform="rotate(%d %d %d)"/>' % (lg, mx - 31.8, mz - 31.8, mr, mx, mz))
+    out.append("</svg>")
+    return "".join(out)
+
+
 def espn_clk(sec):
     if sec >= 60 or sec == int(sec):
         return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
@@ -1249,14 +1272,16 @@ def asim(g):
             '<button type="button" class="ask">Podsumowanie <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 2.5v11l7-5.5zM9 2.5v11l7-5.5z" fill="currentColor"/></svg></button></div>'
             '<div class="ascap"><p class="ast"></p><p class="asd"></p></div>'
             '<div class="asum" hidden><div class="asf"></div><div class="asl"></div><button type="button" class="asp"></button></div>'
+            '<script type="text/plain" class="asfl">%s</script>'
             '<p class="wpn">Animacja poglądowa. Z ESPN: podający, strzelec, numery koszulek, miejsce i rodzaj akcji '
             '(np. ścięcie pod kosz, alley-oop, step-back), czas, wynik%s. Umowne: tor ruchu (wjazd pod kosz i podanie, ruch strzelca), '
             'miejsce podania (zwykle okolice, z których %s najczęściej rzucał), obrońcy (ESPN nie zapisuje, kto kogo krył) i kibice. '
             'Kosze zmieniają się po przerwie jak w NBA; stronę w 1. połowie wybierają goście, a ESPN jej nie podaje, więc tu '
-            '1. połowa idzie w prawo. Parkiet i trybuny to nasz własny wzór w barwach gospodarzy. Kamera: zza pleców albo jak w telewizji '
+            '1. połowa idzie w prawo. Parkiet to nasz własny wzór hali gospodarzy (ten sam co w „Ostatnich 2 minutach”), trybuny umowne. Kamera: zza pleców albo jak w telewizji '
             '(przycisk na boisku). Dotknij boiska: pauza.</p></div>'
             % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
-               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"), e(hala), e(s["short"])))
+               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"),
+               floor_image_svg(h, s.get("arena", "")).replace("</script", "<\\/script"), e(hala), e(s["short"])))
 
 
 def momentum(g):

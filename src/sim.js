@@ -141,6 +141,28 @@ function init(box){
  /* logo gospodarzy na środku parkietu: obrazek już osadzony w CSS strony (bez pobierania) */
  try{var li=document.createElement("i");li.className="lgo L"+D.home;li.style.cssText="position:absolute;width:1px;height:1px;opacity:0";document.body.appendChild(li);
   var bg=getComputedStyle(li).backgroundImage;document.body.removeChild(li);var mm=/url\(["']?(.*?)["']?\)/.exec(bg||"");if(mm){logo=new Image();logo.onload=function(){draw()};logo.src=mm[1]}}catch(e){}
+ /* parkiet hali gospodarzy (ten sam wzór co tablica ⏱️): obraz SVG z build.py → tekstura WebGL nakładana na podłogę
+    w prawdziwej perspektywie (karta graficzna, mipmapy); bez WebGL albo zanim się wczyta — prosty parkiet niżej */
+ var GLF=null;
+ function glFloor(img){try{var t2=document.createElement("canvas");t2.width=2048;t2.height=1024;t2.getContext("2d").drawImage(img,0,0,2048,1024);
+  var gc=document.createElement("canvas"),gl=gc.getContext("webgl",{alpha:true,premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)return;
+  function sh(tp,src){var o=gl.createShader(tp);gl.shaderSource(o,src);gl.compileShader(o);return o}
+  var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,"attribute vec2 p;uniform vec3 cp,R,U,F;uniform vec3 k;varying vec2 uv;"+
+   "void main(){vec3 d=vec3(p.x,0.0,p.y)-cp;float c0=dot(d,R),c1=dot(d,U),c2=dot(d,F);gl_Position=vec4(k.x*c0,k.z*c2+k.y*c1,0.0,c2);uv=vec2((p.x+6.0)/106.0,(p.y+6.4)/60.8);}"));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,"precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,uv);}"));
+  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return;gl.useProgram(pr);
+  var bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);var q=[],n=16;for(var i=0;i<n;i++)for(var j=0;j<n;j++){var x0=-6+106*i/n,x1=-6+106*(i+1)/n,z0=-6.4+60.8*j/n,z1=-6.4+60.8*(j+1)/n;
+   q.push(x0,z0,x1,z0,x1,z1,x0,z0,x1,z1,x0,z1)}
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(q),gl.STATIC_DRAW);var lp=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
+  var tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,t2);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  var an=gl.getExtension("EXT_texture_filter_anisotropic")||gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+  if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  GLF={c:gc,g:gl,n:q.length/2,u:{cp:gl.getUniformLocation(pr,"cp"),R:gl.getUniformLocation(pr,"R"),U:gl.getUniformLocation(pr,"U"),F:gl.getUniformLocation(pr,"F"),k:gl.getUniformLocation(pr,"k")}};
+  gc.addEventListener("webglcontextlost",function(ev){ev.preventDefault();GLF=null});draw()}catch(e){GLF=null}}
+ try{var fl=box.querySelector(".asfl");if(fl&&fl.textContent.length>100){var fi=new Image(),fu=URL.createObjectURL(new Blob([fl.textContent],{type:"image/svg+xml"}));
+  fi.onload=function(){glFloor(fi);URL.revokeObjectURL(fu)};fi.onerror=function(){URL.revokeObjectURL(fu)};fi.src=fu}}catch(e){}
  function size(){var r=wrap.getBoundingClientRect(),w=Math.round(r.width);if(!w)return;dpr=Math.min(3,window.devicePixelRatio||1);Wd=w;H=Math.round(w*0.64);
   cv.width=Math.round(Wd*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+"px"}
  /* — kamera dowolna: pozycja + punkt, na który patrzy; przycinanie przed kamerą — */
@@ -161,7 +183,14 @@ function init(box){
  function rect(x0,z0,x1,z1){path([[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]],1)}
  function pxft(){return Wd*cam.k/(Math.hypot(cam.tx-cam.px,cam.ty-cam.py,cam.tz-cam.pz)||1)}
  /* parkiet: nasz własny wzór w barwach gospodarzy (bez kopiowania prawdziwych parkietów) */
- function court(){var v=D.cv,hc=D.hc,h2=D.hc2;
+ function texFloor(){var gc=GLF.c,gl=GLF.g,gq=Math.min(dpr,2),w=Math.round(Wd*gq),h=Math.round(H*gq);if(gc.width!==w||gc.height!==h){gc.width=w;gc.height=h}
+  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);var F=Wd*cam.k,u=GLF.u;
+  gl.uniform3f(u.cp,cam.px,cam.py,cam.pz);gl.uniform3f(u.R,B3.rx,0,B3.rz);gl.uniform3f(u.U,B3.ux,B3.uy,B3.uz);gl.uniform3f(u.F,B3.fx,B3.fy,B3.fz);
+  gl.uniform3f(u.k,2*F/Wd,2*F/H,1-2*cam.cy);gl.drawArrays(gl.TRIANGLES,0,GLF.n);var t0=performance.now();ctx.drawImage(gc,0,0,Wd,H);
+  /* zabezpieczenie: gdy kopiowanie obrazu z karty graficznej jest na tym urządzeniu bardzo wolne, wracamy do prostego parkietu */
+  var ms=performance.now()-t0;GLF.k=(GLF.k||0)+1;GLF.m=(GLF.m||0)+ms;if(GLF.k===40&&GLF.m/40>20)GLF=null;
+  var gl2=P(47,0,25),gr=ctx.createRadialGradient(gl2[0],gl2[1]-H*0.08,5,gl2[0],gl2[1],Wd*0.6);gr.addColorStop(0,"rgba(255,248,230,0.12)");gr.addColorStop(1,"rgba(255,248,230,0)");ctx.fillStyle=gr;rect(0,0,94,50);ctx.fill()}
+ function court(){if(GLF){texFloor();return}var v=D.cv,hc=D.hc,h2=D.hc2;
   ctx.fillStyle=v===1?shade(h2,-0.25):shade(hc,-0.2);rect(-4,-4,98,54);ctx.fill();
   ctx.fillStyle=D.wood;rect(0,0,94,50);ctx.fill();
   [[1,"rgba(255,236,200,0.06)"],[-1,"rgba(60,30,10,0.07)"]].forEach(function(gp){ctx.beginPath();planks.forEach(function(q,k){if((q>0?1:-1)!==gp[0])return;var z0=k*50/34,z1=z0+50/34;poly([[0,0,z0],[94,0,z0],[94,0,z1],[0,0,z1]])});ctx.fillStyle=gp[1];ctx.fill()});
@@ -327,14 +356,14 @@ function init(box){
   pb.setAttribute("aria-label",paused?"Odtwórz":"Pauza")}
  function camLabel(){if(camBtn){camBtn.textContent=camMode==="side"?"🎥 Jak w TV":"🎥 Zza pleców";camBtn.setAttribute("aria-label","Kamera: "+(camMode==="side"?"jak w telewizji":"zza pleców podającego")+" (dotknij, żeby zmienić)")}}
  function kick(){if(mode==="test")return;if(!raf&&vis&&open){last=performance.now();raf=requestAnimationFrame(frame)}}
- function frame(ts){raf=0;var dt=Math.min(0.05,(ts-last)/1000);last=ts;var pl=null,t=0,moving=true;
+ function frame(ts){raf=0;var dt=Math.max(0,Math.min(0.05,(ts-last)/1000));last=Math.max(last,ts);var pl=null,t=0,moving=true;
   if(mode==="play"){pl=PL[queue[qi]];if(!paused){var was=pt;pt+=dt*SPD;if(was<0&&pt>=0)caption(pl);if(was<pl.ev.make&&pt>=pl.ev.make)showBug(pl.p,true);
     if(pt>=pl.dur){qi++;pt=0;if(qi>=queue.length){single=false;toSum();pl=null}else{var pv=pl;pl=PL[queue[qi]];caption(pl);showBug(pl.p,false);
      if(!single&&pv.left!==pl.left){pt=-0.9;capW.textContent="Przerwa: drużyny zmieniają kosze (jak w NBA)"}}}}
    t=Math.max(0,pt);if(pl)goal=pt<0?FULL:poseFor(pl,t);segsUpd()}
   if(mode==="sum"){sumA=Math.min(1,sumA+dt*1.6)}
   moving=camStep(dt);draw(pl,t);
-  if(mode==="play"||moving||(mode==="sum"&&sumA<1))kick()}
+  if((mode==="play"||moving||(mode==="sum"&&sumA<1))&&vis&&open&&!raf)raf=requestAnimationFrame(frame)}  /* bez kick(): kick zeruje zegar, a przy wolnych klatkach animacja stała */
  pb.addEventListener("click",function(){paused=!paused;setPause();kick()});
  skip.addEventListener("click",function(){toSum()});
  if(camBtn)camBtn.addEventListener("click",function(ev){ev.stopPropagation();camMode=camMode==="side"?"behind":"side";try{localStorage.setItem("mbcam",camMode)}catch(e){}camLabel();kick()});
