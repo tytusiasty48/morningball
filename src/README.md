@@ -49,8 +49,12 @@ nie szukaj go i nie proś o niego).
    - Dla każdego meczu `youtube.candidates(<pełna nazwa gości>, <pełna nazwa gospodarzy>, <start nocy UTC, ISO>)` (2 wyszukiwania + listy kanałów).
      Gdy `youtube.QUOTA_OUT`, wołaj dalej — listy kanałów działają bez limitu. `extra_queries` tylko gdy < 4 kandydatów i limit jest.
    - Wybór na mecz: 1 pełny skrót (`full`) jako `"kind": "full"`, potem 3–6 krótkich (`short`), potem 1–2 klipy 1–3 min.
-     Tytuł = `title` kandydata (oryginał z YouTube, może być po angielsku). NIE opisuj akcji własnymi słowami i nie dopowiadaj,
-     kto co zrobił — tylko to, co jest w tytule (21.12: wymyślony „alley-oop do Risachera” był błędny). Wolno jedynie skrócić.
+     Tytuł = krótki POLSKI opis na podstawie `title` kandydata (decyzja użytkownika 22.12: oryginały z YouTube są zbyt
+     clickbaitowe). Tylko to, co jest w oryginale: bez emoji, wielkich liter i okrzyków („TOO HOT”, „CRAZY”), nic nie dopowiadaj
+     (21.12: wymyślony „alley-oop do Risachera” był błędny). Nazwiska/ksywki tylko takie, jak w oryginale. Gdy oryginał jest
+     ogólnikowy, opis też ma być ogólny (np. „Seria trójek”, „Efektowny wsad nad rywalem”). Pełny skrót: „<goście> – <gospodarze>:
+     cały mecz w skrócie”. Przykłady: „Klay Thompson: 3000. trójka w karierze”, „Coby White: trudny rzut w końcówce przypieczętowuje
+     wygraną Hornets”.
      `ch`, `len`, `url` z kandydata; `t` = drużyna akcji. Tylko akcje z TEGO meczu; bez wywiadów, konferencji,
      reakcji, streamów i gier wideo. ŻADNEGO „AI slopu” (plansze ze statystykami, generowany lektor, tytuły typu „45 PTS 🔥”) —
      candidates() przepuszcza tylko zaufane kanały (`youtube.TRUSTED` + kanały drużyn) i duże kanały bez znamion slopu.
