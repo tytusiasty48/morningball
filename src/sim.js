@@ -127,7 +127,7 @@ function init(box){
  var Wd=0,H=0,dpr=1,mode="idle",queue=[],qi=0,pt=0,paused=false,raf=0,last=0,vis=true,open=false,filt=-1,sumA=0,logo=null,single=false,FL=false,labs=[],B3=null;
  var camMode="behind";try{camMode=localStorage.getItem("mbcam")==="side"?"side":"behind"}catch(e){}
  function sideP(tx,tz,d,e,k,cy){return{px:tx,py:d*Math.sin(e),pz:tz+d*Math.cos(e),tx:tx,ty:0,tz:tz,k:k,cy:cy}}
- var FULL=sideP(47,25,176,0.66,1.5,0.6);
+ var FULL=sideP(47,25,176,0.66,1.5,0.6);var TVH=25,TVZ=97,TVK=1.6;
  var halves={};PL.forEach(function(pl){halves[pl.left?"L":"R"]=1});
  var SUMC=(halves.L&&halves.R)?sideP(47,25,180,0.82,1.5,0.57):(halves.L?sideP(26,25,116,0.9,1.5,0.51):sideP(68,25,116,0.9,1.5,0.51));
  var cam=JSON.parse(JSON.stringify(FULL)),goal=FULL;
@@ -302,7 +302,10 @@ function init(box){
    ctx.lineWidth=4;ctx.strokeStyle="#0b0d12";ctx.strokeText("+"+pl.p.p,s[0],s[1]);ctx.fillStyle=pl.p.p===3?GOLD:"#fff";ctx.fillText("+"+pl.p.p,s[0],s[1]);ctx.globalAlpha=1}}
   FL=false}
  /* — kamera, sterowanie, napisy — */
- function poseFor(pl,t){if(camMode==="side"){basis();var b=ballAt(pl,t,hoff(pl.left)),bx=pl.left?94-b[0]:b[0],bz=pl.left?50-b[2]:b[2],base=pl.left?24:70;return sideP(base+(bx-base)*0.1,25+(bz-25)*0.08,102,0.64,1.5,0.55)}
+ function poseFor(pl,t){if(camMode==="side"){basis();var b=ballAt(pl,t,hoff(pl.left)),bx=pl.left?94-b[0]:b[0],bz=pl.left?50-b[2]:b[2];
+   /* jak kamera telewizyjna: stoi na środku przy bocznej linii, na trybunie, i obraca się za piłką */
+   var tx=pl.left?Math.max(9,Math.min(37,0.5*bx+0.5*25)):Math.max(57,Math.min(85,0.5*bx+0.5*69));
+   return{px:47,py:TVH,pz:TVZ,tx:tx,ty:3.5,tz:21+(bz-25)*0.35,k:TVK,cy:0.5}}
   var q=pl.bp;return pl.left?{px:94-q.px,py:q.py,pz:50-q.pz,tx:94-q.tx,ty:q.ty,tz:50-q.tz,k:q.k,cy:q.cy}:q}
  var KEYS=["px","py","pz","tx","ty","tz","k","cy"];
  function camStep(dt){var g=goal,k=1-Math.exp(-dt*(mode==="sum"?2.4:3.2)),mv=0;KEYS.forEach(function(n){var d=g[n]-cam[n];cam[n]+=d*k;mv+=Math.abs(d)});return mv>0.05}
@@ -322,7 +325,7 @@ function init(box){
   cnt.textContent="";bugA.textContent=D.fa;bugH.textContent=D.fh;bugQ.textContent="Koniec meczu";bug.classList.remove("hit");kick()}
  function setPause(){pb.innerHTML=paused?'<svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>':'<svg viewBox="0 0 16 16" width="14" height="14"><rect x="3" y="2.5" width="3.4" height="11" fill="currentColor"/><rect x="9.6" y="2.5" width="3.4" height="11" fill="currentColor"/></svg>';
   pb.setAttribute("aria-label",paused?"Odtwórz":"Pauza")}
- function camLabel(){if(camBtn){camBtn.textContent=camMode==="side"?"🎥 Z boku":"🎥 Zza pleców";camBtn.setAttribute("aria-label","Kamera: "+(camMode==="side"?"z boku":"zza pleców podającego")+" (dotknij, żeby zmienić)")}}
+ function camLabel(){if(camBtn){camBtn.textContent=camMode==="side"?"🎥 Jak w TV":"🎥 Zza pleców";camBtn.setAttribute("aria-label","Kamera: "+(camMode==="side"?"jak w telewizji":"zza pleców podającego")+" (dotknij, żeby zmienić)")}}
  function kick(){if(mode==="test")return;if(!raf&&vis&&open){last=performance.now();raf=requestAnimationFrame(frame)}}
  function frame(ts){raf=0;var dt=Math.min(0.05,(ts-last)/1000);last=ts;var pl=null,t=0,moving=true;
   if(mode==="play"){pl=PL[queue[qi]];if(!paused){var was=pt;pt+=dt*SPD;if(was<0&&pt>=0)caption(pl);if(was<pl.ev.make&&pt>=pl.ev.make)showBug(pl.p,true);

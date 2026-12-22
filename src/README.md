@@ -88,7 +88,7 @@ nie szukaj go i nie proś o niego).
   Umowne i podpisane na stronie: tor ruchu (wjazd pod kosz i podanie, ruch strzelca przed złapaniem), miejsce podania,
   obrońcy (bez numerów — ESPN nie zapisuje krycia), kibice (wstają po wsadach, alley-oopach i rzutach w końcówce) i strona
   boiska w 1. połowie (kosze zmieniają się po przerwie jak w NBA, dogrywki = 2. połowa). Kamera domyślnie zza pleców
-  podającego, przycisk „🎥” przełącza na widok z boku (zapamiętany w przeglądarce). Parkiet i trybuny to własny wzór w barwach
+  podającego, przycisk „🎥” przełącza na widok jak w telewizji (zapamiętany w przeglądarce). Parkiet i trybuny to własny wzór w barwach
   gospodarzy — nie wstawiaj prawdziwych parkietów ani zdjęć hal. Nic nie dopisuj i nie zmieniaj pola `sim` (opisy akcji są
   generowane z danych); nie usuwaj `src/sim.js`. Możesz wspomnieć najlepszego podającego w `more`, ale bez opisywania animacji.
 - 🕸️ Sieć asyst — WŁĄCZONE (22.12): espn.night sam dodaje `net` (espn.ast_net) do najwyżej 2 meczów nocy, w których ktoś
@@ -100,6 +100,11 @@ nie szukaj go i nie proś o niego).
   (krótki klip o końcówce, jeśli jest wśród `clips`, inaczej skrót całego meczu od ok. 2,5 min przed końcem filmu) — dlatego
   tytuły klipów o rozstrzygających akcjach pisz jasno (np. „Tatum: trójka na wygraną”). Nie dopisuj nic do pola `l2m`.
   Animacji końcówki nie robimy (decyzja użytkownika: skrót z YouTube jest ciekawszy niż animacja z częściowo umownym ruchem).
+- 🛡️ Cicha obrona — WŁĄCZONE (22.12): espn.night sam dodaje `df` (espn.stopper) przy 1–2 zawodnikach nocy, których obrony
+  nie widać w punktach (≤ 14 pkt, nie gracz meczu): rywale pod koszem i punkty rywali na 100 posiadań, gdy był na boisku
+  i gdy siedział. Wejścia/zejścia odtworzone z play-by-play i sprawdzone co do punktu z +/- w box score — bez zgodności
+  zawodnik nie trafia na stronę. To NIE jest „DFG%” (kto kogo krył) — tych danych śledzących NBA.com nie mamy; nie pisz tak.
+  Możesz wspomnieć zawodnika w `more`, ale tylko liczbami z pola `df`. Nie dopisuj nic do pola `df`.
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).
 - Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.

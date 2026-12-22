@@ -57,8 +57,16 @@ def box(sm):
                         "starter": bool(a.get("starter")), "min": int(v["MIN"] or 0), "pts": int(v["PTS"]),
                         "fgm": fgm, "fga": fga, "tpm": tpm, "tpa": tpa, "ftm": ftm, "fta": fta,
                         "reb": int(v["REB"]), "ast": int(v["AST"]), "to": int(v["TO"]), "stl": int(v["STL"]),
-                        "blk": int(v["BLK"]), "oreb": int(v["OREB"]), "dreb": int(v["DREB"]), "pf": int(v["PF"])})
+                        "blk": int(v["BLK"]), "oreb": int(v["OREB"]), "dreb": int(v["DREB"]), "pf": int(v["PF"]),
+                        "pm": _pm(v.get("+/-"))})
     return out
+
+
+def _pm(s):
+    try:
+        return int(str(s).replace("+", ""))
+    except (TypeError, ValueError):
+        return None
 
 
 def gmsc(p):  # Game Score (Hollinger) — tylko do wyboru gracza, nie pokazujemy
@@ -946,6 +954,177 @@ def wp_curve(game, types, min_low=0.35):
 _SUFFIX = {"Jr.", "Sr.", "II", "III", "IV", "V"}
 
 
+RIM_FT = 5.0  # „pod koszem”: rzut z odległości do 5 stóp (współrzędne ESPN; bez współrzędnych — po rodzaju rzutu)
+_RIM_TYPES = ("Layup", "Dunk", "Tip", "Putback", "Finger Roll", "Alley Oop")
+
+
+def _is_rim(r, tt):
+    if r[7] is not None and r[8] is not None:
+        return ((r[7] - 25) ** 2 + r[8] ** 2) ** 0.5 <= RIM_FT
+    return any(k in tt for k in _RIM_TYPES)
+
+
+def oncourt(game, types):
+    """🛡️ Kto był na boisku (z wejść/zejść w play-by-play ESPN) i co w tym czasie robili rywale.
+    Zwraca (ok, {indeks zawodnika: {"sec", "pm", "on": [rim_celne, rim_oddane, celne, oddane, pkt, posiadania],
+    "off": [...]}}). ok = False, gdy zapis zmian jest niespójny (ktoś schodzi, choć go nie było, nie 5 na boisku) —
+    wtedy niczego z tego meczu nie pokazujemy. Posiadania rywala = rzuty z gry − zbiórki w ataku + straty + 0,44 × wolne."""
+    rows = game.get("plays") or []
+    P = game["players"]
+    tt = lambda r: types.get(str(r[3]), "")
+    teams = (game["away"], game["home"])
+    team_of = {i: p[2] for i, p in enumerate(P)}
+    st = {i: {"sec": 0.0, "pm": 0, "on": [0, 0, 0, 0, 0, 0.0], "tot": None} for i in range(len(P))}
+    tot = {t: [0, 0, 0, 0, 0, 0.0] for t in teams}  # co robiła drużyna t w ataku (cały mecz)
+    if not rows:
+        return False, {}
+    periods = sorted({r[0] for r in rows})
+    on = {t: set() for t in teams}
+    ok, snap, snap_el, rims = True, None, None, []
+    for q in periods:
+        pr = [r for r in rows if r[0] == q]
+        first = {}
+        for r in pr:
+            t_ = tt(r)
+            if "Substitution" in t_ and len(r[4]) >= 2:
+                first.setdefault(r[4][0], "in")
+                first.setdefault(r[4][1], "out")
+            elif r[4] and "Technical" not in t_ and "Ejection" not in t_:
+                for i in r[4]:
+                    first.setdefault(i, "act")
+        for t in teams:
+            if q == 1:
+                s5 = {i for i, p in enumerate(P) if p[2] == t and p[4]}
+            else:
+                s5 = {i for i, how in first.items() if team_of.get(i) == t and how in ("out", "act")}
+                if len(s5) < 5:  # nikt go nie zmieniał i nic nie zrobił: zostaje z końca poprzedniej kwarty
+                    s5 |= {i for i in on[t] if first.get(i) != "in"}
+            if len(s5) != 5:
+                ok = False
+            on[t] = set(s5)
+        last_el = _el(q, 720 if q <= 4 else 300)
+        for r in pr:
+            el = _el(r[0], r[1])
+            dt = max(0.0, el - last_el)
+            for t in teams:
+                for i in on[t]:
+                    st[i]["sec"] += dt
+            last_el = el
+            t_ = tt(r)
+            if "Substitution" in t_ and len(r[4]) >= 2:
+                i_in, i_out = r[4][0], r[4][1]
+                t = team_of.get(i_in)
+                if t not in on or i_out not in on[t] or i_in in on[t]:
+                    ok = False
+                    if t in on:
+                        on[t].discard(i_out)
+                        on[t].add(i_in)
+                    continue
+                on[t].discard(i_out)
+                on[t].add(i_in)
+                continue
+            if "Foul" in t_:  # rzuty wolne liczą się piątkom z chwili faulu (zmiany między wolnymi nie przenoszą punktów)
+                snap, snap_el = {t: set(on[t]) for t in teams}, el
+            off_t = r[2]
+            if off_t not in tot:
+                continue
+            def_t = teams[1] if off_t == teams[0] else teams[0]
+            lin = snap if (r[5] and "Free Throw" in t_ and snap is not None and snap_el == el) else on
+            v = [0, 0, 0, 0, 0, 0.0]
+            if r[5] and "Free Throw" not in t_:
+                rim = _is_rim(r, t_)
+                v[0], v[1] = (r[6], 1) if rim else (0, 0)
+                v[2], v[3] = r[6], 1
+                v[4] = r[5] if r[6] else 0
+                v[5] = 1.0
+            elif r[5]:
+                v[4] = 1 if r[6] else 0
+                v[5] = 0.44
+            elif "Offensive Rebound" in t_ and r[4]:
+                v[5] = -1.0
+            elif ("Turnover" in t_ or t_ in ("Traveling", "Offensive Charge")) and not ("Offensive Foul" in t_ and "Turnover" not in t_):
+                v[5] = 1.0
+            if not any(v):
+                continue
+            for k in range(6):
+                tot[off_t][k] += v[k]
+            for i in lin[def_t]:
+                for k in range(6):
+                    st[i]["on"][k] += v[k]
+            if v[1]:
+                rims.append([r[7], r[8], r[6], def_t, sorted(lin[def_t])])
+            if v[4]:
+                for i in lin[off_t]:
+                    st[i]["pm"] += v[4]
+                for i in lin[def_t]:
+                    st[i]["pm"] -= v[4]
+        for t in teams:
+            if len(on[t]) != 5:
+                ok = False
+    out = {}
+    for i, s in st.items():
+        if s["sec"] <= 0:
+            continue
+        t = team_of.get(i)
+        opp = teams[1] if t == teams[0] else teams[0]
+        if opp not in tot:
+            continue
+        s["off"] = [tot[opp][k] - s["on"][k] for k in range(6)]
+        del s["tot"]
+        out[i] = s
+    game["_rims"] = rims  # rzuty rywali spod kosza: [x, y, celny, broniąca drużyna, kto bronił na boisku]
+    return ok, out
+
+
+def stopper(game, types, bx):
+    """🛡️ Cicha obrona (22.12): kandydaci z jednego meczu. ESPN nie podaje, kto kogo krył (NBA.com ma to w danych
+    śledzących, ale ich tu nie mamy), więc liczymy, co robili rywale, gdy zawodnik był na boisku i gdy siedział.
+    Pokazujemy tylko zawodnika, którego odtworzony +/- zgadza się co do punktu z box score ESPN, a minuty ±1."""
+    ok, oc = oncourt(game, types)
+    if not oc:
+        return []
+    P = game["players"]
+    byname = {p["name"]: p for p in bx}
+    out = []
+    for i, s in oc.items():
+        p = byname.get(P[i][1])
+        if not p or p["min"] < 20 or s["sec"] < 60 * 18:
+            continue
+        pm_box = p.get("pm")
+        if pm_box is None or s["pm"] != pm_box or abs(s["sec"] / 60.0 - p["min"]) > 1.01:
+            continue
+        on_, off_ = s["on"], s["off"]
+        if on_[5] < 30 or off_[5] < 12:
+            continue
+        r_on = on_[0] / on_[1] if on_[1] else None
+        r_off = off_[0] / off_[1] if off_[1] else None
+        d_on = 100.0 * on_[4] / on_[5]
+        d_off = 100.0 * off_[4] / off_[5]
+        sh_ = [[x, y, m, 1 if i in who else 0] for x, y, m, dt_, who in game.get("_rims", []) if dt_ == P[i][2] and x is not None]
+        out.append({"name": P[i][1], "t": P[i][2], "pos": P[i][3], "min": p["min"], "pts": p["pts"], "blk": p["blk"], "rims": sh_,
+                    "stl": p["stl"], "dreb": p["dreb"], "pf": p["pf"], "pm": pm_box,
+                    "rim_on": on_[:2], "rim_off": off_[:2], "fg_on": on_[2:4], "fg_off": off_[2:4],
+                    "pts_on": on_[4], "poss_on": round(on_[5], 1), "pts_off": off_[4], "poss_off": round(off_[5], 1),
+                    "d_on": round(d_on, 1), "d_off": round(d_off, 1),
+                    "rim_pct_on": r_on, "rim_pct_off": r_off})
+    return out
+
+
+def stopper_score(c):
+    """Ile „niewidocznej” obrony: różnica skuteczności rywali pod koszem (z nim / bez niego), różnica punktów rywali
+    na 100 posiadań, bloki i przechwyty. Tylko gracze, których obrona nie wychodzi w punktach (≤ 14 pkt)."""
+    if c["pts"] > 14:
+        return None
+    rd = 0.0
+    if c["rim_on"][1] >= 6 and c["rim_off"][1] >= 5:
+        rd = 100.0 * (c["rim_off"][0] / c["rim_off"][1] - c["rim_on"][0] / c["rim_on"][1])
+    dd = c["d_off"] - c["d_on"]
+    s = 0.6 * rd + 0.5 * dd + 4 * c["blk"] + 3 * c["stl"]
+    if s < 25 or (rd < 15 and dd < 15):
+        return None
+    return round(s, 1)
+
+
 _TO_PL = [("Offensive Foul", "faul w ataku"), ("Offensive Charge", "faul w ataku"), ("Bad Pass", "złe podanie"),
           ("Lost Ball", "zgubiona piłka"), ("Traveling", "kroki"), ("Shot Clock", "koniec czasu akcji"),
           ("Step", "wyjście na aut"), ("8-Second", "8 sekund"), ("Back Court", "powrót na własną połowę"),
@@ -954,6 +1133,7 @@ _TO_PL = [("Offensive Foul", "faul w ataku"), ("Offensive Charge", "faul w ataku
           ("5-Second", "5 sekund"), ("Inbound", "5 sekund przy wznowieniu")]
 L2M_SEC, L2M_GAP = 120, 5
 L2M_ON = True  # ⏱️ „Ostatnie 2 minuty” (włączone 22.12): co rano przy każdej wyrównanej końcówce
+DF_SECOND = 45  # 🛡️ cicha obrona (włączona 22.12): drugi zawodnik nocy tylko przy wyraźnym wyniku
 NET_MIN_AST, NET_GAMES = 10, 2  # 🕸️ sieć asyst (włączona 22.12): mecze z zawodnikiem z ≥ 10 asystami, najwyżej 2 na noc
 
 
@@ -1357,6 +1537,14 @@ def night(date):
                 g["_net_c"] = (mx_, ast_net(gm, ty, jerseys(sm)))
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("net: %s" % ex)
+        try:  # 🛡️ cicha obrona (włączona 22.12): kandydaci z tego meczu; zostaje 1–2 na noc
+            pog_n = (g.get("pog") or {}).get("name")
+            cs_ = [c for c in stopper(gm, ty, box(sm)) if c["name"] != pog_n]
+            for c in cs_:
+                c["score"] = stopper_score(c)
+            g["_df_c"] = [c for c in cs_ if c["score"]]
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("df: %s" % ex)
         try:  # ⏱️ ostatnie 2 minuty (włączone 22.12): wyrównane końcówki akcja po akcji
             if L2M_ON:
                 lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))
@@ -1405,6 +1593,10 @@ def night(date):
     if cands:
         s_, g = max(cands, key=lambda x: (x[0]["n"], x[0]["pts"]))
         g["sim"] = s_
+    dfs = sorted([(c, g) for g in games for c in g.pop("_df_c", [])], key=lambda x: -x[0]["score"])
+    for k, (c, g) in enumerate(dfs[:2]):  # najlepszy „cichy obrońca” nocy + drugi, jeśli też wyraźny i z innego meczu
+        if k == 0 or (c["score"] >= DF_SECOND and g is not dfs[0][1]):
+            g["df"] = c
     nets = sorted([(g.pop("_net_c"), g) for g in games if g.get("_net_c")], key=lambda x: -x[0][0])
     for (mx_, net_), g in nets[:NET_GAMES]:  # sieć tylko przy zawodnikach z dużą liczbą asyst, 1–2 mecze nocy
         if net_ and any((v or {}).get("edges") for v in net_.values()):
