@@ -85,8 +85,28 @@ def parquet(seed=6):
     return _finish(img, rng)
 
 
+def herringbone(seed=11):
+    """Szara jodełka (jak w Brooklynie): pasy po 2 stopy, deszczułki pod kątem, na przemian w dwie strony."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    w, s = 20 * S, 7 * S
+    c = np.floor((yy - OY) / w)  # pasy wzdłuż boiska, jodełka „rośnie” w poprzek
+    u = (yy - OY) - c * w
+    v = (xx - OX) + np.where(c % 2 == 0, u, w - u)
+    k = np.floor(v / s)
+    tones = 1 + rng.normal(0, 0.06, 4096).astype(np.float32)
+    idx = ((c.astype(np.int64) * 7919 + k.astype(np.int64) * 104729) % 4096)
+    base = np.array([150, 138, 124], np.float32)
+    img = base[None, None, :] * tones[idx][..., None]
+    edge = ((v / s) - k < 0.08) | (u < 1)
+    img[edge] *= 0.82
+    img *= (1 + _grain(rng, 0)[..., None] * 0.06)
+    return _finish(img, rng)
+
+
 if __name__ == "__main__":
     maple().save(os.path.join(HERE, "wood.jpg"), quality=78, optimize=True, progressive=True)
     parquet().save(os.path.join(HERE, "parquet.jpg"), quality=78, optimize=True, progressive=True)
-    for f in ("wood.jpg", "parquet.jpg"):
+    herringbone().save(os.path.join(HERE, "herringbone.jpg"), quality=78, optimize=True, progressive=True)
+    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg"):
         print(f, os.path.getsize(os.path.join(HERE, f)))
