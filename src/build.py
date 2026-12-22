@@ -781,6 +781,20 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     "BKN": {"band": "#0e0b12", "tex": "herringbone", "lane": "#2b2b30", "lane_op": ".45", "lane_line": "#111111", "line": "#111111",
             "left": "Brooklyn Nets", "right": "Brooklyn Nets", "lower": True, "plain": True, "circle": False, "logo": "big",
             "dashes": True, "hall_color": "#0d86cf"},
+    # Denver: pas z drewna (przyciemniony), bordowa obwódka, granatowe trumny z żółtymi łukami, „5280” (wysokość w stopach),
+    # sylwetka gór na dole, „MILE HIGH BASKETBALL” na pasie
+    "DEN": {"band": "#b9874d", "band_op": ".55", "boundary": "#8b2131", "lane": "#0e2240", "lane_line": "#8b2131", "line": "#0e2240",
+            "lane_ln2": "#fec524", "txt_fill": "#0e2240", "left": "DENVER", "right": "NUGGETS", "lower": True, "circle": False,
+            "logo": "big", "apron": "MILE HIGH BASKETBALL", "apron_fill": "#0e2240", "lane_text": "5280", "skyline": "mountains",
+            "arc_tint": "#9b6a33", "hall_color": "#0e2240", "acc": "#0e2240"},
+    # Dallas: granatowe pasy, szare drewno, niebieskie linie, rozstrzelone „MAVERICKS”, „MFFL” na pasie, sylwetka miasta na dole
+    "DAL": {"band": "#0b1f45", "tex": "graywood", "lane": "#0b1f45", "line": "#1e4fa3", "lane_line": "#1e4fa3", "left": "MAVERICKS",
+            "right": "MAVERICKS", "lower": True, "spaced": True, "circle": False, "logo": "big", "apron": "MFFL", "skyline": "city",
+            "hall_color": "#56657a"},
+    # Cleveland: bordowe pasy i trumny, bordowe linie, złote znaczniki, napisy i łuki w trumnach, „LET EM KNOW.” na pasie
+    "CLE": {"band": "#6f1d3b", "lane": "#6f1d3b", "lane_line": "#6f1d3b", "line": "#6f1d3b", "lane_ln2": "#b8925a", "acc": "#b8925a",
+            "txt_fill": "#b8925a", "left": "CLEVELAND", "right": "CAVALIERS", "lower": True, "circle": False, "logo": "big",
+            "apron": "LET EM KNOW.", "apron_fill": "#b8925a", "hall_color": "#6f1d3b"},
 }
 
 
@@ -818,8 +832,12 @@ def floor_svg(home, arena=""):
                 lane += '<polygon points="%s" fill="%s"/>' % (" ".join("%.1f,%.1f" % p for p in pts_), st["stripes"])
             lane += '</g>'
         ftc = ('<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3"/>' % (fx, 1 if sgn > 0 else 0, fx, ln)
-               + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, T))
-        ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, T)
+               + '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="11 10"/>' % (fx, 0 if sgn > 0 else 1, fx, st.get("lane_ln2", T)))
+        ra = '<path d="M%.1f,210 A40,40 0 0 %d %.1f,290" fill="none" stroke="%s" stroke-width="3"/>' % (rx, 1 if sgn > 0 else 0, rx, st.get("lane_ln2", T))
+        if st.get("lane_text"):  # np. „5280” w trumnie (Denver), półprzezroczyste
+            ra += ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="#ffffff" fill-opacity=".18" font-family="MBCourt,Figtree,sans-serif" '
+                   'font-weight="900" style="font-stretch:80%%" font-size="34" text-anchor="middle" dominant-baseline="central">%s</text>'
+                   % (x0 + sgn * 165, 90 if sgn > 0 else -90, e(st["lane_text"])))
         AC = st.get("acc", T)
         hashes = "".join('<path d="M%.1f,%d v%d" stroke="%s" stroke-width="3"/>' % (x0 + sgn * d, z, h_, AC) for d in (110, 140) for z, h_ in ((162, 8), (330, 8)))
         hashes += "".join('<rect x="%.1f" y="%d" width="10" height="9" fill="%s"/>' % (x0 + sgn * 70 - (10 if sgn < 0 else 0), z, AC) for z in (161, 330))  # bloki przy trumnie
@@ -834,12 +852,16 @@ def floor_svg(home, arena=""):
     def txt(s, x, rot):  # napis na pasie za linią końcową: wąska, gruba czcionka (Archivo, SIL OFL)
         if st.get("lower"):  # jak w Bostonie: tylko w dolnej części linii końcowej
             z0, anchor = (494, "start") if rot < 0 else (206, "start")
-            look = 'font-weight="700" style="font-stretch:100%"' if st.get("plain") else 'font-weight="900" style="font-stretch:62%"'
+            look = 'font-weight="700" style="font-stretch:100%"' if st.get("plain") else (
+                'font-weight="800" style="font-stretch:100%" font-size="40"' if st.get("spaced") else 'font-weight="900" style="font-stretch:62%"')
             strk = (' stroke="%s" stroke-width="5" paint-order="stroke"' % st["txt_stroke"]) if st.get("txt_stroke") else ""
             ln_ = 288 if len(s) > 9 else 200
-            return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)" fill="%s" %s %s%s '
-                    'font-size="54" text-anchor="%s" dominant-baseline="central" textLength="%d" lengthAdjust="spacingAndGlyphs">%s</text>'
-                    % (x, z0, rot, T, FONT, look, strk, anchor, ln_, e(s)))
+            if st.get("spaced"):
+                ln_ = 288
+            return ('<text x="0" y="0" transform="translate(%.1f,%d) rotate(%d)" fill="%s" %s %s%s %s'
+                    'text-anchor="%s" dominant-baseline="central" textLength="%d" lengthAdjust="spacing%s">%s</text>'
+                    % (x, z0, rot, st.get("txt_fill", T), FONT, look, strk, "" if st.get("spaced") else 'font-size="54" ', anchor, ln_,
+                       "" if st.get("spaced") else "AndGlyphs", e(s)))
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
                 % (x, rot, T, FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
@@ -850,19 +872,22 @@ def floor_svg(home, arena=""):
         if len(an) > 11 and len(ws) > 1:
             cut = min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
             lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
+            if max(len(l_) for l_ in lines) > 13 and len(ws) >= 3:  # np. AMERICAN / AIRLINES / CENTER
+                lines = ws if len(ws) == 3 else [" ".join(ws[:-2]), ws[-2], ws[-1]]
         else:
             lines = [an]
         hc = st.get("hall_color", "#101215")
-        fs_ = min(27.0, min(200.0 / (len(l_) * 0.84) for l_ in lines))  # jedna wielkość dla obu linijek, mieści się w 200
-        for x_, z_ in st.get("hall_at", ((330, 72), (610, 428))):
-            for k, l_ in enumerate(lines):
+        fs_ = min(27.0, min(175.0 / (len(l_) * 0.8) for l_ in lines))  # jedna wielkość dla obu linijek
+        for x_, z_ in st.get("hall_at", ((330, 72), (600, 428))):
+            for k, l_ in enumerate(lines):  # szerokość wymuszona (textLength), więc napis nigdy nie wejdzie na linię za 3
                 hall += ('<text x="%d" y="%.1f" fill="%s" %s font-weight="800" style="font-stretch:125%%" font-size="%.1f" '
-                         'letter-spacing="1.5" text-anchor="middle" dominant-baseline="central">%s</text>'
-                         % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, e(l_)))
+                         'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
+                         % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
     extra = ""
     if st.get("apron"):  # napis na pasie pod boiskiem (Boston: 6)
         extra += ('<text x="470" y="523" fill="%s" %s font-weight="900" style="font-stretch:80%%" font-size="40" text-anchor="middle" '
-                  'dominant-baseline="central">%s</text>' % (st.get("apron_fill", "#fff"), FONT, e(st["apron"])))
+                  'dominant-baseline="central"%s>%s</text>' % (st.get("apron_fill", "#fff"), FONT,
+                                                              ' textLength="400" lengthAdjust="spacingAndGlyphs"' if len(st["apron"]) > 12 else "", e(st["apron"])))
     if st.get("stars"):  # sześcioramienne gwiazdy (flaga Chicago) na pasie pod boiskiem
         for cx_ in (395, 445, 495, 545):
             pts_ = []
@@ -894,11 +919,31 @@ def floor_svg(home, arena=""):
         honey = ('<defs><pattern id="hc%s" width="52" height="30" patternUnits="userSpaceOnUse">'
                  '<path d="M0,15 L9,0 H26 L35,15 L26,30 H9 Z M35,15 H52" fill="none" stroke="%s" stroke-width="2" stroke-opacity=".7"/></pattern></defs>'
                  '<path d="M-60,-16 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" fill="url(#hc%s)" fill-rule="evenodd"/>' % (home, st["honey"], home))
-    return ('<path d="M-60,-16 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" fill="%s" fill-rule="evenodd"/>' % B + diag + honey
+    tint = ""
+    if st.get("arc_tint"):  # ciemniejsze drewno wewnątrz linii za 3 (Denver)
+        a3 = math.asin(220 / 237.5)
+        for sgn_, x0_ in ((1, 0), (-1, 940)):
+            rx_ = x0_ + sgn_ * 52.5
+            pts = " ".join("%.1f,%.1f" % (rx_ + sgn_ * 237.5 * math.cos(-a3 + 2 * a3 * k / 40), 250 + 237.5 * math.sin(-a3 + 2 * a3 * k / 40)) for k in range(41))
+            tint += '<polygon points="%.1f,30 %s %.1f,470" fill="%s" fill-opacity=".22"/>' % (x0_, pts, x0_, st["arc_tint"])
+    sky = ""
+    if st.get("skyline") == "mountains":  # sylwetka gór (ogólna), w tonie drewna
+        sky = ('<polygon points="300,500 410,420 440,440 520,380 560,410 600,395 640,430 690,410 740,500" fill="#8a5a28" fill-opacity=".18"/>'
+               '<polygon points="380,500 380,460 420,460 420,440 460,440 460,470 500,470 500,430 540,430 540,465 580,465 580,450 620,450 620,500" fill="#8a5a28" fill-opacity=".16"/>')
+    elif st.get("skyline") == "city":  # sylwetka miasta (ogólna), szara
+        sky = ('<g fill="#6b7280" fill-opacity=".22"><polygon points="330,500 360,445 390,500"/><rect x="390" y="470" width="30" height="30"/>'
+               '<rect x="425" y="455" width="10" height="45"/><circle cx="430" cy="440" r="18"/><rect x="455" y="420" width="45" height="80"/>'
+               '<rect x="470" y="400" width="14" height="22"/><rect x="505" y="445" width="30" height="55"/><rect x="560" y="430" width="25" height="70"/>'
+               '<rect x="590" y="455" width="40" height="45"/><rect x="600" y="438" width="15" height="20"/></g>')
+    if st.get("band_op"):  # pas z drewna: przez kolor pasa widać teksturę
+        B_attr = '%s" fill-opacity="%s' % (B, st["band_op"])
+    else:
+        B_attr = B
+    return ('<path d="M-60,-16 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" fill="%s" fill-rule="evenodd"/>' % B_attr + diag + honey + tint + sky
             + end(1) + end(-1)
             + '<path d="M470,0 V500" stroke="%s" stroke-width="3"/>' % st.get("mid", ln)
             + ('<circle cx="470" cy="250" r="60" fill="%s" fill-opacity=".9" stroke="%s" stroke-width="3"/>' % (B, ln) if st.get("circle", True) else "")
-            + '<rect x="0" y="0" width="940" height="500" fill="none" stroke="%s" stroke-width="4"/>' % T
+            + '<rect x="0" y="0" width="940" height="500" fill="none" stroke="%s" stroke-width="4"/>' % st.get("boundary", T)
             + txt(city, -30, -90) + txt(nick, 970, 90) + hall + extra)
 
 

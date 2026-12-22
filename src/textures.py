@@ -30,11 +30,11 @@ def _finish(img, rng):
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
 
 
-def maple(seed=22):
-    """Jasny klon: deski wzdłuż boiska, przesunięte łączenia, słoje."""
+def maple(seed=22, base=(228, 195, 143)):
+    """Jasny klon: deski wzdłuż boiska, przesunięte łączenia, słoje (base: kolor drewna, np. szare dla Dallas)."""
     rng = np.random.default_rng(seed)
     img = np.zeros((H, W, 3), np.float32)
-    base = np.array([228, 195, 143], np.float32)
+    base = np.array(base, np.float32)
     y, sh = 0.0, 5.5 * S
     while y < H:
         y1 = min(H, int(round(y + sh)))
@@ -107,6 +107,7 @@ def herringbone(seed=11):
 if __name__ == "__main__":
     maple().save(os.path.join(HERE, "wood.jpg"), quality=78, optimize=True, progressive=True)
     parquet().save(os.path.join(HERE, "parquet.jpg"), quality=78, optimize=True, progressive=True)
-    herringbone().save(os.path.join(HERE, "herringbone.jpg"), quality=78, optimize=True, progressive=True)
-    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg"):
+    herringbone().save(os.path.join(HERE, "herringbone.jpg"), quality=72, optimize=True, progressive=True)
+    maple(33, (190, 192, 196)).save(os.path.join(HERE, "graywood.jpg"), quality=74, optimize=True, progressive=True)
+    for f in ("wood.jpg", "parquet.jpg", "herringbone.jpg", "graywood.jpg"):
         print(f, os.path.getsize(os.path.join(HERE, f)))
