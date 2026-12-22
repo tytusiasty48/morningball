@@ -518,6 +518,8 @@ def l2m(g):
     a0, h0 = L["start"]
     lead = lambda a_, h_: ("remis" if a_ == h_ else "%s +%d" % (NAMES[A] if a_ > h_ else NAMES[H], abs(a_ - h_)))
     facts = ['2:00 przed końcem %s: <b>%d:%d</b> (%s)' % (per, a0, h0, lead(a0, h0))]
+    if q > 4 and len(g["away"].get("q") or []) >= 4 and len(g["home"].get("q") or []) >= 4:
+        facts.insert(0, "po 4. kwarcie remis <b>%d:%d</b>" % (sum(g["away"]["q"][:4]), sum(g["home"]["q"][:4])))
     if L.get("lc"):
         facts.append("zmiany prowadzenia: <b>%d</b>" % L["lc"])
     if L.get("ties"):
