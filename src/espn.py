@@ -273,8 +273,13 @@ def shots(sm):
         x, y = co["x"] - 25, co["y"]
         d = int(mft.group(1)) if mft else round((x * x + y * y) ** 0.5)
         is_a1 = 1 if made and (q, clk) in set(map(tuple, a1.get(n, []))) else 0
+        dv = p["clock"]["displayValue"]
+        try:  # rzut z ≤ 1 s na zegarze = na syrenę (mapa: czerwone światło na tablicy)
+            secs = int(dv.split(":")[0]) * 60 + float(dv.split(":")[1]) if ":" in dv else float(dv)
+        except ValueError:
+            secs = 99
         out.setdefault(n, {"t": t, "shots": []})["shots"].append(
-            [q, clk, made, v, x * 10, y * 10 - 2, d, p["type"]["text"], is_a1])
+            [q, clk, made, v, x * 10, y * 10 - 2, d, p["type"]["text"], is_a1, 1 if secs <= 1.0 else 0])
     for p in box(sm):
         if p["name"] in out:
             out[p["name"]].update(pts=p["pts"], ft="%d/%d" % (p["ftm"], p["fta"]), pos=KNOWN_POS.get(p["name"], p["pos"]))

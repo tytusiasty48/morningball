@@ -1043,20 +1043,22 @@ def hall_svg(st, arena, at):
     return out
 
 
-MAP_VB = "-294 -112.5 588 652.5"  # mapa rzutów: od pasa za linią końcową do za koło środkowe (rzuty z połowy, logo)
+MAP_VB = "-294 -112.5 588 533"  # mapa rzutów: od pasa za linią końcową do linii środkowej (y = 417,5)
 
 
 def map_court(g, k):
-    """🎯 Boisko mapy rzutów = ta sama hala co w ⏱️ i 🎬: połowa parkietu gospodarzy aż za koło środkowe (lewy kosz,
-    obrócony o 90°: linia końcowa u góry, pas z napisem drużyny za nią, na dole linia środkowa z logo). Logo, małe logo
-    i nazwa hali leżą na parkiecie tak samo jak na tablicy końcówki (więc na mapie są obrócone). Obręcz w (0,0) jak
+    """🎯 Boisko mapy rzutów = ta sama hala co w ⏱️ i 🎬: połowa parkietu gospodarzy do linii środkowej (lewy kosz,
+    obrócony o 90°: linia końcowa u góry, pas z napisem drużyny za nią, na dole linia środkowa z połową logo). Logo,
+    małe logo i nazwa hali leżą na parkiecie, obrócone o 180° względem tablicy końcówki. Obręcz w (0,0) jak
     w danych rzutów. Drewno i logo ze wspólnych wzorów #mbtx-* / #mblg-* (with_wood). Zwraca viewBox i treść."""
     h_ = g["home"]["t"]
     ar = g.get("arena", "")
     st = ICONIC.get(h_, {}) if home_hall(h_, ar) else {}
     inner = '<rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>' % floor_tex(h_, ar) + floor_svg(h_, ar, "map")
     # nazwa hali tylko tam, gdzie mieści się cała (druga, po drugiej stronie linii środkowej, byłaby ucięta)
-    inner += hall_svg(st, ar, [p_ for p_ in st.get("hall_at", ((330, 72), (610, 428))) if p_[0] <= 500])
+    # obrócona o 180° (decyzja użytkownika 22.12: lepsza równowaga mapy), w tym samym miejscu
+    inner += "".join('<g transform="rotate(180 %d %d)">%s</g>' % (p_[0], p_[1], hall_svg(st, ar, [p_]))
+                     for p_ in st.get("hall_at", ((330, 72), (610, 428))) if p_[0] <= 420)
     if h_ in LOGO:  # logo na środku i małe logo — w układzie parkietu, jak na tablicy ⏱️
         if st.get("logo_img"):
             from PIL import Image
@@ -1065,11 +1067,12 @@ def map_court(g, k):
             lw = lh * w0 / h0
         else:
             lw = lh = 190.8 if st.get("logo") == "big" else 111.3
-        inner += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (h_, 470 - lw / 2, 250 - lh / 2, lw, lh)
+        inner += ('<use href="#mblg-%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f" transform="rotate(180 470 250)"/>'
+                  % (h_, 470 - lw / 2, 250 - lh / 2, lw, lh))  # obrócone o 180°, jak nazwa hali
         for mx, mz, mr in st.get("mini", ()):
             if mx <= 560:
                 inner += ('<use href="#mblg-%s" x="%.1f" y="%.1f" width="63.6" height="63.6" transform="rotate(%d %d %d)"/>'
-                          % (h_, mx - 31.8, mz - 31.8, mr, mx, mz))
+                          % (h_, mx - 31.8, mz - 31.8, mr + 180, mx, mz))
     body = '<g transform="matrix(0,1,-1,0,250,-52.5)">%s</g>' % uniq_ids(inner, "m%d" % k)
     body += '<circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff7a3d" stroke-width="2.5" opacity="0"/>'  # punkt odniesienia dla shot.js
     return MAP_VB, body
@@ -1772,8 +1775,10 @@ def shotchart(g):
     for name, p in sc.items():
         c3, c2 = shot_colors_floor(p["t"]) if fl else shot_colors(p["t"])
         data[name] = {"t": p["t"], "pts": p["pts"], "ft": p["ft"], "c3": c3, "c2": c2,
-                      # rzut zza połowy (rzadki „heave”, który wpadł) stoi na dolnej krawędzi mapy, z prawdziwą odległością w opisie
-                      "s": [[q, c, m, v, x, min(y, 525) if fl else y, d, pl_type(ty), shot_zone(v, d, ty), 1 if (len(r) > 8 and r[8] and m) else 0]
+                      # [10] = na syrenę (≤ 1 s); rzut zza połowy (y > 417,5) shot.js pokazuje osobno: znacznik na dolnej
+                      # krawędzi mapy (urwanej na linii środkowej) i własna animacja dalekiego rzutu
+                      "s": [[q, c, m, v, x, y, d, pl_type(ty), shot_zone(v, d, ty), 1 if (len(r) > 8 and r[8] and m) else 0,
+                             1 if (len(r) > 9 and r[9]) else 0]
                             for r in p["shots"] for q, c, m, v, x, y, d, ty in [r[:8]]]}
     names = list(data)
     btns = "".join('<button type="button" data-p="%s"%s>%s</button>' % (e(n), ' class="on"' if i == 0 else "", e(n.split(" ", 1)[-1]))
@@ -2089,7 +2094,7 @@ main{{max-width:720px;margin:auto;padding:0}}
 .zn{{margin:7px 0}}.zn div{{display:flex;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.5px;color:#c5ccd8}}.zn div span:last-child{{color:var(--mut);font-weight:600}}
 .zn .zb{{height:5px;background:#1d2330;border-radius:9px;margin-top:4px;overflow:hidden}}.zn .zb i{{display:block;height:100%;border-radius:9px;background:#3d6bff;transition:width .35s}}
 .zn.hot .zb i{{background:linear-gradient(90deg,#3d6bff,#ffb03d)}}.zn.cold .zb i{{background:#5b6475}}.zn em{{font-style:normal;color:#ffb03d;margin-left:4px}}.zn.cold em{{color:#7cc4ff}}
-.tick{{min-height:36px;font-size:12px;color:#c5ccd8;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}}.tick b{{color:#fff}}
+.tick{{min-height:36px;font-size:12px;color:#c5ccd8;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}}.tick.buzz{{animation:buzz .26s steps(2) 5;border-radius:6px}}@keyframes buzz{{0%{{background:#c8102e;color:#fff}}100%{{background:transparent}}}}.fdl{{font:800 19px Figtree,sans-serif;fill:#fff;paint-order:stroke;stroke:#1b2230;stroke-width:4px}}.tick b{{color:#fff}}
 .leg{{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-top:6px;flex-wrap:wrap}}.leg i{{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;font-style:normal}}
 .flr .leg i:not(.mx){{box-shadow:0 0 0 2px #fff}}.leg .m2{{background:#3d6bff}}.leg .m3{{background:#7cc4ff}}.leg .mx{{width:auto;height:auto;color:#c5ccd8;font-weight:700}}
 .court .d{{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.6,.5,1) both}}
