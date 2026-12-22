@@ -763,9 +763,10 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
     # Nowy Jork: granatowe pasy i trumny, granatowe linie na jasnym klonie, pomarańczowe znaczniki
     "NYK": {"band": "#1b3a8a", "line": "#1b3a8a", "acc": "#f58426", "left": "NEW YORK KNICKS", "right": "NEW YORK KNICKS", "lower": True,
             "circle": False, "logo": "big"},
-    # Portland: pasy przecięte po skosie na czerwone i czarne, czerwone trumny ze skośnymi czarnymi paskami, czerwona linia środkowa
+    # Portland („Rip City” — potoczna nazwa miasta): pasy przecięte po skosie na czerwone i czarne, czerwone trumny ze skośnymi czarnymi paskami, czerwona linia środkowa
     "POR": {"band": "#0c0c12", "diag": "#c8102e", "lane": "#c8102e", "stripes": "#0c0c12", "line": "#14151a", "mid": "#c8102e",
-            "left": "PORTLAND", "right": "TRAIL BLAZERS", "lower": True, "circle": False, "logo": "big"},
+            "left": "PORTLAND", "right": "TRAIL BLAZERS", "lower": True, "circle": False, "logo": "big",
+            "apron": "RIP CITY"},
 }
 
 
