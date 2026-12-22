@@ -89,6 +89,12 @@ def with_wood(h):
     if not used:
         return h
     defs = ""
+    for t_ in sorted(set(re.findall(r'href="#mblg-([A-Z]{3})"', h))):  # logo na mapach (raz na stronę)
+        li = ICONIC.get(t_, {}).get("logo_img")
+        src = ("data:image/png;base64," + base64.b64encode(open(os.path.join(HERE, li), "rb").read()).decode()) if li else LOGO.get(t_)
+        if src:
+            defs += ('<symbol id="mblg-%s" viewBox="0 0 100 100"><image href="%s" width="100" height="100" '
+                     'preserveAspectRatio="xMidYMid meet"/></symbol>' % (t_, src))
     for tx in used:
         p_ = os.path.join(HERE, tx + ".jpg")
         if not os.path.exists(p_):
@@ -979,15 +985,62 @@ def uniq_ids(svg, suf):
     return svg
 
 
+def hall_svg(st, arena, at):
+    """Nazwa hali z ESPN zwykłym tekstem, szeroka gruba czcionka (bez logo sponsora — tego nie podrabiamy), w kolorze
+    zbliżonym do napisu w hali; dłuższe nazwy w dwóch–trzech linijkach, szerokość ≤ 175 (nie wchodzi na linię za 3)."""
+    arena = re.sub(r"\s*\([^)]*\)", "", arena or "").strip()
+    if not arena:
+        return ""
+    an = arena.upper()
+    ws = an.split()
+    if len(an) > 11 and len(ws) > 1 and not st.get("hall_one"):
+        cut = st.get("hall_cut") or min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
+        lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
+        if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3 and not st.get("hall_cut"):  # np. AMERICAN / AIRLINES / CENTER
+            lines = ws if len(ws) == 3 else [" ".join(ws[:-2]), ws[-2], ws[-1]]
+    else:
+        lines = [an]
+    fs_ = min(27.0, min(175.0 / (len(l_) * 0.8) for l_ in lines))  # jedna wielkość dla wszystkich linijek
+    out, FONT = "", 'font-family="MBCourt,Figtree,sans-serif"'
+    for x_, z_ in at:
+        for k, l_ in enumerate(lines):  # szerokość wymuszona (textLength)
+            hc = st["hall_colors"][min(k, len(st["hall_colors"]) - 1)] if st.get("hall_colors") else st.get("hall_color", "#101215")
+            out += ('<text x="%d" y="%.1f" fill="%s" %s font-weight="800" style="font-stretch:125%%" font-size="%.1f" '
+                    'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
+                    % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
+    return out
+
+
+MAP_VB = "-294 -112.5 588 652.5"  # mapa rzutów: od pasa za linią końcową do za koło środkowe (rzuty z połowy, logo)
+
+
 def map_court(g, k):
-    """🎯 Boisko mapy rzutów = połowa parkietu hali gospodarzy (lewy kosz, obrócony: linia końcowa u góry, pas z napisem
-    drużyny za nią). Obręcz w (0,0) jak w danych rzutów. Drewno z wspólnego wzoru #mbtx-* (with_wood). Zwraca viewBox i treść."""
+    """🎯 Boisko mapy rzutów = połowa parkietu hali gospodarzy aż za koło środkowe (lewy kosz, obrócony: linia końcowa
+    u góry, pas z napisem drużyny za nią, na dole linia środkowa z logo). Obręcz w (0,0) jak w danych rzutów. Drewno
+    i logo ze wspólnych wzorów #mbtx-* / #mblg-* (with_wood). Nazwa hali poziomo przy linii bocznej. Zwraca viewBox i treść."""
     h_ = g["home"]["t"]
     ar = g.get("arena", "")
+    st = ICONIC.get(h_, {}) if home_hall(h_, ar) else {}
     body = ('<g transform="matrix(0,1,-1,0,250,-52.5)"><rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>%s</g>'
             % (floor_tex(h_, ar), uniq_ids(floor_svg(h_, ar, "map"), "m%d" % k)))
+    if h_ in LOGO:  # logo na środku (jak na tablicy ⏱️), w układzie mapy — prosto
+        if st.get("logo_img"):
+            from PIL import Image
+            w0, h0 = Image.open(os.path.join(HERE, st["logo_img"])).size
+            lh = float(st.get("logo_h", 178))
+            lw = lh * w0 / h0
+            if lw > 330:
+                lw, lh = 330.0, 330.0 * h0 / w0
+        else:
+            lw = lh = 190.8 if st.get("logo") == "big" else 111.3
+        body += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (h_, -lw / 2, 417.5 - lh / 2, lw, lh)
+        for mx, mz, mr in st.get("mini", ()):  # małe logo, jeśli wypadają na tej połowie
+            px, py = 250 - mz, mx - 52.5
+            if -280 < px < 280 and -100 < py < 520:
+                body += '<use href="#mblg-%s" x="%.1f" y="%.1f" width="63.6" height="63.6"/>' % (h_, px - 31.8, py - 31.8)
+    body += hall_svg(st, ar, ((-148, 300),))
     body += '<circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff7a3d" stroke-width="2.5" opacity="0"/>'  # punkt odniesienia dla shot.js
-    return "-294 -112.5 588 432.5", body
+    return MAP_VB, body
 
 
 def floor_svg(home, arena="", part="full"):
@@ -1082,25 +1135,7 @@ def floor_svg(home, arena="", part="full"):
                     'text-anchor="start" dominant-baseline="central" textLength="%d" lengthAdjust="spacing">%s</text>'
                     % (x_, z_, rot_, sk, st.get("txt_fill", T), FONT, sub_len, e(sub)))
         return out
-    hall = ""  # nazwa hali z ESPN zwykłym tekstem, szeroka gruba czcionka (bez logo sponsora — tego nie podrabiamy)
-    if arena and part == "full":  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
-        an = arena.upper()
-        ws = an.split()
-        if len(an) > 11 and len(ws) > 1 and not st.get("hall_one"):
-            cut = st.get("hall_cut") or min(range(1, len(ws)), key=lambda k: abs(len(" ".join(ws[:k])) - len(" ".join(ws[k:]))))
-            lines = [" ".join(ws[:cut]), " ".join(ws[cut:])]
-            if max(len(l_) for l_ in lines) > 12 and len(ws) >= 3 and not st.get("hall_cut"):  # np. AMERICAN / AIRLINES / CENTER
-                lines = ws if len(ws) == 3 else [" ".join(ws[:-2]), ws[-2], ws[-1]]
-        else:
-            lines = [an]
-        hc = st.get("hall_color", "#101215")
-        fs_ = min(27.0, min(175.0 / (len(l_) * 0.8) for l_ in lines))  # jedna wielkość dla obu linijek
-        for x_, z_ in st.get("hall_at", ((330, 72), (610, 428))):
-            for k, l_ in enumerate(lines):  # szerokość wymuszona (textLength), więc napis nigdy nie wejdzie na linię za 3
-                hc = st["hall_colors"][min(k, len(st["hall_colors"]) - 1)] if st.get("hall_colors") else st.get("hall_color", "#101215")
-                hall += ('<text x="%d" y="%.1f" fill="%s" %s font-weight="800" style="font-stretch:125%%" font-size="%.1f" '
-                         'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
-                         % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
+    hall = hall_svg(st, arena, st.get("hall_at", ((330, 72), (610, 428)))) if part == "full" else ""
     extra = ""
     if st.get("apron") and part == "full":  # napis na pasie pod boiskiem (Boston: 6); na mapie rzutów byłby ucięty
         extra += ('<text x="0" y="0" transform="translate(470,523)%s" fill="%s" %s %s text-anchor="middle" '
@@ -1125,7 +1160,7 @@ def floor_svg(home, arena="", part="full"):
     for cx0, cz0, R0, n_, col_, ro_ in st.get("star_rings", ()):  # małe kręgi gwiazdek na drewnie (Filadelfia: 13 gwiazd)
         extra += "".join(star5(cx0 + R0 * math.cos(-math.pi / 2 + 2 * math.pi * k / n_), cz0 + R0 * math.sin(-math.pi / 2 + 2 * math.pi * k / n_), ro_, col_)
                          for k in range(n_))
-    if st.get("star_ring") and part == "full":  # gwiazdki wokół logo (na mapie rzutów byłyby ucięte) (np. 17 tytułów Lakers)
+    if st.get("star_ring"):  # gwiazdki wokół logo (np. 17 tytułów Lakers)
         n_, sc_ = st["star_ring"]
         for k in range(n_):
             a0_ = -math.pi / 2 + (2 * math.pi) * (k + 0.5) / n_
@@ -1262,7 +1297,7 @@ def floor_svg(home, arena="", part="full"):
             + ('<circle cx="470" cy="250" r="60" fill="%s" fill-opacity=".9" stroke="%s" stroke-width="3"/>' % (B, ln) if st.get("circle", True) else "")
             + '<rect x="0" y="0" width="940" height="500" fill="none" stroke="%s" stroke-width="4"/>' % st.get("boundary", T)
             + side_texts() + hall + extra
-            + mb_mark(470 - 29 * 60 / 115, -61, 58, home))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
+            + (mb_mark(470 - 29 * 60 / 115, -61, 58, home) if part == "full" else ""))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
 
 
 def floor_image_svg(home, arena=""):
@@ -1702,7 +1737,8 @@ def shotchart(g):
     for name, p in sc.items():
         c3, c2 = shot_colors_floor(p["t"]) if fl else shot_colors(p["t"])
         data[name] = {"t": p["t"], "pts": p["pts"], "ft": p["ft"], "c3": c3, "c2": c2,
-                      "s": [[q, c, m, v, x, y, d, pl_type(ty), shot_zone(v, d, ty), 1 if (len(r) > 8 and r[8] and m) else 0]
+                      # rzut zza połowy (rzadki „heave”, który wpadł) stoi na dolnej krawędzi mapy, z prawdziwą odległością w opisie
+                      "s": [[q, c, m, v, x, min(y, 525) if fl else y, d, pl_type(ty), shot_zone(v, d, ty), 1 if (len(r) > 8 and r[8] and m) else 0]
                             for r in p["shots"] for q, c, m, v, x, y, d, ty in [r[:8]]]}
     names = list(data)
     btns = "".join('<button type="button" data-p="%s"%s>%s</button>' % (e(n), ' class="on"' if i == 0 else "", e(n.split(" ", 1)[-1]))

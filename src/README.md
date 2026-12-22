@@ -92,7 +92,8 @@ Pliki w `src/`:
 - ⭐ Gracz meczu (espn.pog — nie oficjalny wybór NBA): Game Score × poprawka na TS% × 1,1 dla zwycięzców, plus wartość w clutchu.
   Karta stoi przed mapą rzutów, ma linijkę „W końcówce” i przycisk do mapy.
 - 🎯 Mapy rzutów: dwóch najlepszych strzelców (gdy obaj z jednej drużyny, dochodzi trzeci z drugiej); niecelne „heave” pominięte.
-  Boisko = połowa parkietu hali gospodarzy (build.map_court, pole `arena` z espn.night); mecz poza halą gospodarzy (np. Puchar NBA)
+  Boisko = połowa parkietu hali gospodarzy aż za koło środkowe, z logo i nazwą hali (build.map_court, pole `arena` z espn.night);
+  rzut zza połowy stoi na dolnej krawędzi z prawdziwą odległością w opisie; mecz poza halą gospodarzy (np. Puchar NBA)
   → ogólny wzór w ich barwach (build.HOME_ARENA). Zagadka ☕ zostaje na ciemnym boisku (parkiet zdradzałby gospodarzy).
 - 📈 Przebieg meczu (`wp`): przy wyrównanej końcówce, dogrywce, comebacku albo załamaniu. Krzywa z plakietkami (⚡ 🏁 📉 🔥),
   pasma serii ≥ 10:0, statystyki przebiegu i słupki kwart (mecz z krzywą nie ma osobnej sekcji „Kwarty”).
