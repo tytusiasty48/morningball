@@ -109,7 +109,7 @@ def vplank(seed=8):
     łączenia na trzech wysokościach, każda deska trochę przesunięta."""
     rng = np.random.default_rng(seed)
     img = np.zeros((H, W, 3), np.float32)
-    base = np.array([226, 172, 112], np.float32)
+    base = np.array([238, 196, 140], np.float32)
     pw = 12 * S
     x, i = 0.0, 0
     while x < W:
@@ -118,7 +118,7 @@ def vplank(seed=8):
         for ya, yb in zip(cuts, cuts[1:]):
             ks = sorted([ya, yb] + ([int(rng.uniform(ya + 30 * S, yb - 30 * S))] if rng.random() < 0.5 else []))
             for y0, y1 in zip(ks, ks[1:]):
-                tone, warm = 1 + rng.normal(0, 0.075), rng.normal(0, 0.02)
+                tone, warm = 1 + rng.normal(0, 0.06), rng.normal(0, 0.02)
                 img[y0:y1, int(x):x1] = base * tone * np.array([1 + warm, 1, 1 - warm * 1.6])
                 img[max(0, y1 - 1):y1, int(x):x1] *= 0.86
         img[:, max(0, x1 - 1):x1] *= 0.9
