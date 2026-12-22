@@ -1558,6 +1558,7 @@ def night(date):
             if L2M_ON:
                 lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))
                 if lm_:
+                    lm_["arena"] = ((sm.get("gameInfo") or {}).get("venue") or {}).get("fullName", "")  # napis na parkiecie
                     g["l2m"] = lm_
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("l2m: %s" % ex)
