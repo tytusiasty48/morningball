@@ -862,6 +862,30 @@ ICONIC = {  # 22.12: hale z charakterystycznym parkietem — tylko ogólne cechy
             "right": "ORLANDO MAGIC", "lower": True, "skew": -12,
             "look": ('font-weight="900" style="font-stretch:75%" font-size="50"', 288, "AndGlyphs"), "circle": False, "logo": "big",
             "hall_color": "#14161c"},
+    # Toronto: czerwone pasy, trumny z drewna z czarną obwódką, ciemniejsze drewno w polu za 3, jasne liście klonu,
+    # czerwone linie, rozstrzelone „RAPTORS”, „WE THE NORTH” i współrzędne hali na pasie; logo z ESPN (białe, na ciemne
+    # tło) przemalowane na czerwono (src/tor_court_logo.png)
+    "TOR": {"band": "#c8102e", "lane": "#c8102e", "lane_op": "0", "lane_line": "#14161c", "line": "#c8102e", "mid": "#c8102e",
+            "lane_ln2": "#c8102e", "acc": "#c8102e", "boundary": "#14161c", "arc_tint": "#8a5a22", "tint_op": ".3", "tint_lane": True,
+            "leaves": "#ecd3a4", "left": "RAPTORS", "right": "RAPTORS", "lower": True, "spaced": True, "circle": False, "logo": "big",
+            "apron": "WE THE NORTH", "apron_small": ("43.6435° N", 880), "hall_color": "#c8102e", "logo_img": "tor_court_logo.png"},
+    # San Antonio: prawie czarne pasy i trumny, białe łuki w trumnach, czarne linie, białe „SPURS” z małym „SAN ANTONIO” obok
+    "SAS": {"band": "#120b18", "lane": "#120b18", "lane_op": "1", "lane_line": "#ffffff", "line": "#14161c", "ft_color": "#ffffff",
+            "left": "SPURS", "right": "SPURS", "lower": True, "side_sub": ("SAN ANTONIO", 200),
+            "look": ('font-weight="900" style="font-stretch:125%" font-size="44"', 200, "AndGlyphs"), "circle": False, "logo": "big",
+            "hall_color": "#14161c", "hall_cut": 2},
+    # Sacramento: czarne pasy, fioletowe trumny z czarnym półkolem, białe linie, „SACRAMENTO” i „SACRAMENTO PROUD”
+    "SAC": {"band": "#1e1c1f", "lane": "#33106e", "lane_op": "1", "ft_fill": "#1e1c1f", "line": "#ffffff", "left": "SACRAMENTO",
+            "right": "SACRAMENTO", "lower": True, "look": ('font-weight="700" style="font-stretch:75%" font-size="46"', 288, "AndGlyphs"),
+            "circle": False, "logo": "big", "apron": "SACRAMENTO PROUD", "apron_look": 'font-weight="800" style="font-stretch:75%" font-size="38"',
+            "hall_colors": ("#c99700", "#111111"), "hall_cut": 2},
+    # Phoenix: prawie czarne pasy z fioletowymi „pikselami”, ciemnofioletowe trumny z pomarańczową obwódką i łukami,
+    # pomarańczowa obwódka boiska, czarne linie, białe pochyłe „SUNS” z małym „PHOENIX” obok
+    "PHX": {"band": "#150a1c", "pixels": ("#150a1c", "#3d2470"), "lane": "#1c1046", "lane_op": "1", "lane_line": "#e56020",
+            "line": "#14161c", "ft_color": "#e56020", "lane_ln2": "#e56020", "ra_color": "#ffffff", "acc": "#e56020",
+            "boundary": "#e56020", "left": "SUNS", "right": "SUNS", "lower": True, "skew": -12, "side_sub": ("PHOENIX", 150),
+            "look": ('font-weight="900" style="font-stretch:100%" font-size="48"', 150, "AndGlyphs"), "circle": False, "logo": "big",
+            "hall_color": "#1a1a22"},
 }
 
 
@@ -929,6 +953,8 @@ def floor_svg(home, arena=""):
                           for z in (40, 150, 350, 460))  # linie stref ławek na pasie
         bb = '<path d="M%.1f,220 V280" stroke="%s" stroke-width="5"/>' % (x0 + sgn * 40, "#24262c")
         rim = '<circle cx="%.1f" cy="250" r="7.5" fill="none" stroke="#f26b21" stroke-width="3.5"/>' % rx
+        if st.get("ft_fill"):  # półkole w trumnie (od strony kosza) wypełnione kolorem (Sacramento)
+            lane += '<path d="M%.1f,190 A60,60 0 0 %d %.1f,310 Z" fill="%s"/>' % (fx, 0 if sgn > 0 else 1, fx, st["ft_fill"])
         return lane + ftc + ra + hashes + arc3(rx, sgn) + bb + rim
     city, nick = st.get("left") or CITY.get(home, home).upper(), st.get("right") or NAMES.get(home, home).upper()
     FONT = 'font-family="MBCourt,Figtree,sans-serif"'
@@ -952,6 +978,17 @@ def floor_svg(home, arena=""):
         return ('<text x="0" y="0" transform="translate(%.1f,250) rotate(%d)" fill="%s" %s font-weight="900" style="font-stretch:75%%" '
                 'font-size="48" text-anchor="middle" dominant-baseline="central" letter-spacing="3"%s>%s</text>'
                 % (x, rot, st.get("txt_fill", T), FONT, (' textLength="460" lengthAdjust="spacingAndGlyphs"' if len(s) * 48 * 0.55 > 460 else ""), e(s)))
+    def side_texts():
+        if not st.get("side_sub"):
+            return txt(city, -30, -90) + txt(nick, 970, 90)
+        sub, sub_len = st["side_sub"]
+        out = txt(city, -22, -90) + txt(nick, 962, 90)
+        sk = (" skewX(%d)" % st["skew"]) if st.get("skew") else ""
+        for x_, z_, rot_ in ((-52, 494, -90), (992, 206, 90)):  # mały napis od zewnątrz, od tego samego miejsca co duży
+            out += ('<text x="0" y="0" transform="translate(%d,%d) rotate(%d)%s" fill="%s" %s font-weight="700" style="font-stretch:100%%" font-size="14" '
+                    'text-anchor="start" dominant-baseline="central" textLength="%d" lengthAdjust="spacing">%s</text>'
+                    % (x_, z_, rot_, sk, st.get("txt_fill", T), FONT, sub_len, e(sub)))
+        return out
     hall = ""  # nazwa hali z ESPN zwykłym tekstem, szeroka gruba czcionka (bez logo sponsora — tego nie podrabiamy)
     if arena:  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
         an = arena.upper()
@@ -1016,6 +1053,15 @@ def floor_svg(home, arena=""):
         fc_ = st["fleur"]
         extra += fleur(440, 520, 0.6, fc_) + fleur(500, 520, 0.6, fc_) + fleur(470, 530, 0.6, fc_)
         extra += "".join(fleur(x_, z_, 1.9, "#b07a45", ".22") for x_ in (100, 840) for z_ in (110, 395))
+    if st.get("leaves"):  # jasne liście klonu w narożnikach pola za 3 (Toronto) — ogólny kształt liścia, rysowany od zera
+        leaf = ("0,-50 8,-35 17,-38 13,-15 30,-30 34,-22 48,-25 42,-8 50,-2 28,14 32,24 4,20 4,45 -4,45 -4,20 -32,24 -28,14 "
+                "-50,-2 -42,-8 -48,-25 -34,-22 -30,-30 -13,-15 -17,-38 -8,-35")
+        for x_, z_, r_, k_ in ((62, 432, -18, 0.95), (100, 455, 25, 0.6), (878, 68, 162, 0.95), (840, 45, 205, 0.6)):
+            extra += '<polygon transform="translate(%d,%d) rotate(%d) scale(%.2f)" points="%s" fill="%s" fill-opacity=".8"/>' % (x_, z_, r_, k_, leaf, st["leaves"])
+    if st.get("apron_small"):  # mały napis na dolnym pasie (np. współrzędne hali)
+        t_, x_ = st["apron_small"]
+        extra += ('<text x="%d" y="523" fill="%s" %s font-weight="800" style="font-stretch:100%%" font-size="15" text-anchor="middle" '
+                  'dominant-baseline="central">%s</text>' % (x_, st.get("apron_fill", "#fff"), FONT, e(t_)))
     def tree(x_, z_, rot_, col):  # choinka z trzech trójkątów (Minnesota)
         return ('<g transform="translate(%.1f,%.1f) rotate(%d)" fill="%s"><polygon points="0,-13 -8,-2 8,-2"/><polygon points="0,-7 -10,6 10,6"/>'
                 '<polygon points="0,0 -12,14 12,14"/></g>' % (x_, z_, rot_, col))
@@ -1049,6 +1095,19 @@ def floor_svg(home, arena=""):
     if st.get("diag"):  # pas przecięty po skosie: lewy-górny i prawy-dolny róg w drugim kolorze
         diag = ('<clipPath id="ap%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#ap%s)">'
                 '<polygon points="-60,-64 560,-64 -60,400" fill="%s"/><polygon points="1000,130 1000,544 380,544" fill="%s"/></g>' % (home, home, st["diag"], st["diag"]))
+    if st.get("pixels"):  # „piksele” zachodu słońca na górnym i dolnym pasie, jaśniejsze ku środkowi (Phoenix)
+        import random
+        rnd = random.Random(7)
+        d0, d1 = [tuple(int(c_[i:i + 2], 16) for i in (1, 3, 5)) for c_ in st["pixels"]]
+        for rows, full in (((-64, -32), False), ((500, 522), True)):
+            for r_, z_ in enumerate(rows):
+                for x_ in range(-60, 1000, 66):
+                    t_ = max(0.0, 1 - abs(x_ + 33 - 470) / (560 if full else 330)) ** 1.4 * (1 - 0.25 * r_) + rnd.uniform(-0.06, 0.06)
+                    t_ = max(0.0, min(1.0, t_))
+                    if t_ < 0.05:
+                        continue
+                    col_ = "#%02x%02x%02x" % tuple(int(a_ + (b_ - a_) * t_) for a_, b_ in zip(d0, d1))
+                    diag += '<rect x="%d" y="%d" width="66" height="%d" fill="%s"/>' % (x_, z_, 32 if z_ < 0 else 22, col_)
     if st.get("apron_poly"):  # wielokąt w drugim kolorze, widoczny tylko na pasach (Milwaukee: kremowy dół)
         pts_, col_ = st["apron_poly"]
         diag += ('<clipPath id="ap3%s"><path d="M-60,-64 H1000 V544 H-60 Z M0,0 V500 H940 V0 Z" clip-rule="evenodd"/></clipPath>'
@@ -1075,7 +1134,11 @@ def floor_svg(home, arena=""):
         for sgn_, x0_ in ((1, 0), (-1, 940)):
             rx_ = x0_ + sgn_ * 52.5
             pts = " ".join("%.1f,%.1f" % (rx_ + sgn_ * 237.5 * math.cos(-a3 + 2 * a3 * k / 40), 250 + 237.5 * math.sin(-a3 + 2 * a3 * k / 40)) for k in range(41))
-            tint += '<polygon points="%.1f,30 %s %.1f,470" fill="%s" fill-opacity=".22"/>' % (x0_, pts, x0_, st["arc_tint"])
+            if st.get("tint_lane"):  # trumna zostaje jasna (Toronto)
+                tint += ('<path d="M%.1f,30 L%s L%.1f,470 Z M%.1f,170 h190 v160 h-190 Z" fill="%s" fill-opacity="%s" fill-rule="evenodd"/>'
+                         % (x0_, pts.replace(" ", " L"), x0_, x0_ if sgn_ > 0 else x0_ - 190, st["arc_tint"], st.get("tint_op", ".22")))
+            else:
+                tint += '<polygon points="%.1f,30 %s %.1f,470" fill="%s" fill-opacity="%s"/>' % (x0_, pts, x0_, st["arc_tint"], st.get("tint_op", ".22"))
     sky = ""
     if st.get("skyline") == "mountains":  # sylwetka gór (ogólna), w tonie drewna
         sky = ('<polygon points="300,500 410,420 440,440 520,380 560,410 600,395 640,430 690,410 740,500" fill="#8a5a28" fill-opacity=".18"/>'
@@ -1094,7 +1157,7 @@ def floor_svg(home, arena=""):
             + '<path d="M470,0 V500" stroke="%s" stroke-width="3"/>' % st.get("mid", ln)
             + ('<circle cx="470" cy="250" r="60" fill="%s" fill-opacity=".9" stroke="%s" stroke-width="3"/>' % (B, ln) if st.get("circle", True) else "")
             + '<rect x="0" y="0" width="940" height="500" fill="none" stroke="%s" stroke-width="4"/>' % st.get("boundary", T)
-            + txt(city, -30, -90) + txt(nick, 970, 90) + hall + extra
+            + side_texts() + hall + extra
             + mb_mark(470 - 29 * 60 / 115, -61, 58, home))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
 
 
