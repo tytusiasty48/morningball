@@ -74,20 +74,35 @@ def logo(t, cls="lg"):  # przezroczyste PNG ESPN (wersja na ciemne tło), osadzo
 
 
 def with_wood(h):
-    """⏱️ tekstura parkietu tablicy trenera (src/wood.jpg, ~90 KB) — tylko gdy na stronie jest sekcja Ostatnie 2 minuty."""
-    if 'class="blk l2"' not in h:
-        return h
+    """Drewno parkietów (src/wood.jpg i tekstury hal) raz na stronę jako wspólne wzory SVG #mbtx-* (tablica ⏱️ i mapy 🎯)
+    + czcionka napisów na parkiecie. Tylko gdy na stronie jest jakiś parkiet."""
     import base64
-    uri = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(HERE, "wood.jpg"), "rb").read()).decode()
-    css = ".l2b{background:url(%s) 0 0/100%% 100%% no-repeat}" % uri
+    # można wołać wielokrotnie: najpierw usuń to, co dodało poprzednie wywołanie
+    h = re.sub(r'<style id="wood">.*?</style>', "", h, flags=re.S)
+    h = re.sub(r'<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><pattern id="mbtx-.*?</defs></svg>',
+               "", h, flags=re.S)
+    # tablica ⏱️: drewno jako pierwszy element jej rysunku
+    def l2(m):
+        return m.group(0) + '<rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>' % (m.group(1) or "wood")
+    h = re.sub(r'<div class="l2b(?: tx-([a-z]+))?"><svg viewBox="-60 -64 1060 608"[^>]*>(?!<rect x="-60" y="-64" width="1060" height="608" fill="url\(#mbtx-)', l2, h)
+    used = sorted(set(re.findall(r'url\(#mbtx-([a-z]+)\)', h)))
+    if not used:
+        return h
+    defs = ""
+    for tx in used:
+        p_ = os.path.join(HERE, tx + ".jpg")
+        if not os.path.exists(p_):
+            p_ = os.path.join(HERE, "wood.jpg")
+        defs += ('<pattern id="mbtx-%s" patternUnits="userSpaceOnUse" x="-60" y="-64" width="1060" height="608">'
+                 '<image href="data:image/jpeg;base64,%s" width="1060" height="608" preserveAspectRatio="none"/></pattern>'
+                 % (tx, base64.b64encode(open(p_, "rb").read()).decode()))
+    svg = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>%s</defs></svg>' % defs
+    h = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + svg, h, count=1)
+    css = ""
     fnt = os.path.join(HERE, "archivo-court.woff2")  # Archivo (SIL OFL 1.1, src/archivo-OFL.txt): tylko znaki ASCII, grubości 700–900
     if os.path.exists(fnt):
         css += ('@font-face{font-family:"MBCourt";src:url(data:font/woff2;base64,%s) format("woff2");font-weight:700 900;font-stretch:62%% 125%%}'
                 % base64.b64encode(open(fnt, "rb").read()).decode())
-    for tx in sorted(set(re.findall(r'class="l2b tx-([a-z]+)"', h))):  # osobne tekstury hal (np. mozaika Celtics), tylko gdy potrzebne
-        p_ = os.path.join(HERE, tx + ".jpg")
-        if os.path.exists(p_):
-            css += ".l2b.tx-%s{background-image:url(data:image/jpeg;base64,%s)}" % (tx, base64.b64encode(open(p_, "rb").read()).decode())
     return h.replace("</head>", '<style id="wood">' + css + '</style></head>', 1)
 
 
@@ -934,7 +949,48 @@ def mb_mark(x, y, h, uid="m", font='font-family="MBCourt,Figtree,sans-serif"'):
             % (x, y, k, uid, uid, font))
 
 
-def floor_svg(home, arena=""):
+# zwykła hala każdej drużyny (nazwy jak w ESPN); gdy mecz jest gdzie indziej (np. Puchar NBA, mecze za granicą),
+# parkiet nie udaje hali gospodarzy — ogólny wzór w ich barwach z prawdziwą nazwą miejsca
+HOME_ARENA = {"ATL": "State Farm Arena", "BOS": "TD Garden", "BKN": "Barclays Center", "CHA": "Spectrum Center", "CHI": "United Center",
+              "CLE": "Rocket Arena", "DAL": "American Airlines Center", "DEN": "Ball Arena", "DET": "Little Caesars Arena",
+              "GSW": "Chase Center", "HOU": "Toyota Center", "IND": "Gainbridge Fieldhouse", "LAC": "Intuit Dome",
+              "LAL": "Crypto.com Arena", "MEM": "FedExForum", "MIA": "Kaseya Center", "MIL": "Fiserv Forum", "MIN": "Target Center",
+              "NOP": "Smoothie King Center", "NYK": "Madison Square Garden", "OKC": "Paycom Center", "ORL": "Kia Center",
+              "PHI": "Xfinity Mobile Arena", "PHX": "Mortgage Matchup Center", "POR": "Moda Center", "SAC": "Golden 1 Center",
+              "SAS": "Frost Bank Center", "TOR": "Scotiabank Arena", "UTA": "Delta Center", "WAS": "Capital One Arena"}
+
+
+def home_hall(home, arena):
+    """Czy mecz jest w zwykłej hali gospodarzy (brak nazwy hali = tak)."""
+    n_ = lambda a: re.sub(r"\s*\([^)]*\)", "", a or "").strip().lower()
+    return not arena or home not in HOME_ARENA or n_(arena) == n_(HOME_ARENA[home])
+
+
+def floor_tex(home, arena=""):
+    st = ICONIC.get(home, {}) if home_hall(home, arena) else {}
+    return st["tex"] if st.get("tex") and os.path.exists(os.path.join(HERE, st["tex"] + ".jpg")) else "wood"
+
+
+def uniq_ids(svg, suf):
+    """Własne id w kopii wzoru (ta sama hala bywa na stronie kilka razy: tablica ⏱️ i mapy rzutów)."""
+    ids = set(re.findall(r'id="([^"]+)"', svg))
+    for i_ in sorted(ids, key=len, reverse=True):
+        svg = svg.replace('id="%s"' % i_, 'id="%s%s"' % (i_, suf)).replace("url(#%s)" % i_, "url(#%s%s)" % (i_, suf))
+    return svg
+
+
+def map_court(g, k):
+    """🎯 Boisko mapy rzutów = połowa parkietu hali gospodarzy (lewy kosz, obrócony: linia końcowa u góry, pas z napisem
+    drużyny za nią). Obręcz w (0,0) jak w danych rzutów. Drewno z wspólnego wzoru #mbtx-* (with_wood). Zwraca viewBox i treść."""
+    h_ = g["home"]["t"]
+    ar = g.get("arena", "")
+    body = ('<g transform="matrix(0,1,-1,0,250,-52.5)"><rect x="-60" y="-64" width="1060" height="608" fill="url(#mbtx-%s)"/>%s</g>'
+            % (floor_tex(h_, ar), uniq_ids(floor_svg(h_, ar, "map"), "m%d" % k)))
+    body += '<circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff7a3d" stroke-width="2.5" opacity="0"/>'  # punkt odniesienia dla shot.js
+    return "-294 -112.5 588 432.5", body
+
+
+def floor_svg(home, arena="", part="full"):
     """Własny wzór parkietu w barwach gospodarzy (całe boisko poziomo, 1/10 stopy): jasny klon, trumny i pasy za liniami
     końcowymi w kolorze drużyny, na pasach miasto i nazwa, w kole środkowym logo (to samo co w nagłówku strony).
     Bez logotypów sponsorów, ligi i hali."""
@@ -943,7 +999,9 @@ def floor_svg(home, arena=""):
     c1, c2 = C.get(home, ("#1d428a", "#ffffff"))[:2]
     B = ICONIC.get(home, {}).get("band") or _darken(c1 if lum(c1) < 0.75 else c2)
     T = "#ffffff"
-    st = ICONIC.get(home, {})
+    st = ICONIC.get(home, {}) if home_hall(home, arena) else {}
+    if not st:
+        B = _darken(c1 if lum(c1) < 0.75 else c2)
     ln = st.get("line", "#24262c")
 
     def arc3(rx, sgn):  # linia za 3: proste w narożnikach + łuk r = 23,75 stopy wokół obręczy
@@ -1025,7 +1083,7 @@ def floor_svg(home, arena=""):
                     % (x_, z_, rot_, sk, st.get("txt_fill", T), FONT, sub_len, e(sub)))
         return out
     hall = ""  # nazwa hali z ESPN zwykłym tekstem, szeroka gruba czcionka (bez logo sponsora — tego nie podrabiamy)
-    if arena:  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
+    if arena and part == "full":  # w kolorze zbliżonym do napisu w hali; dłuższe nazwy w dwóch linijkach, żeby nie wchodziły na linię za 3
         an = arena.upper()
         ws = an.split()
         if len(an) > 11 and len(ws) > 1 and not st.get("hall_one"):
@@ -1044,7 +1102,7 @@ def floor_svg(home, arena=""):
                          'text-anchor="middle" dominant-baseline="central" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>'
                          % (x_, z_ + (k - (len(lines) - 1) / 2) * (fs_ + 4), hc, FONT, fs_, min(175.0, len(l_) * fs_ * 0.8), e(l_)))
     extra = ""
-    if st.get("apron"):  # napis na pasie pod boiskiem (Boston: 6)
+    if st.get("apron") and part == "full":  # napis na pasie pod boiskiem (Boston: 6); na mapie rzutów byłby ucięty
         extra += ('<text x="0" y="0" transform="translate(470,523)%s" fill="%s" %s %s text-anchor="middle" '
                   'dominant-baseline="central"%s>%s</text>' % ((" skewX(%d)" % st["skew"]) if st.get("skew") else "", st.get("apron_fill", "#fff"), FONT,
                                                               st.get("apron_look", 'font-weight="900" style="font-stretch:80%" font-size="40"'),
@@ -1067,7 +1125,7 @@ def floor_svg(home, arena=""):
     for cx0, cz0, R0, n_, col_, ro_ in st.get("star_rings", ()):  # małe kręgi gwiazdek na drewnie (Filadelfia: 13 gwiazd)
         extra += "".join(star5(cx0 + R0 * math.cos(-math.pi / 2 + 2 * math.pi * k / n_), cz0 + R0 * math.sin(-math.pi / 2 + 2 * math.pi * k / n_), ro_, col_)
                          for k in range(n_))
-    if st.get("star_ring"):  # gwiazdki wokół logo (np. 17 tytułów Lakers)
+    if st.get("star_ring") and part == "full":  # gwiazdki wokół logo (na mapie rzutów byłyby ucięte) (np. 17 tytułów Lakers)
         n_, sc_ = st["star_ring"]
         for k in range(n_):
             a0_ = -math.pi / 2 + (2 * math.pi) * (k + 0.5) / n_
@@ -1096,7 +1154,7 @@ def floor_svg(home, arena=""):
     for t_, x_, z_, col_, fs_, sk_ in st.get("court_words", ()):  # małe napisy na drewnie (zwykły tekst)
         extra += ('<text x="0" y="0" transform="translate(%d,%d) skewX(%d)" fill="%s" %s font-weight="900" style="font-stretch:100%%" font-size="%d" '
                   'text-anchor="middle" dominant-baseline="central">%s</text>' % (x_, z_, sk_, col_, FONT, fs_, e(t_)))
-    if st.get("apron_small"):  # mały napis na dolnym pasie (np. współrzędne hali)
+    if st.get("apron_small") and part == "full":  # mały napis na dolnym pasie (np. współrzędne hali)
         t_, x_ = st["apron_small"]
         extra += ('<text x="%d" y="523" fill="%s" %s font-weight="800" style="font-stretch:100%%" font-size="15" text-anchor="middle" '
                   'dominant-baseline="central">%s</text>' % (x_, st.get("apron_fill", "#fff"), FONT, e(t_)))
@@ -1106,7 +1164,7 @@ def floor_svg(home, arena=""):
     if st.get("trees"):  # trzy choinki na pasach za liniami końcowymi (nad napisem) i jedna przed napisem na dolnym pasie
         for z_ in (128, 158, 188):
             extra += tree(-30, z_, -90, st["trees"]) + tree(970, z_, 90, st["trees"])
-        if st.get("apron"):
+        if st.get("apron") and part == "full":
             extra += tree(470 - len(st["apron"]) * 13 - 22, 518, 0, st["trees"])
     if st.get("memph"):  # dolny pas: powtarzany wzór z pionowych i poziomych kresek (Memphis)
         c1_, c2_ = st["memph"]
@@ -1470,6 +1528,17 @@ def shot_colors(t):
     return c3, c2
 
 
+def shot_colors_floor(t):
+    """To samo na jasnym parkiecie: za 3 ciemny kolor drużyny (jasny zastępuje drugi kolor albo grafit), za 2 jak na
+    ciemnym boisku (jasne kropki odcina od drewna ciemny pierścień i biała obwódka)."""
+    c3, c2 = shot_colors(t)
+    if lum(c3) > 0.42:
+        c3 = next((c for c in C[t][:2] if lum(c) <= 0.42), "#14161c")
+    if c2.lower() == c3.lower():
+        c2 = "#ffffff"
+    return c3, c2
+
+
 RIM_TYPES = ("layup", "dunk", "finger roll", "tip", "putback", "alley oop")
 
 
@@ -1620,24 +1689,35 @@ def map_players(g):
     return sc
 
 
+MAP_FLOOR = True  # 22.12: mapy rzutów na parkiecie hali gospodarzy
+_MAPK = 0
+
+
 def shotchart(g):
     sc = map_players(g)
     if not sc:
         return ""
+    fl = MAP_FLOOR and g.get("home", {}).get("t") in C
     data = {}
     for name, p in sc.items():
-        c3, c2 = shot_colors(p["t"])
+        c3, c2 = shot_colors_floor(p["t"]) if fl else shot_colors(p["t"])
         data[name] = {"t": p["t"], "pts": p["pts"], "ft": p["ft"], "c3": c3, "c2": c2,
                       "s": [[q, c, m, v, x, y, d, pl_type(ty), shot_zone(v, d, ty), 1 if (len(r) > 8 and r[8] and m) else 0]
                             for r in p["shots"] for q, c, m, v, x, y, d, ty in [r[:8]]]}
     names = list(data)
     btns = "".join('<button type="button" data-p="%s"%s>%s</button>' % (e(n), ' class="on"' if i == 0 else "", e(n.split(" ", 1)[-1]))
                    for i, n in enumerate(names))
-    # boisko: jednostki NBA (1/10 stopy), kosz w (0,0); widok od linii końcowej do ~32 stóp
+    # boisko: jednostki NBA (1/10 stopy), kosz w (0,0); widok od linii końcowej do ~32 stóp; parkiet hali gospodarzy
+    # (MAP_FLOOR), a gdy go nie ma — ciemne boisko jak w zagadce
+    global _MAPK
+    _MAPK += 1
+    vb, crt = "-250 -47.5 500 367.5", COURT
+    if fl:
+        vb, crt = map_court(g, _MAPK)
 
     return f'''<div class="blk shot" data-shots='{e(json.dumps(data, ensure_ascii=False))}'>
 <h4>Mapa rzutów <small>▶ odtwarza rzuty po kolei</small></h4><div class="sbtn">{btns}<button type="button" class="rp" aria-label="Odtwórz animację">▶ Odtwórz</button></div>
-<div class="sgrid"><svg viewBox="-250 -47.5 500 367.5" class="court" role="img" aria-label="Mapa rzutów">{COURT}<g class="dots"></g><g class="fly"></g></svg>
+<div class="sgrid"><svg viewBox="{vb}" class="court{' fl' if fl else ''}" role="img" aria-label="Mapa rzutów">{crt}<g class="dots"></g><g class="fly"></g></svg>
 <div class="spanel"><div class="snm"></div><div class="sbig"><div><b class="v-pts">0</b><small>PTS</small></div><div><b class="v-fg">0/0</b><small>FG</small></div><div><b class="v-3p">0/0</b><small>3PT</small></div><div><b class="v-ft">0/0</b><small>FT</small></div></div>
 <div class="zones"></div><div class="tick"></div>
 <div class="leg"><span><i class="m2"></i>celny za 2</span><span><i class="m3"></i>celny za 3</span><span><i class="mx">×</i>pudło</span></div></div></div></div>'''
@@ -1940,7 +2020,7 @@ main{{max-width:720px;margin:auto;padding:0}}
 .zn.hot .zb i{{background:linear-gradient(90deg,#3d6bff,#ffb03d)}}.zn.cold .zb i{{background:#5b6475}}.zn em{{font-style:normal;color:#ffb03d;margin-left:4px}}.zn.cold em{{color:#7cc4ff}}
 .tick{{min-height:36px;font-size:12px;color:#c5ccd8;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}}.tick b{{color:#fff}}
 .leg{{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-top:6px;flex-wrap:wrap}}.leg i{{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;font-style:normal}}
-.leg .m2{{background:#3d6bff}}.leg .m3{{background:#7cc4ff}}.leg .mx{{width:auto;height:auto;color:#c5ccd8;font-weight:700}}
+.flr .leg i:not(.mx){{box-shadow:0 0 0 2px #fff}}.leg .m2{{background:#3d6bff}}.leg .m3{{background:#7cc4ff}}.leg .mx{{width:auto;height:auto;color:#c5ccd8;font-weight:700}}
 .court .d{{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.6,.5,1) both}}
 @keyframes pop{{from{{transform:scale(0);opacity:0}}to{{transform:scale(1);opacity:1}}}}
 .court .ring{{transform-box:fill-box;transform-origin:center;animation:ring .7s ease-out both}}@keyframes ring{{from{{transform:scale(.4);opacity:.9}}to{{transform:scale(2.6);opacity:0}}}}

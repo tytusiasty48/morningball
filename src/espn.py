@@ -1539,6 +1539,7 @@ def night(date):
             g["_df_c"] = [c for c in cs_ if c["score"]]
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("df: %s" % ex)
+        g["arena"] = ((sm.get("gameInfo") or {}).get("venue") or {}).get("fullName", "")  # hala (parkiet na mapach rzutów)
         try:  # ⏱️ ostatnie 2 minuty (włączone 22.12): wyrównane końcówki akcja po akcji
             if L2M_ON:
                 lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))

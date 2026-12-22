@@ -6,7 +6,7 @@ function q(n){return n<=4?"Q"+n:(n===5?"OT":"OT"+(n-4))}
 function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2}
 document.querySelectorAll(".shot").forEach(function(box){
  var D=JSON.parse(box.getAttribute("data-shots")),cur=Object.keys(D)[0],timer=null,raf=null,run=0;
- var dots=box.querySelector(".dots"),fly=box.querySelector(".fly"),tick=box.querySelector(".tick");
+ var dots=box.querySelector(".dots"),fly=box.querySelector(".fly"),tick=box.querySelector(".tick"),FLR=!!box.querySelector(".court.fl");if(FLR)box.classList.add("flr");  /* parkiet hali: kropki z białą obwódką */
  function zonesHTML(st){var L=[["rim","AT THE RIM"],["mid","PAINT & MID-RANGE"],["3p","3PT"]];return L.map(function(z){var a=st[z[0]],p=a[1]?a[0]/a[1]:0,cls=a[1]>=4&&p>=.5?"hot":(a[1]>=4&&p<=.25?"cold":""),tag=cls==="hot"?"<em>HOT</em>":(cls==="cold"?"<em>COLD</em>":"");
   return '<div class="zn '+cls+'"><div><span>'+z[1]+tag+'</span><span>'+a[0]+'/'+a[1]+(a[1]?' · '+Math.round(p*100)+'%':'')+'</span></div><div class="zb"><i style="width:'+Math.round(p*100)+'%"></i></div></div>'}).join("")}
  function stats(P){var st={rim:[0,0],mid:[0,0],"3p":[0,0]},fg=[0,0],tp=[0,0];P.s.forEach(function(s){var z=zone(s);st[z][1]++;fg[1]++;if(s[3]===3)tp[1]++;if(s[2]){st[z][0]++;fg[0]++;if(s[3]===3)tp[0]++}});
@@ -21,8 +21,10 @@ document.querySelectorAll(".shot").forEach(function(box){
   fly.insertBefore(g,fly.firstChild);return g}
  function mark(s,P){var x=s[4],y=s[5],g=el("g",{"class":"d"});
   if(s[2]&&s[9])g.appendChild(el("circle",{cx:x,cy:y,r:15,fill:"none",stroke:s[3]===3?P.c3:P.c2,"stroke-width":2}));
-  if(s[2])g.appendChild(el("circle",{cx:x,cy:y,r:9.5,fill:s[3]===3?P.c3:P.c2,stroke:"#0b0d12","stroke-width":2.2}));
-  else g.appendChild(el("path",{d:"M"+(x-7)+","+(y-7)+"L"+(x+7)+","+(y+7)+"M"+(x+7)+","+(y-7)+"L"+(x-7)+","+(y+7),stroke:"#c5ccd8","stroke-width":3,"stroke-linecap":"round"}));
+  var xd="M"+(x-7)+","+(y-7)+"L"+(x+7)+","+(y+7)+"M"+(x+7)+","+(y-7)+"L"+(x-7)+","+(y+7);
+  if(s[2]){if(FLR)g.appendChild(el("circle",{cx:x,cy:y,r:12,fill:"#fff"}));g.appendChild(el("circle",{cx:x,cy:y,r:9.5,fill:s[3]===3?P.c3:P.c2,stroke:"#0b0d12","stroke-width":2.2}))}
+  else if(FLR){g.appendChild(el("path",{d:xd,stroke:"#fff","stroke-width":7,"stroke-linecap":"round"}));g.appendChild(el("path",{d:xd,stroke:"#1b2230","stroke-width":3.4,"stroke-linecap":"round"}))}
+  else g.appendChild(el("path",{d:xd,stroke:"#c5ccd8","stroke-width":3,"stroke-linecap":"round"}));
   dots.appendChild(g)}
  function say(s,i,n,res){tick.innerHTML='<span class="cnt">'+i+'/'+n+'</span><b>'+q(s[0])+' '+s[1]+'</b> · '+s[6]+' ft · '+s[7]+(res?' · '+(s[2]?"<b style='color:#7cc4ff'>celny</b>"+(s[9]?" · <b>AND ONE</b>":""):"pudło"):'')}
  function ball(){var g=el("g",{});g.appendChild(el("ellipse",{"class":"sh",rx:9,ry:4,fill:"#000",opacity:.45}));
