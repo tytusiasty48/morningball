@@ -501,6 +501,112 @@ def astnet(g):
             'niebieskie to podania do niego.</p></div>' % ("".join(tabs), "".join(panes)))
 
 
+def l2m(g):
+    """⏱️ Ostatnie 2 minuty (prototyp 22.12): końcówka wyrównanego meczu akcja po akcji (espn.l2m — tylko play-by-play ESPN)
+    + tablica trenera: prawdziwe miejsca rzutów z tych 2 minut, ponumerowane jak na liście. Dotknięcie akcji albo kółka
+    zaznacza oba i pokazuje czas i wynik; „▶ Odtwórz” przechodzi przez końcówkę po kolei."""
+    import math
+    L = g.get("l2m")
+    if not L or not L.get("rows"):
+        return ""
+    A, H = g["away"]["t"], g["home"]["t"]
+    ca, ch = pairv(A, H)
+    col = {A: ca, H: ch}
+    tx = lambda c: "#ffffff" if lum(c) < 0.55 else "#0b0d12"
+    q = L["q"]
+    per = "4. kwarty" if q == 4 else ("dogrywki" if q == 5 else "%d. dogrywki" % (q - 4))
+    a0, h0 = L["start"]
+    lead = lambda a_, h_: ("remis" if a_ == h_ else "%s +%d" % (NAMES[A] if a_ > h_ else NAMES[H], abs(a_ - h_)))
+    facts = ['2:00 przed końcem %s: <b>%d:%d</b> (%s)' % (per, a0, h0, lead(a0, h0))]
+    if L.get("lc"):
+        facts.append("zmiany prowadzenia: <b>%d</b>" % L["lc"])
+    if L.get("ties"):
+        facts.append("remisy: <b>%d</b>" % L["ties"])
+    fa, fh = L["final"]
+    wt = A if fa > fh else H
+    if L.get("lead_all"):
+        facts.append("%s prowadzili przez całe 2 minuty" % NAMES[wt])
+    # tablica trenera: rzuty z gry ze współrzędnymi (układ jak mapa rzutów: 1/10 stopy, kosz = 0,0)
+    dots, sk = [], {}
+    for k, r in enumerate(L["rows"]):
+        if r[7]:
+            x, y = (r[7][0] - 25) * 10.0, r[7][1] * 10.0 - 2
+            dots.append([k, max(-238.0, min(238.0, x)), max(-32.0, min(268.0, y)), r[1], r[7][2], r[7][3]])
+            sk[k] = len(dots)
+    for _ in range(60):  # rozsuń nachodzące kółka (np. kilka dwutaktów spod kosza)
+        for i_ in range(len(dots)):
+            for j_ in range(i_ + 1, len(dots)):
+                p_, o_ = dots[i_], dots[j_]
+                dx, dy = o_[1] - p_[1], o_[2] - p_[2]
+                d = math.hypot(dx, dy) or 0.01
+                if d < 30:
+                    f = (30 - d) / 2
+                    ux, uy = (dx / d, dy / d) if d > 0.02 else (1.0, 0.0)
+                    p_[1] -= ux * f; p_[2] -= uy * f; o_[1] += ux * f; o_[2] += uy * f
+    court = ('<rect x="-250" y="-47.5" width="500" height="330" fill="#16251f"/>'
+             '<g fill="none" stroke="#e9efe9" stroke-opacity=".5" stroke-width="2.2" stroke-linecap="round">'
+             '<path d="M-250,-47.5 H250"/><rect x="-80" y="-47.5" width="160" height="190"/>'
+             '<path d="M-60,142.5 A60,60 0 0 0 60,142.5"/><path d="M-60,142.5 A60,60 0 0 1 60,142.5" stroke-dasharray="7 8"/>'
+             '<path d="M-220,-47.5 V89.5 A237.5,237.5 0 0 0 220,89.5 V-47.5"/><path d="M-40,0 A40,40 0 0 0 40,0"/>'
+             '<path d="M-30,-7.5 H30" stroke-width="3.5"/></g><circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff8a4c" stroke-width="2.5"/>')
+    dsv = "".join('<g class="l2p%s" data-k="%d"><circle cx="%.1f" cy="%.1f" r="13.5" fill="%s" stroke="%s" stroke-width="%s"/>'
+                  '<text x="%.1f" y="%.1f" fill="%s">%d</text></g>'
+                  % (" m" if m else "", k, x, y, col.get(t_, "#8c97a8") if m else "#16251f", "#0b0d12" if m else col.get(t_, "#8c97a8"),
+                     "2" if m else "3", x, y + 0.5, tx(col.get(t_, "#8c97a8")) if m else col.get(t_, "#8c97a8"), sk[k])
+                  for k, x, y, t_, m, v in dots)
+    items, pa, ph = [], a0, h0
+    for k, r in enumerate(L["rows"]):
+        sec_, t_, kind, icon, txt, a_, h_, shot, extra = r
+        if kind == "to":
+            txt = "czas: %s" % NAMES.get(t_, t_)
+        elif kind == "rev" and t_ and "challenge" in txt:
+            txt = txt.replace("challenge trenera", "challenge trenera (%s)" % NAMES.get(t_, t_), 1)
+        sub = [extra] if extra else []
+        if L.get("good") == k:
+            sub.append("⭐ od tej akcji %s prowadzili do końca" % NAMES[wt])
+        sa = '<b style="color:%s">%d</b>' % (col[A], a_) if a_ != pa else str(a_)
+        sh_ = '<b style="color:%s">%d</b>' % (col[H], h_) if h_ != ph else str(h_)
+        badge = ('<i class="l2n%s" style="--c:%s;--t:%s">%d</i>' % (" m" if shot[2] else "", col.get(t_, "#8c97a8"), tx(col.get(t_, "#8c97a8")), sk[k])) if k in sk else ""
+        items.append('<li class="l2r%s%s" data-k="%d" data-c="%s" data-s="%d:%d"><time>%s</time><i class="l2d" style="background:%s"></i>'
+                     '<span class="l2i">%s</span><span class="l2t">%s%s%s</span><span class="l2s">%s:%s</span></li>'
+                     % (" gd" if L.get("good") == k else "", " q" if kind in ("to", "rev") else "", k, espn_clk(sec_), a_, h_,
+                        espn_clk(sec_), col.get(t_, "#3a4354") if t_ else "#3a4354", icon, badge, e(txt),
+                        ("<small>%s</small>" % e(" · ".join(sub))) if sub else "", sa, sh_))
+        pa, ph = a_, h_
+    items.append('<li class="l2r l2e" data-k="-1" data-c="0:00" data-s="%d:%d"><time>0:00</time><i class="l2d"></i><span class="l2i">🏁</span>'
+                 '<span class="l2t">Koniec%s · wygrywają <b>%s</b></span><span class="l2s">%d:%d</span></li>'
+                 % (fa, fh, " dogrywki" if q > 4 else " meczu", e(NAMES[wt]), fa, fh))
+    arch = ""
+    ar = L.get("arch") or {}
+    rows_a = []
+    for t_ in (A, H):
+        x = ar.get(t_) or {}
+        if x.get("top"):
+            rows_a.append('<div><b style="color:%s">%s</b> <span>(%d %s)</span>: %s</div>'
+                          % (col[t_], e(NAMES[t_]), x.get("games", 0), _pl(x.get("games", 0), "taka końcówka", "takie końcówki", "takich końcówek"),
+                             ", ".join("%s <b>%d/%d</b>" % (e(n.split(" ", 1)[-1] if " " in n else n), m, a_) for n, a_, m in x["top"])))
+    if rows_a:
+        since = next((ar[t_].get("since") for t_ in (A, H) if ar.get(t_)), "") or ""
+        sd = ("%d.%s" % (int(since[8:10]), since[5:7])) if len(since) == 10 else ""
+        arch = ('<div class="l2a"><h5>Kto bierze ostatnie rzuty w tym sezonie</h5>%s<p>Celne/oddane rzuty z gry w ostatnich 2 minutach '
+                'wyrównanych meczów, od %s, bez tego meczu (archiwum MorningBall).</p></div>' % ("".join(rows_a), sd))
+    return ('<div class="blk l2" data-a="%d:%d"><p class="l2h">%s</p>'
+            '<div class="l2b"><svg viewBox="-250 -47.5 500 330" role="img" aria-label="Tablica trenera: miejsca rzutów z ostatnich 2 minut">%s%s</svg>'
+            '<div class="l2sb"><time>2:00</time><span>%d:%d</span></div><button type="button" class="l2go">▶ Odtwórz końcówkę</button></div>'
+            '<div class="l2cap"></div><ol class="l2l">%s</ol>%s'
+            '<p class="wpn">Wszystko z play-by-play ESPN: kolejność, czas, wynik, zawodnicy i miejsca rzutów (wypełnione kółko = celny, '
+            'puste = pudło; numer jak na liście; rzuty obu drużyn na jednym koszu). Wyrównana końcówka: w ostatnich 2 minutach różnica '
+            'w którymś momencie najwyżej 5 pkt. '
+            'Dotknij akcji albo kółka.</p></div>'
+            % (a0, h0, " · ".join(facts), court, dsv, a0, h0, "".join(items), arch))
+
+
+def espn_clk(sec):
+    if sec >= 60 or sec == int(sec):
+        return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
+    return ("0:%04.1f" % sec).replace(".", ",")
+
+
 WOOD = ("#c48a52", "#b97e47", "#cd9560")  # własne odcienie parkietu (nie kopiujemy prawdziwych parkietów)
 
 
@@ -954,6 +1060,7 @@ def card(g):
  {'<div class="clips">' + clips + '</div>' if clips else ''}
  {fullh}
  {sec("wp", "📈", "Przebieg meczu", cv)}
+ {sec("l2m", "⏱️", "Ostatnie 2 minuty", l2m(g))}
  {"" if cv else sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
@@ -1209,7 +1316,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.62;transition:opacity .15s}}.anj{{font:900 10px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3.2px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.62;transition:opacity .15s}}.anj{{font:900 10px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3.2px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.l2h{{font-size:13px;line-height:1.5;color:#c5ccd8;margin:0 0 8px}}.l2h b{{color:#fff}}.l2b{{position:relative}}.l2b svg{{display:block;width:100%;height:auto;cursor:pointer}}.l2p text{{font:900 14px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.l2p{{transition:opacity .15s}}.l2.f .l2p{{opacity:.2}}.l2.f .l2p.on{{opacity:1}}.l2p.on circle{{stroke:#fff;stroke-width:4}}.l2sb{{position:absolute;right:8px;top:8px;display:flex;gap:8px;align-items:center;background:rgba(11,13,18,.85);border:1px solid var(--line);padding:3px 9px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#fff;pointer-events:none}}.l2sb time{{color:#ffd84d}}.l2go{{position:absolute;left:8px;top:8px;font:700 12px Figtree,sans-serif;color:#eef1f6;background:rgba(29,35,48,.92);border:1px solid var(--line);padding:5px 9px;cursor:pointer}}.l2cap{{min-height:40px;margin-top:6px;padding:7px 9px;background:#151b27;font-size:13.5px;line-height:1.4;color:#eef1f6}}.l2cap:empty{{display:none}}.l2cap small{{display:block;font-size:12px;color:#8b93a3}}.l2cap .l2n{{vertical-align:0}}.l2l{{list-style:none;margin:10px 0 0;padding:0}}.l2r{{display:grid;grid-template-columns:46px 4px 22px minmax(0,1fr) auto;gap:0 7px;align-items:start;padding:6px 4px;border-bottom:1px solid #1f2633;font-size:13.5px;line-height:1.4;color:#c5ccd8;cursor:pointer}}.l2r time{{font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}}.l2d{{align-self:stretch;width:4px;font-style:normal}}.l2i{{text-align:center}}.l2t small{{display:block;font-size:12px;color:#8b93a3}}.l2s{{font-weight:700;font-variant-numeric:tabular-nums;color:#8b93a3;white-space:nowrap}}.l2s b{{font-weight:900}}.l2r.q{{font-size:12.5px;color:#8b93a3;padding:4px}}.l2r.gd{{background:rgba(255,216,77,.07)}}.l2r.gd small{{color:#ffd84d}}.l2r.on{{background:#243047}}.l2r.l2e{{cursor:default;color:#fff;border-bottom:0}}.l2r.l2e .l2s{{color:#fff;font-weight:900}}.l2n{{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:5px;font:900 11px Figtree,sans-serif;font-style:normal;color:var(--c);border:2px solid var(--c);vertical-align:1px;border-radius:50%!important;box-sizing:border-box}}.l2n.m{{background:var(--c);color:var(--t)}}.l2a{{margin-top:12px;padding:10px;background:#151b27;font-size:13px;line-height:1.45;color:#c5ccd8}}.l2a h5{{margin:0 0 6px;font-size:13px;color:#fff}}.l2a div{{margin:3px 0}}.l2a span{{color:#8b93a3}}.l2a p{{margin:6px 0 0;font-size:11px;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -1292,6 +1399,19 @@ a.querySelectorAll(".anw").forEach(function(w){{var on=null,info=w.querySelector
 w.classList.toggle("f",on!==null);var nb={{}};w.querySelectorAll(".ane").forEach(function(e){{var o=on!==null&&e.getAttribute("data-a")===on,r=on!==null&&e.getAttribute("data-b")===on;e.classList.toggle("out",o);e.classList.toggle("in",r);
 if(o)nb[e.getAttribute("data-b")]=1;if(r)nb[e.getAttribute("data-a")]=1}});w.querySelectorAll(".ann").forEach(function(x){{var j=x.getAttribute("data-i");x.classList.toggle("on",j===on);x.classList.toggle("nb",!!nb[j])}});
 info.textContent=on===null?def:n.getAttribute("data-x")}})}})}})}});</script>
+<script>/* ⏱️ ostatnie 2 minuty: dotknięcie akcji/kółka zaznacza oba, tablica pokazuje czas i wynik; odtwarzanie po kolei */
+document.querySelectorAll(".l2").forEach(function(B){{var rows=[].slice.call(B.querySelectorAll(".l2r")),dots=B.querySelectorAll(".l2p"),sbT=B.querySelector(".l2sb time"),sbS=B.querySelector(".l2sb span"),
+go=B.querySelector(".l2go"),cap=B.querySelector(".l2cap"),cur=null,tm=null;
+function sel(k){{cur=k;var d=k===null?null:B.querySelector('.l2p[data-k="'+k+'"]'),r=k===null?null:B.querySelector('.l2r[data-k="'+k+'"]');B.classList.toggle("f",!!d);
+rows.forEach(function(x){{x.classList.toggle("on",x===r)}});dots.forEach(function(x){{x.classList.toggle("on",x===d)}});
+sbT.textContent=r?r.getAttribute("data-c"):"2:00";sbS.textContent=r?r.getAttribute("data-s"):B.getAttribute("data-a");
+cap.innerHTML=r?r.querySelector(".l2i").innerHTML+" "+r.querySelector(".l2t").innerHTML:""}}
+function stop(){{if(tm){{clearTimeout(tm);tm=null}}go.textContent="▶ Odtwórz końcówkę"}}
+rows.forEach(function(r){{if(r.classList.contains("l2e"))return;r.addEventListener("click",function(){{stop();var k=r.getAttribute("data-k");sel(cur===k?null:k)}})}});
+dots.forEach(function(d){{d.addEventListener("click",function(ev){{ev.stopPropagation();stop();var k=d.getAttribute("data-k");sel(cur===k?null:k)}})}});
+go.addEventListener("click",function(){{if(tm){{stop();return}}go.textContent="⏸ Pauza";var i=0;
+(function step(){{if(i>=rows.length){{tm=null;go.textContent="↻ Jeszcze raz";return}}var r=rows[i++],k=r.getAttribute("data-k");sel(k);
+tm=setTimeout(step,r.classList.contains("q")?800:(B.querySelector('.l2p[data-k="'+k+'"]')?1900:1400))}})()}})}});</script>
 <script>/* przebieg meczu: suwak (dotyk przesuwa w poziomie, pionowe przewijanie działa dalej) */
 (function(){{function fm(t,T){{var q,r;if(t<2880){{q=Math.floor(t/720)+1;r=q*720-t}}else{{var o=Math.min(Math.floor((t-2880)/300),Math.max(0,Math.floor((T-2880)/300)-1));q=5+o;r=2880+(o+1)*300-t}}
 var l=q<=4?"Q"+q:(q===5?"OT":"OT"+(q-4)),m=Math.floor(r/60),s=Math.floor(r%60);return l+" "+m+":"+(s<10?"0":"")+s}}

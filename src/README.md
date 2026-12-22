@@ -95,6 +95,10 @@ nie szukaj go i nie proś o niego).
   `g["net"] = espn.ast_net(mecz_pbp, typy, espn.jerseys(podsumowanie))` — kto komu podawał; kółka z numerami koszulek stoją
   mniej więcej na pozycjach zawodników, tylko najczęstsze podania. NIE dodawaj jej sam, dopóki ta linijka nie zmieni się
   na „włączone”.
+- ⏱️ Ostatnie 2 minuty (prototyp 22.12, czeka na decyzję użytkownika): `espn.l2m(mecz_pbp, typy, espn.l2m_archive())` —
+  wyrównana końcówka akcja po akcji (tylko play-by-play ESPN), tablica trenera z miejscami rzutów i „kto bierze ostatnie
+  rzuty” z archiwum data/pbp. Dodaje ją espn.night tylko przy `espn.L2M_ON = True`; NIE zmieniaj tego sam, dopóki ta
+  linijka nie zmieni się na „włączone”. Nie dopisuj nic do pola `l2m`.
 - Mecz z krzywą nie ma osobnej sekcji „Kwarty” — wyniki kwart są pod osią krzywej (build.py, 21.12).
 - Play-by-play `data/pbp/*.json.gz` (opis: `data/pbp/README.md`): zapisuje save_archive; `espn.load_pbp(ścieżka)` do wczytania.
 - Mapy rzutów: współrzędne ESPN przeliczone na układ NBA (sprawdzone na 377 rzutach); niecelne „heave” pominięte (nie liczą się do FGA). Na mapie dwóch najlepszych strzelców; jeśli obaj z jednej drużyny, dochodzi trzeci z drugiej, wybrany przez scorer(): spośród mających ≥80% punktów najlepszego strzelca drużyny, punkty × skuteczność (TS) + połowa punktów w clutchu — robi to build.py. Karta gracza meczu stoi przed mapą i nie powtarza rzutów (FG/3P/FT są na mapie); ma linijkę „W końcówce” i przycisk do jego mapy.

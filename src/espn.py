@@ -946,6 +946,222 @@ def wp_curve(game, types, min_low=0.35):
 _SUFFIX = {"Jr.", "Sr.", "II", "III", "IV", "V"}
 
 
+_TO_PL = [("Offensive Foul", "faul w ataku"), ("Offensive Charge", "faul w ataku"), ("Bad Pass", "złe podanie"),
+          ("Lost Ball", "zgubiona piłka"), ("Traveling", "kroki"), ("Shot Clock", "koniec czasu akcji"),
+          ("Step", "wyjście na aut"), ("8-Second", "8 sekund"), ("Back Court", "powrót na własną połowę"),
+          ("Kicked", "noga"), ("Double Dribble", "podwójny kozioł"), ("Discontinued", "podwójny kozioł"),
+          ("Offensive Goaltending", "goaltending w ataku"), ("Lane", "3 sekundy"), ("3-Second", "3 sekundy"),
+          ("5-Second", "5 sekund"), ("Inbound", "5 sekund przy wznowieniu")]
+L2M_SEC, L2M_GAP = 120, 5
+L2M_ON = False  # ⏱️ „Ostatnie 2 minuty”: prototyp na stronie z 20.12; True = co rano przy każdej wyrównanej końcówce
+
+
+def _clk(sec):
+    """Zegar jak na tablicy: 1:48, w ostatniej minucie z dziesiątymi (0:12,3)."""
+    if sec >= 60 or sec == int(sec):
+        return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
+    return ("0:%04.1f" % sec).replace(".", ",")
+
+
+def l2m_window(game):
+    """(ostatnia kwarta, wynik na wejściu w ostatnie 2 min, wiersze z ostatnich 2 min) albo None, gdy to nie wyrównana końcówka
+    (różnica w żadnym momencie ostatnich 2 min ostatniej kwarty/dogrywki nie spadła do 5 pkt)."""
+    rows = game.get("plays") or []
+    if not rows:
+        return None
+    lq = max(r[0] for r in rows)
+    if lq < 4:
+        return None
+    pre = [r for r in rows if r[0] < lq or r[1] > L2M_SEC]
+    a0, h0 = (pre[-1][9], pre[-1][10]) if pre else (0, 0)
+    win = [r for r in rows if r[0] == lq and r[1] <= L2M_SEC]
+    if not win or min([abs(a0 - h0)] + [abs(r[9] - r[10]) for r in win]) > L2M_GAP:
+        return None
+    return lq, (a0, h0), win
+
+
+def l2m(game, types, arch=None):
+    """⏱️ Ostatnie 2 minuty (22.12): końcówka wyrównanego meczu akcja po akcji, wyłącznie z play-by-play ESPN.
+    Akcja = rzut (+ zbiórka po pudle), seria rzutów wolnych (+ kto faulował), strata, przerwa na żądanie, challenge.
+    Zwraca {q, start, rows: [[sek, drużyna, rodzaj, ikona, tekst, away, home, rzut|None, dopisek]], ...} albo None."""
+    w = l2m_window(game)
+    if not w:
+        return None
+    lq, (a0, h0), win = w
+    P = game["players"]
+    tt = lambda r: types.get(str(r[3]), "")
+    nm = lambda i: P[i][1] if i < len(P) else ""
+    ev, prev = [], [0, 0, "", 0, [], 0, 0, None, None, a0, h0, None]
+    i = 0
+    while i < len(win):
+        r = win[i]
+        t = tt(r)
+        if r[5] and "Free Throw" not in t:  # rzut z gry
+            shooter = r[4][0] if r[4] else None
+            txt = opis(r, prev, game, types)
+            icon = ("🎯" if r[5] == 3 else "🏀") if r[6] else ("✋" if len(r[4]) > 1 else "❌")
+            e = [r[1], r[2], "fg", icon, txt, r[9], r[10],
+                 [r[7], r[8], r[6], r[5]] if r[7] is not None else None, "", shooter, r[6]]
+            ev.append(e)
+        elif r[5]:  # rzuty wolne: cała seria jednego zawodnika
+            who = r[4][0] if r[4] else None
+            ser, tos = [r], []
+            while i + 1 < len(win):  # cała seria: wolne tego samego zawodnika, po drodze zmiany i przerwy
+                nx, tn = win[i + 1], tt(win[i + 1])
+                if nx[5] and "Free Throw" in tn and nx[4] and nx[4][0] == who:
+                    ser.append(nx)
+                elif "Substitution" in tn:
+                    pass
+                elif "Rebound" in tn and any(y[5] and "Free Throw" in tt(y) and y[4] and y[4][0] == who
+                                             for y in win[i + 2:i + 4]):  # „zbiórka” zespołowa między wolnymi
+                    pass
+                elif "Timeout" in tn and nx[1] == r[1]:
+                    tos.append(nx)
+                else:
+                    break
+                i += 1
+            fts = [x for x in ser if x[5]]
+            k, n = sum(x[6] for x in fts), len(fts)
+            last = fts[-1]
+            fg = next((e for e in reversed(ev) if e[2] == "fg" and e[0] == r[1] and e[9] == who and e[10]), None)
+            if fg and n == 1 and "Technical" not in t:  # and-one
+                fg[4] = (fg[4].replace(" (asysta", " z faulem (asysta", 1) if " (asysta" in fg[4] else fg[4] + " z faulem") \
+                    + (" i dokłada rzut wolny" if k else ", ale nie trafia rzutu wolnego")
+                fg[5], fg[6] = last[9], last[10]
+            else:
+                foul = next((e for e in reversed(ev) if e[2] == "foul" and e[0] == r[1]), None)
+                how = ""
+                if foul:
+                    ev.remove(foul)
+                    how = " (faul taktyczny: %s)" % foul[9] if foul[10] == "take" else (" (faulował %s)" % foul[9] if foul[9] else "")
+                if "Technical" in t:
+                    txt = "%s: rzut wolny techniczny — %s" % (nm(who), "celny" if k else "niecelny")
+                else:
+                    txt = "%s %s%s" % (nm(who), _ft_phrase(k, n), how)
+                ev.append([r[1], r[2], "ft", "🏀" if k else "❌", txt, last[9], last[10], None, "", who, last[6]])
+            for x in tos:
+                if "TV" not in tt(x) and "Official" not in tt(x):
+                    ev.append([x[1], x[2], "to", "⏸️", "", x[9], x[10], None, "", None, 0])
+        elif "Rebound" in t:
+            last = ev[-1] if ev else None
+            # zbiórka po pudle z gry albo po niecelnym ostatnim wolnym (zbiórki „zespołowe” po 1. wolnym pomijamy)
+            if last and ((last[2] == "fg" and not last[10]) or (last[2] == "ft" and not last[10])) and not last[8]:
+                off = "Offensive" in t
+                who_ = nm(r[4][0]) if r[4] else ""
+                last[8] = ("zbiórka w ataku: %s" % (who_ or r[2])) if off else ("zbiórka: %s" % (who_ or r[2]))
+        elif "Turnover" in t or t in ("Traveling", "Offensive Charge"):
+            kind = next((v for k_, v in _TO_PL if k_ in t), "")
+            if r[4] and len(r[4]) > 1:
+                txt = "przechwyt: %s (strata: %s)" % (nm(r[4][1]), nm(r[4][0]))
+            else:
+                txt = "strata: %s" % (nm(r[4][0]) if r[4] else r[2])
+            if ev and ev[-1][2] == "foul" and ev[-1][0] == r[1] and ev[-1][10] == "off":
+                ev.pop()
+            ev.append([r[1], r[2], "tov", "🔄", txt + ((" — " + kind) if kind else ""), r[9], r[10], None, "", None, 0])
+        elif "Foul" in t and "Technical" not in t:
+            kind = "take" if ("Take" in t or "Away from Play" in t) else ("off" if "Offensive" in t else "")
+            fl = nm(r[4][0]) if r[4] else ""
+            txt = ("faul taktyczny: %s" % fl) if kind == "take" else ("faul w ataku: %s" % fl if kind == "off" else "faul: %s" % (fl or r[2]))
+            ev.append([r[1], r[2], "foul", "🛑", txt, r[9], r[10], None, "", fl, kind])
+        elif "Timeout" in t and "TV" not in t and "Official" not in t:
+            ev.append([r[1], r[2], "to", "⏸️", "", r[9], r[10], None, "", None, 0])
+        elif "Challenge" in t or "Review" in t:
+            res = "decyzja zmieniona" if "Overturned" in t else ("decyzja utrzymana" if ("Stands" in t or "Supported" in t) else "")
+            who_ = "challenge trenera" if "Challenge" in t else "weryfikacja wideo"
+            ev.append([r[1], r[2] if "Challenge" in t else "", "rev", "🎥", who_ + ((" — " + res) if res else ""), r[9], r[10], None, "", None, 0])
+        prev = r
+        i += 1
+    ded = []  # ESPN czasem zapisuje przerwę/challenge dwa razy w tej samej sekundzie
+    for e in ev:
+        if ded and e[2] in ("to", "rev") and ded[-1][2] == e[2] and ded[-1][0] == e[0] and ded[-1][1] == e[1]:
+            if len(e[4]) >= len(ded[-1][4]):
+                ded[-1] = e
+            continue
+        ded.append(e)
+    ev = ded
+    fa, fh = game["final"]
+    win_side = 1 if fh > fa else -1  # +1 = gospodarze
+    marg = lambda a, h: (h - a) * win_side  # z perspektywy zwycięzcy
+    good = None
+    m_prev = marg(a0, h0)
+    for k_, e in enumerate(ev):
+        m = marg(e[5], e[6])
+        if m > 0 and m_prev <= 0:
+            good = k_
+        if m <= 0:
+            good = None
+        m_prev = m
+    lc = ties = 0  # jak oficjalne statystyki: zmiana prowadzenia także przez remis, remisy osobno
+    sg = lambda a, h: (h > a) - (h < a)
+    s_prev = sg(a0, h0)
+    last_nz = s_prev
+    for e in ev:
+        s = sg(e[5], e[6])
+        if s == 0 and s_prev != 0:
+            ties += 1
+        if s != 0:
+            if last_nz and s != last_nz:
+                lc += 1
+            last_nz = s
+        s_prev = s
+    out = {"q": lq, "start": [a0, h0], "final": [fa, fh], "ot": lq > 4,
+           "rows": [[e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]] for e in ev],
+           "good": good, "lead_all": good is None and marg(a0, h0) > 0 and all(marg(e[5], e[6]) > 0 for e in ev),
+           "lc": lc, "ties": ties}
+    if arch:
+        out["arch"] = {t_: arch.get(t_, {}) for t_ in (game["away"], game["home"])}
+    return out
+
+
+_L2M_ARCH = {}
+
+
+def l2m_archive(pdir=None, skip=None):
+    """Kto bierze ostatnie rzuty: z archiwum data/pbp (bez nocy `skip`, RRRR-MM-DD) zlicza rzuty z gry w ostatnich 2 min
+    wyrównanych końcówek (ta sama definicja co l2m). Zwraca {drużyna: {"games": n, "since": "RRRR-MM-DD",
+    "top": [[nazwisko, rzuty, celne], …]}}. Liczymy drużynę z tamtego meczu (wymiany nie mieszają)."""
+    import glob, os
+    pdir = pdir or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "pbp")
+    key = (os.path.abspath(pdir), skip)
+    if key in _L2M_ARCH:
+        return _L2M_ARCH[key]
+    shots_, games_, since = {}, {}, None
+    for p in sorted(glob.glob(os.path.join(pdir, "*.json.gz"))):
+        base = os.path.basename(p)[:10]
+        if skip and base >= skip:
+            continue
+        since = since or base
+        try:
+            n = load_pbp(p)
+        except Exception:
+            continue
+        ty = n.get("types", {})
+        for g in n.get("games", []):
+            if not g.get("check"):
+                continue
+            w = l2m_window(g)
+            if not w:
+                continue
+            for t_ in (g["away"], g["home"]):
+                games_[t_] = games_.get(t_, 0) + 1
+            for r in w[2]:
+                tn = ty.get(str(r[3]), "")
+                if r[5] and "Free Throw" not in tn and not ("Heave" in tn and not r[6]) and r[4] and r[4][0] < len(g["players"]):
+                    pl = g["players"][r[4][0]]
+                    k_ = (pl[2] or r[2], pl[1])
+                    v = shots_.setdefault(k_, [0, 0])
+                    v[0] += 1
+                    v[1] += r[6]
+    out = {}
+    for (t_, name), (a, m) in shots_.items():
+        out.setdefault(t_, {"games": games_.get(t_, 0), "since": since, "top": []})["top"].append([name, a, m])
+    for t_ in out:
+        out[t_]["top"].sort(key=lambda x: (-x[1], -x[2], x[0]))
+        out[t_]["top"] = out[t_]["top"][:3]
+    _L2M_ARCH[key] = out
+    return out
+
+
 def short_name(n):
     p = n.split()
     if len(p) >= 2 and p[-1] in _SUFFIX:
@@ -1134,6 +1350,13 @@ def night(date):
                 g["wp"] = cw
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("wp: %s" % ex)
+        try:  # ⏱️ ostatnie 2 minuty (prototyp 22.12): wyrównane końcówki akcja po akcji; dodawane, gdy L2M_ON = True
+            if L2M_ON:
+                lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))
+                if lm_:
+                    g["l2m"] = lm_
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("l2m: %s" % ex)
         try:  # 🎬 asysty na boisku (21.12): kandydat z tego meczu; zostaje jeden — najlepszy podający nocy
             sc_ = ast_sim(gm, ty, jerseys(sm))
             if sc_:
