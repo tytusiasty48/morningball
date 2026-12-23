@@ -1,4 +1,4 @@
-# MorningBall — instrukcja automatu (v7, 22.12.2026)
+# MorningBall — instrukcja automatu (v8, 23.12.2026)
 
 Poranny przegląd nocy NBA po polsku. Działa w chmurze (bez przeglądarki i komputera użytkownika).
 Kod i dane: repozytorium `tytusiasty48/morningball` (sklonowane w sesji; inaczej `git clone https://github.com/tytusiasty48/morningball`).
@@ -83,7 +83,8 @@ Pliki w `src/`:
      tytuł. Nie zmieniaj udostępniania. Jeśli `publish_files` odpowie 409 (użytkownik edytował stronę artefaktu), NIE wymuszaj
      zapisu: pomiń artefakt i napisz w mailu jedno zdanie, że w artefakcie są zmiany użytkownika do przeniesienia do generatora.
 9. Mail (Gmail `send_message`, adres z polecenia zadania): jeden, temat „MorningBall · <data> 🏀”, 1–2 zdania + link
-   https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej — poza zdaniem z linii MILESTONE.
+   https://tytusiasty48.github.io/morningball/ (gdy push się nie udał: link do artefaktu). Nic więcej — poza zdaniem z linii MILESTONE
+   i jednym zdaniem o Studiu, jeśli build wypisał linię `MorningBall STUDIO: <tytuł>` (np. „W wydaniu specjalne Studio: <tytuł>.”).
 
 ## Co strona robi sama (build.py + espn.night — nic nie dopisuj)
 - Układ: pasek z wynikiem czytanego meczu; klipy zawsze widoczne; od kwart w dół każda sekcja zwinięta pod paskiem; na dole tabela
@@ -109,6 +110,9 @@ Pliki w `src/`:
   Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.webp` (build.floor_jpeg_uri;
   gdy wzór lub nazwa hali się zmieni, powstaje nowy przez playwright) jako tekstura WebGL pod płótnem animacji; bez WebGL prosty parkiet.
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst.
+- 🎙️ Studio: gdy istnieje `data/studio/<iso>.json` (iso = `d["iso"]` nocy, np. `2026-12-22` dla wydania z 23.12), build.py pokazuje
+  pod „Liderami nocy” rozmowę Tuckera i Marcusa (fikcyjne postacie, `notes/STUDIO.md`), a przy `"special": true` także baner w nagłówku.
+  Tekst przygotowuje użytkownik z Claude i commituje wcześniej. Automat go nie pisze, nie zmienia i nie usuwa; bez pliku sekcji nie ma.
 - 🛡️ Cicha obrona (`df`): 1–2 zawodników (≤ 14 pkt, nie gracz meczu) — rywale z nim na boisku i bez niego, na 100 posiadań;
   wejścia/zejścia z play-by-play sprawdzone z +/- w box score. To NIE jest „DFG%” (tych danych nie mamy) — nie pisz tak.
 

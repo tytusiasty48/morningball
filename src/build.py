@@ -1915,6 +1915,88 @@ def night(d):
 <h3>Zimna ręka <small>min. 6 rzutów, ≤25%</small></h3><div class="pcs">{chips(cold, "cold")}</div></section>'''
 
 
+# 🎙️ Studio: rozmowa dwóch fikcyjnych ekspertów (notes/STUDIO.md). Tekst pisany ręcznie do data/studio/<iso nocy>.json
+# (iso = d["iso"], np. 2026-12-22 dla wydania z 23.12); build.py tylko go wyświetla. Bez pliku — bez sekcji.
+STUDIO_CAST = {
+    "T": {"ini": "TB", "name": "Tucker „Truck” Brandt", "short": "Tucker", "bio": "były walk-on z Indiany, prowadzi podcast"},
+    "M": {"ini": "MH", "name": "Marcus „11” Hollins", "short": "Marcus", "bio": "11 sezonów w NBA jako rozgrywający, potem asystent trenera"},
+}
+
+
+def studio_data(d):
+    if d.get("studio"):
+        return d["studio"]
+    iso = d.get("iso")
+    if not iso:
+        return None
+    p = os.path.join(os.path.dirname(HERE), "data", "studio", iso + ".json")
+    if not os.path.exists(p):
+        return None
+    return json.load(open(p, encoding="utf-8"))
+
+
+def pl_typo(t):
+    """Tekst Studia: escape + twarde spacje po jednoliterowych słowach (i, w, z…) i bez łamania bilansów/wyników (15-14, 90:94)."""
+    s = e(t)
+    s = re.sub(r'(?:(?<=\s)|^)([aiouwzAIOUWZ]) ', '\\1\u00a0', s)
+    return re.sub(r'(\d+[-:]\d+)', r'<span class="nw">\1</span>', s)
+
+
+def studio(d):
+    s = studio_data(d)
+    if not s or not s.get("segments"):
+        return ""
+    cast = dict(STUDIO_CAST)
+    for k, v in (s.get("cast") or {}).items():
+        cast[k] = dict(cast.get(k, {}), **v)
+    segs = []
+    for sg in s["segments"]:
+        lines = "".join(
+            '<div class="stl sp%s"><span class="sta" aria-hidden="true">%s</span><div class="stb"><b>%s</b><p>%s</p></div></div>'
+            % (e(w.lower()), e(cast[w]["ini"]), e(cast[w]["short"]), pl_typo(t))
+            for w, t in sg["lines"])
+        logos = "".join(logo(t, "xs") for t in sg.get("teams", []) if t in LOGO)
+        segs.append('<div class="stg"><h4>%s<span>%s</span></h4>%s</div>' % (('<span class="sgl">%s</span>' % logos) if logos else "", e(sg["h"]), lines))
+    who = "".join('<span class="stw"><span class="sta sp%s" aria-hidden="true">%s</span><span><b>%s</b><small>%s</small></span></span>'
+                  % (e(k.lower()), e(v["ini"]), e(v["name"]), e(v["bio"])) for k, v in cast.items())
+    src = "".join('<li><a href="%s">%s</a></li>' % (e(x["u"]), e(x["t"])) if x.get("u") else "<li>%s</li>" % e(x["t"])
+                  for x in s.get("sources", []))
+    srcs = ('<details class="sts"><summary>Skąd te liczby</summary><ul>%s</ul></details>' % src) if src else ""
+    kick = ('<span class="stk">%s</span>' % e(s["kicker"])) if s.get("kicker") else ""
+    intro = ('<p class="sti">%s</p>' % pl_typo(s["intro"])) if s.get("intro") else ""
+    note = e(s.get("note", "Tucker i Marcus to fikcyjne postacie MorningBall."))
+    title = e(s.get("title", ""))
+    segs = "".join(segs)
+    print("MorningBall STUDIO:", s.get("title", ""))
+    return f'''<section class="night studio" id="studio"><style>
+.studio h3 .stk{{display:inline-block;font:800 11px/1 Figtree,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#0b0d12;background:#ffd84d;border-radius:999px;padding:5px 9px;margin-left:8px;vertical-align:4px}}
+.stt{{font-size:24px;line-height:1.12;font-weight:900;letter-spacing:-.3px;margin:2px 0 6px}}.sti{{margin:0 0 10px;color:#c5ccd8;font-size:15px}}
+.stc{{display:grid;gap:6px;margin:0 0 6px}}.stw{{display:flex;gap:9px;align-items:center}}.stw b{{display:block;font-size:14px;line-height:1.2}}.stw small{{display:block;color:var(--mut);font-size:12px;line-height:1.3}}
+.sta{{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:900 12px/1 Figtree,sans-serif;letter-spacing:.3px;color:#fff;background:#3d4657}}
+.spt .sta,.sta.spt{{background:#e2552f}}.spm .sta,.sta.spm{{background:#2f6fd6}}
+.stg h4{{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:#ffd84d}}.sgl{{display:inline-flex;gap:3px}}
+.stl{{display:flex;gap:9px;align-items:flex-start;margin:0 0 9px}}.stb{{flex:1;background:var(--card);border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:8px 12px 9px;border-left:3px solid #3d4657}}
+.spt .stb{{border-left-color:#e2552f;background:#1b1512}}.spm .stb{{border-left-color:#2f6fd6;background:#111827}}
+.stb b{{display:block;font-size:12px;letter-spacing:.4px;text-transform:uppercase;color:var(--mut);margin-bottom:2px}}.stb p{{margin:0;font-size:15.5px;line-height:1.5;color:#e6e9ef}}
+.sts{{margin:12px 0 4px;border:1px solid var(--line);border-radius:12px;padding:0 12px}}.sts summary{{padding:10px 0;font-weight:700;font-size:14px;color:#c5ccd8;cursor:pointer}}
+.studio .nw{{white-space:nowrap}}.sts ul{{margin:0 0 6px;padding-left:18px;font-size:13px;line-height:1.45}}.sts li{{margin:3px 0}}.sts a{{color:#8fb8ff}}.stn{{margin:8px 0 0;font-size:12px;color:var(--mut)}}
+</style><h3>🎙️ Studio{kick}</h3>
+<div class="stt">{title}</div>{intro}
+<div class="stc">{who}</div>{segs}{srcs}<p class="stn">{note}</p></section>'''
+
+
+def studio_chip(d):
+    s = studio_data(d)
+    if not s or not s.get("segments") or not s.get("special"):
+        return ""
+    return ('<a class="spc" href="#studio"><span>🎙️</span><span><b>%s</b><small>%s</small></span><i>↓</i></a>'
+            '<style>.spc{display:flex;align-items:center;gap:10px;margin:12px 0 2px;padding:11px 14px;border-radius:14px;'
+            'background:linear-gradient(110deg,#2a1d0b,#141821 70%%);border:1px solid #ffd84d55}.spc>span:first-child{font-size:22px}'
+            '.spc b{display:block;font-size:15px;line-height:1.2}.spc small{display:block;color:#c5ccd8;font-size:12.5px;line-height:1.3}'
+            '.spc i{margin-left:auto;font-style:normal;font-weight:900;color:#ffd84d}</style>'
+            % (e(s.get("chip", s.get("kicker", "Wydanie specjalne"))), e(s.get("title", ""))))
+
+
 ALERT = {"trade": ("Trade alert", "#ff3b30"), "news": ("Ważne", "#ffb03d"), "rumor": ("Plotka", "#8c97a8")}
 
 
@@ -2041,9 +2123,9 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 .nav{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:10px 16px 4px;max-width:720px;margin:auto}}.nav a{{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;background:var(--card);border:1px solid var(--line);padding:6px 10px;border-radius:999px;font-size:15px;font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums}}.nav a .xs{{width:24px;height:24px;flex:none}}.nav a u{{text-decoration:none;color:#fff}}
 </style>
 <section class="top"><small><svg class="mbm" viewBox="0 0 60 115" aria-hidden="true">{mb_mark(0, 0, 115, "top")}</svg>MorningBall · {e(d["date"])} · {len(games)} {e(d.get("games_word","mecze"))}</small>
-<h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}</section>
+<h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}{studio_chip(d)}</section>
 {alerts(d)}
-<nav class="nav">{nav}</nav>\n{quiz(d)}\n{night(d)}
+<nav class="nav">{nav}</nav>\n{quiz(d)}\n{night(d)}\n{studio(d)}
 <style>
 main{{max-width:720px;margin:auto;padding:0}}
 .game{{background:var(--card);border-radius:18px;margin:16px 0;overflow:hidden;border:1px solid var(--line)}}

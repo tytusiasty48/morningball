@@ -1,4 +1,11 @@
-# Studio (szkic — jeszcze NIE w automacie, dopracowujemy z użytkownikiem)
+# Studio
+
+Status: pierwsze wydanie 23.12.2026 (specjalne, o wymianach): `data/studio/2026-12-22.json`. Automat nie pisze Studia sam;
+tekst przygotowujemy z użytkownikiem i commitujemy przed porannym przebiegiem. build.py wyświetla plik `data/studio/<iso nocy>.json`.
+
+Format pliku: `title`, `intro`, opcjonalnie `kicker` (plakietka przy nagłówku), `special` + `chip` (baner w nagłówku strony),
+`segments` = [{`h`, `teams` (skróty jak w logos.json), `lines` = [["T"|"M", tekst]]}], `sources` = [{`t`, `u`}], `note`.
+Gotowy tekst przechodzi przez skill humanizacji (bez półpauz/myślników w roli em dasha, bez „to nie X, to Y”, konkret zamiast ogólników).
 
 Jedna debata na całą noc, po polsku, przed kartami meczów (pod „Liderami nocy”). Ok. 12–16 replik, dłuższe odpowiedzi Marcusa.
 
