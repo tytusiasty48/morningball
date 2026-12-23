@@ -1939,6 +1939,7 @@ def pl_typo(t):
     """Tekst Studia: escape + twarde spacje po jednoliterowych słowach (i, w, z…) i bez łamania bilansów/wyników (15-14, 90:94)."""
     s = e(t)
     s = re.sub(r'(?:(?<=\s)|^)([aiouwzAIOUWZ]) ', '\\1\u00a0', s)
+    s = re.sub(r'(?<=\d) (?=[^\W\d_])', '\u00a0', s)  # liczba z następnym słowem: „62,8 miliona”, „15 grudnia”
     return re.sub(r'(\d+[-:]\d+)', r'<span class="nw">\1</span>', s)
 
 
