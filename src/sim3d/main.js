@@ -2,12 +2,12 @@
    ale prawdziwa scena 3D: parkiet gospodarzy, kosze, hala, manekiny w strojach z numerami, kamera za akcją.
    Prawdziwe (ESPN): podający, strzelec, numery, miejsce i rodzaj akcji, czas, wynik. Umowne: tor ruchu, obrońcy, kibice. */
 import {WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, SpotLight, DirectionalLight, Mesh, SphereGeometry,
-  MeshStandardMaterial, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
+  MeshStandardMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
   CircleGeometry, MeshBasicMaterial} from "three";
 import {RoomEnvironment} from "three/examples/jsm/environments/RoomEnvironment.js";
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
-import {makeArena, tickArena} from "./arena.js";
+import {makeArena, tickArena, deformNet} from "./arena.js";
 
 const SPD = 1.0, HOLD = 0.9;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -39,17 +39,17 @@ export function init(box, D, opts) {
   const wrap = box.querySelector(".s3w"), canvas = wrap.querySelector("canvas");
   const renderer = new WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.capture});
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+  renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
-  scene.background = new Color("#020306"); scene.fog = new Fog("#020306", 95, 300);
+  scene.background = new Color("#010204"); scene.fog = new Fog("#010204", 120, 300);
   const pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.add(new HemisphereLight("#8fa3c8", "#2a1d12", 0.3));
-  const key = new SpotLight("#fff4e6", 3.6, 0, 0.5, 0.7, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
+  scene.add(new HemisphereLight("#7f93b8", "#24180f", 0.14));
+  const key = new SpotLight("#fff1dc", 3.7, 0, 0.47, 0.5, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 40; key.shadow.camera.far = 140; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key, key.target);
-  const rimL = new DirectionalLight("#c9dcff", 0.55); rimL.position.set(-40, 50, -60); scene.add(rimL);
+  const rimL = new DirectionalLight("#c9dcff", 0.35); rimL.position.set(-40, 50, -60); scene.add(rimL);
   const camera = new PerspectiveCamera(48, 0.8, 0.5, 900);
 
   const arena = makeArena(D, opts.floorTex, renderer.capabilities.getMaxAnisotropy());
@@ -125,9 +125,19 @@ export function init(box, D, opts) {
     ball.position.set(fx(pl, b[0]), b[1], fz(pl, b[2]));
     ball.rotation.x += 0.12; ball.rotation.z += 0.05;
     bsh.position.set(ball.position.x, 0.02, ball.position.z); bsh.material.opacity = Math.max(0.15, 1 - b[1] / 14);
-    // siatka drga po celnym rzucie
-    const net = arena.baskets[pl.left ? 1 : 0].net, sw = t > pl.ev.make && t < pl.ev.make + 0.6 ? Math.sin((t - pl.ev.make) * 30) * 0.06 * (1 - (t - pl.ev.make) / 0.6) : 0;
-    net.scale.set(1 - sw, 1 + sw * 1.5, 1 - sw);
+    // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
+    const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
+    const tt = t - pl.ev.make + 0.12;
+    let ox = 0, oz = 0, bulge = 0, drop = 0;
+    if (tt > 0 && tt < 2.2) {
+      const b0 = P.ballAt(pl, pl.ev.make - 0.08, ho), b1 = P.ballAt(pl, pl.ev.make, ho);
+      let vx = fx(pl, b1[0]) - fx(pl, b0[0]), vz = fz(pl, b1[2]) - fz(pl, b0[2]); const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
+      const amp = 0.38 * Math.exp(-tt * 2.6) * Math.sin(tt * 11.5);
+      ox = vx * amp; oz = vz * amp;
+      const by = ball.position.y, inside = Math.hypot(ball.position.x - rcx, ball.position.z - 25) < 0.8 && by < 10.1 && by > 8.2;
+      bulge = inside ? 0.28 : 0; drop = inside ? 0.25 : 0.12 * Math.exp(-tt * 4);
+    }
+    deformNet(net, ox, oz, bulge, drop);
     return b;
   }
 
@@ -144,8 +154,8 @@ export function init(box, D, opts) {
       if (worst < hf) break; back += 3;
     }
     const lx = Math.max(...pts.map((q) => q.x)) * 0.6 + (px + back) * 0.4;
-    const pos = new Vector3(px, 11 + back * 0.17, cz);
-    const look = new Vector3(lx + 4, 6.2, 0.7 * cz + 0.3 * P.RZ);
+    const pos = new Vector3(px, 9.0 + back * 0.12, cz);
+    const look = new Vector3(lx + 4, 7.4, 0.7 * cz + 0.3 * P.RZ);
     if (pl.left) { pos.set(94 - pos.x, pos.y, 50 - pos.z); look.set(94 - look.x, look.y, 50 - look.z); }
     return {pos, look};
   }
@@ -153,9 +163,11 @@ export function init(box, D, opts) {
     const r = wrap.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 56 : 48; camera.updateProjectionMatrix();
   }
+  let dbg = null;
   function frameAt(i, t, dt) {
     const pl = PL[i], b = pose(pl, Math.max(0, t));
-    const c = camFor(pl, Math.max(0, t), b);
+    const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : camFor(pl, Math.max(0, t), b);
+    if (dbg) dt = null;
     if (!camState.init || dt == null) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
     else { const k = 1 - Math.exp(-dt * 2.6); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
     camera.position.copy(camState.pos); camera.lookAt(camState.look);
@@ -180,6 +192,7 @@ export function init(box, D, opts) {
   return {
     pause(v) { paused = v == null ? !paused : v; return paused; },
     next() { qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); },
+    debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
     renderAt(i, t, dt) { qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
     plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f})),
     resize: size, renderer,

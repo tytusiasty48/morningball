@@ -1,6 +1,7 @@
 /* Hala 3D, etap 1: parkiet gospodarzy (ten sam obraz co w wersji 2,5D), kosze, ciemne trybuny z tłumem
    z tekstury, pasy LED w barwach gospodarzy. Jednostki: stopy; boisko x 0-94, z 0-50, y w górę. */
-import {Group, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, TorusGeometry, BufferGeometry, Float32BufferAttribute,
+import {Group, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, TorusGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
+  InstancedMesh, Matrix4, Quaternion, Vector3, Points, PointsMaterial,
   MeshStandardMaterial, MeshBasicMaterial, LineSegments, LineBasicMaterial, CanvasTexture, SRGBColorSpace,
   RepeatWrapping, AdditiveBlending, DoubleSide, Color} from "three";
 
@@ -8,34 +9,33 @@ function cv(w, h) { const c = document.createElement("canvas"); c.width = w; c.h
 function rnd(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function tex(c, rep) { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; if (rep) { t.wrapS = RepeatWrapping; } t.anisotropy = 8; return t; }
 
-/* tłum z daleka: gęste rzędy głów i ramion na ciemnych krzesłach, barwy gospodarzy częściej niż inne */
+/* tłum z daleka (styl pierwszej wersji, gęściej): rzędy sylwetek, koszulka + głowa, barwy gospodarzy częściej */
 function crowdTexture(home, seed) {
-  const W = 1024, H = 1024, rows = 30, [c, x] = cv(W, H), r = rnd(seed);
-  x.fillStyle = "#05070b"; x.fillRect(0, 0, W, H);
-  const pal = [[home[0], 26], [home[1], 12], ["#e9e9e9", 12], ["#16181d", 18], ["#9aa0aa", 6], ["#a83232", 5], ["#2b5fb8", 5], ["#2a7d4c", 4], ["#c99a2b", 4], ["#6b3fa6", 3], ["#b85a1c", 3], ["#3b3f49", 8]];
+  const W = 1024, H = 512, rows = 24, [c, x] = cv(W, H), r = rnd(seed);
+  x.fillStyle = "#07090e"; x.fillRect(0, 0, W, H);
+  const pal = [[home[0], 30], [home[1], 14], ["#f4f4f4", 12], ["#1b1d22", 12], ["#c9cdd6", 6], ["#d23b3b", 5], ["#2f6fd6", 5], ["#2e9e5b", 4], ["#e8b931", 4], ["#8a4fd1", 3], ["#e06a1f", 3]];
   const tot = pal.reduce((s, p) => s + p[1], 0);
   const pick = () => { let v = r() * tot; for (const [col, w] of pal) { if ((v -= w) < 0) return col; } return pal[0][0]; };
-  const skins = ["#e8bf9e", "#cf9a73", "#a8704b", "#7d4f33", "#56351f", "#3b2417"];
+  const skins = ["#f1c7a5", "#d9a47c", "#b97a52", "#8d5a3b", "#5e3a24", "#3f271a"];
   const rh = H / rows;
   for (let i = 0; i < rows; i++) {
     const y0 = i * rh;
-    x.fillStyle = "#0b0e15"; x.fillRect(0, y0 + rh * 0.58, W, rh * 0.42);
+    x.fillStyle = i % 2 ? "#0f131b" : "#0c1017"; x.fillRect(0, y0 + rh * 0.62, W, rh * 0.38);
     let px = (i % 2) * 7 + r() * 5;
     while (px < W + 20) {
-      const w = 11 + r() * 4;
+      const w = 12 + r() * 5;
       if (r() > 0.06) {
-        const cx = px + w / 2, up = r() < 0.05, dy = up ? -rh * 0.18 : 0;
+        const cx = px + w / 2, up = r() < 0.06;
         x.fillStyle = pick();
-        x.beginPath(); x.ellipse(cx, y0 + rh * 0.86 + dy, w * 0.62, rh * 0.42, 0, Math.PI, 0); x.fill();
-        if (up) { x.fillRect(cx - w * 0.62, y0 + rh * 0.12 + dy, 2.2, rh * 0.45); x.fillRect(cx + w * 0.5, y0 + rh * 0.12 + dy, 2.2, rh * 0.45); }
+        x.beginPath(); x.roundRect ? x.roundRect(cx - w * 0.42, y0 + rh * 0.34, w * 0.84, rh * 0.62, 4) : x.rect(cx - w * 0.42, y0 + rh * 0.34, w * 0.84, rh * 0.62); x.fill();
+        if (up) { x.fillRect(cx - w * 0.5, y0 + rh * 0.04, 2.5, rh * 0.36); x.fillRect(cx + w * 0.42, y0 + rh * 0.04, 2.5, rh * 0.36); }
         x.fillStyle = skins[Math.floor(r() * skins.length)];
-        x.beginPath(); x.arc(cx, y0 + rh * 0.36 + dy, w * 0.27, 0, Math.PI * 2); x.fill();
-        if (r() < 0.45) { x.fillStyle = r() < 0.7 ? "#14110f" : "#3a2a1c"; x.beginPath(); x.arc(cx, y0 + rh * 0.3 + dy, w * 0.27, Math.PI * 1.05, Math.PI * 1.95); x.fill(); }
+        x.beginPath(); x.arc(cx, y0 + rh * 0.26, w * 0.25, 0, Math.PI * 2); x.fill();
       }
       px += w + 1.5 + r() * 2.5;
     }
   }
-  const t = tex(c, true); t.wrapT = RepeatWrapping; return t;
+  return tex(c, true);
 }
 
 function ledTexture(home, words) {
@@ -62,18 +62,19 @@ function rrect(hw, hd, rad, n) {
   pts.push(pts[0]);
   return pts;
 }
-function bowl(hw, hd, rad, depth, y0, y1, n) {
-  const A = rrect(hw, hd, rad, n), B = rrect(hw + depth, hd + depth, rad + depth, n), pos = [], uv = [], idx = [];
+function bowl(hw, hd, rad, depth, y0, y1, n, k0, k1) {  // k0/k1: jasność przedniego i tylnego rzędu (kolory wierzchołków)
+  const A = rrect(hw, hd, rad, n), B = rrect(hw + depth, hd + depth, rad + depth, n), pos = [], uv = [], idx = [], col = [];
   let s = 0;
   for (let i = 0; i < A.length; i++) {
     if (i) s += Math.hypot(A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1]);
     pos.push(A[i][0], y0, A[i][1], B[i][0], y1, B[i][1]);
-    uv.push(s / 30, 0, s / 30, 1);
+    uv.push(s / 34, 0, s / 34, 1); col.push(k0, k0, k0, k1, k1, k1);
     if (i) { const a = 2 * (i - 1); idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
   return {g, len: s};
 }
@@ -93,6 +94,38 @@ function band(hw, hd, rad, ya, yb, n) { // pionowy pas wokół hali (LED)
   return g;
 }
 
+/* siatka: 12 nitek x 7 pierścieni, ukośny splot; góra przypięta do obręczy, ugina się głównie węższy dół */
+const NR = 7, NS = 12;
+function makeNet(rcx) {
+  const base = [];
+  for (let k = 0; k < NR; k++) {
+    const u = k / (NR - 1), y = 10 - 1.5 * u, rr = 0.75 - 0.29 * Math.pow(u, 0.8);
+    for (let j = 0; j < NS; j++) { const a = (j + (k % 2) * 0.5) / NS * Math.PI * 2; base.push([rcx + rr * Math.cos(a), y, 25 + rr * Math.sin(a), u, a, rr]); }
+  }
+  const idx = [];
+  for (let k = 0; k < NR - 1; k++) for (let j = 0; j < NS; j++) {
+    const a = k * NS + j, b1 = (k + 1) * NS + j, b2 = (k + 1) * NS + ((j + (k % 2 ? 1 : NS - 1)) % NS);
+    idx.push(a, b1, a, b2);
+  }
+  const pos = new Float32Array(base.length * 3), g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const obj = new LineSegments(g, new LineBasicMaterial({color: "#ffffff", transparent: true, opacity: 0.9}));
+  obj.frustumCulled = false;
+  const net = {obj, base, rcx};
+  deformNet(net, 0, 0, 0, 0);
+  return net;
+}
+/* ox, oz: wychylenie dołu siatki (stopy); bulge: rozepchnięcie przez piłkę; drop: rozciągnięcie w dół */
+export function deformNet(net, ox, oz, bulge, drop) {
+  const p = net.obj.geometry.attributes.position, b = net.base;
+  for (let i = 0; i < b.length; i++) {
+    const [x, y, z, u, a, rr] = b[i], w = Math.pow(u, 1.7), rad = rr * (1 + bulge * Math.sin(Math.PI * Math.min(1, u * 1.3)));
+    p.setXYZ(i, net.rcx + rad * Math.cos(a) + ox * w, y - drop * w, 25 + rad * Math.sin(a) + oz * w);
+    void x; void z;
+  }
+  p.needsUpdate = true;
+}
+
 function basket(left, padCol) {
   const g = new Group(), s = left ? -1 : 1, bx = 47 + s * 43; // tablica 4 stopy od linii końcowej
   const glass = new MeshStandardMaterial({color: "#dfe9f5", transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, envMapIntensity: 1.4, depthWrite: false});
@@ -100,21 +133,11 @@ function basket(left, padCol) {
   const board = new Mesh(new BoxGeometry(0.12, 3.5, 6), glass); board.position.set(bx + s * 0.06, 11.25, 25); g.add(board);
   const fr = (y, z, h, w) => { const m = new Mesh(new BoxGeometry(0.14, h, w), white); m.position.set(bx + s * 0.02, y, z); g.add(m); };
   fr(13.0 - 0.08, 25, 0.16, 6); fr(9.5 + 0.08, 25, 0.16, 6); fr(11.25, 22.08, 3.5, 0.16); fr(11.25, 27.92, 3.5, 0.16);
-  fr(11.45, 25, 0.1, 2); fr(10.5, 24.05, 1.9, 0.1); fr(10.5, 25.95, 1.9, 0.1); // mały kwadrat nad obręczą
+  fr(11.5, 25, 0.12, 2.1); fr(10.75, 23.98, 1.5, 0.12); fr(10.75, 26.02, 1.5, 0.12); fr(10.02, 25, 0.12, 2.1); // prostokąt 24x18 cali od obręczy w górę
   const rimM = new MeshStandardMaterial({color: "#ff5a12", roughness: 0.35, metalness: 0.45});
   const rim = new Mesh(new TorusGeometry(0.75, 0.035, 10, 40), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(47 + s * 41.75, 10, 25); rim.castShadow = true; g.add(rim);
   const br = new Mesh(new BoxGeometry(0.55, 0.12, 0.35), rimM); br.position.set(bx - s * 0.3, 10, 25); g.add(br);
-  // siatka: pionowe i ukośne nitki
-  const pts = [], N = 12, top = 10, bot = 8.55, r0 = 0.75, r1 = 0.47, rcx = 47 + s * 41.75;
-  for (let k = 0; k < N; k++) {
-    const a = k / N * Math.PI * 2, b = (k + 0.5) / N * Math.PI * 2, c2 = (k + 1) / N * Math.PI * 2;
-    const p = (rr, an, y) => [rcx + rr * Math.cos(an), y, 25 + rr * Math.sin(an)];
-    const A1 = p(r0, a, top), M1 = p((r0 + r1) / 2, b, (top + bot) / 2), B1 = p(r1, a, bot), M2 = p((r0 + r1) / 2, c2 - Math.PI / N, (top + bot) / 2);
-    pts.push(...A1, ...M1, ...M1, ...B1, ...p(r0, c2, top), ...M1, ...M1, ...p(r1, c2, bot));
-    void M2;
-  }
-  const ng = new BufferGeometry(); ng.setAttribute("position", new Float32BufferAttribute(pts, 3));
-  const net = new LineSegments(ng, new LineBasicMaterial({color: "#ffffff", transparent: true, opacity: 0.85})); g.add(net);
+  const net = makeNet(47 + s * 41.75); g.add(net.obj);
   // konstrukcja: podstawa z obiciem w barwach gospodarzy i ramię do tablicy
   const pad = new MeshStandardMaterial({color: padCol, roughness: 0.7});
   const base = new Mesh(new BoxGeometry(4.2, 3.2, 5.2), pad); base.position.set(47 + s * 53.2, 1.6, 25); base.castShadow = true; base.receiveShadow = true; g.add(base);
@@ -122,6 +145,35 @@ function basket(left, padCol) {
   const pole = new Mesh(new BoxGeometry(1.0, 9.5, 1.2), pad); pole.position.set(47 + s * 52.6, 7.8, 25); pole.castShadow = true; g.add(pole);
   const arm = new Mesh(new BoxGeometry(9.6, 0.5, 0.7), steel); arm.position.set(47 + s * 48.0, 12.0, 25); arm.rotation.z = s * 0.12; arm.castShadow = true; g.add(arm);
   return {g, net, rim};
+}
+
+function courtside(home, seed) {
+  const r = rnd(seed ^ 0x5bd1e995), seats = [];
+  for (const [z, face] of [[57.6, -1], [60.2, -1]]) for (let x = 1; x <= 93; x += 2.1) if (r() > 0.08) seats.push([x + (r() - 0.5) * 0.3, z + (z > 59 ? 0.9 : 0), face, z > 59 ? 1.5 : 0]);
+  for (const s of [-1, 1]) for (let z = 3; z <= 47; z += 2.2) if (r() > 0.2 && Math.abs(z - 25) > 4.5) seats.push([47 + s * 57.8, z, 0, 0, s]);
+  const n = seats.length, grp = new Group();
+  const parts = {
+    torso: new InstancedMesh(new BoxGeometry(1.0, 1.35, 0.62), new MeshStandardMaterial({roughness: 0.8}), n),
+    head: new InstancedMesh(new SphereGeometry(0.33, 12, 10), new MeshStandardMaterial({roughness: 0.65}), n),
+    legs: new InstancedMesh(new BoxGeometry(0.9, 0.42, 1.5), new MeshStandardMaterial({color: "#1d2129", roughness: 0.85}), n),
+    chair: new InstancedMesh(new BoxGeometry(1.25, 2.2, 1.2), new MeshStandardMaterial({color: "#121722", roughness: 0.6}), n),
+  };
+  const pal = [home[0], home[1], "#f2f2f2", "#16181d", "#16181d", "#2b2f38", "#8f949e", "#b8322f", "#2f6fd6"];
+  const skins = ["#f1c7a5", "#d9a47c", "#b97a52", "#8d5a3b", "#5e3a24", "#3f271a"];
+  const m = new Matrix4(), q = new Quaternion(), sc = new Vector3(1, 1, 1), up = new Vector3(0, 1, 0), c = new Color();
+  seats.forEach(([x, z, face, lift, endS], i) => {
+    const yaw = endS ? (endS > 0 ? -Math.PI / 2 : Math.PI / 2) : (face < 0 ? Math.PI : 0);
+    q.setFromAxisAngle(up, yaw + (r() - 0.5) * 0.25);
+    const fwd = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), at = (dx, y, dz) => new Vector3(x + fwd.x * dz, y + lift, z + fwd.z * dz);
+    m.compose(at(0, 1.1, -0.35), q, sc); parts.chair.setMatrixAt(i, m);
+    m.compose(at(0, 2.75, -0.1), q, sc); parts.torso.setMatrixAt(i, m);
+    m.compose(at(0, 3.72, -0.05), q, sc); parts.head.setMatrixAt(i, m);
+    m.compose(at(0, 1.95, 0.55), q, sc); parts.legs.setMatrixAt(i, m);
+    parts.torso.setColorAt(i, c.set(pal[Math.floor(r() * pal.length)]));
+    parts.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)]));
+  });
+  for (const k in parts) { parts[k].castShadow = k !== "chair"; parts[k].receiveShadow = true; grp.add(parts[k]); }
+  return grp;
 }
 
 export function makeArena(D, floorTex, maxAniso) {
@@ -133,32 +185,41 @@ export function makeArena(D, floorTex, maxAniso) {
   const out = new Mesh(new PlaneGeometry(320, 260), new MeshStandardMaterial({color: "#0b0e14", roughness: 0.9}));
   out.rotation.x = -Math.PI / 2; out.position.set(47, -0.02, 25); out.receiveShadow = true; grp.add(out);
   // trybuny: dolna i górna misa (tłum z tekstury), między nimi pas LED
-  const crowdM = new MeshStandardMaterial({map: crowdTexture(home, seed), color: "#8a8f99", roughness: 1, metalness: 0, envMapIntensity: 0.15, side: DoubleSide});
-  const lower = bowl(70, 48, 16, 52, 0.6, 27, 10), upper = bowl(126, 104, 72, 50, 35, 74, 10);
-  crowdM.map.repeat.set(1, 0.62);
-  const lo = new Mesh(lower.g, crowdM); lo.receiveShadow = true; grp.add(lo);
-  const upM = crowdM.clone(); upM.map = crowdM.map.clone(); upM.map.repeat.set(1, 0.7); upM.color = new Color("#5b606b");
+  const ct = crowdTexture(home, seed);
+  // tłum bez cieniowania (jak oświetlony przez kamery TV), z góry ciemniej: górna misa niknie w ciemności
+  const crowdM = new MeshBasicMaterial({map: ct, vertexColors: true, side: DoubleSide});
+  const lower = bowl(70, 48, 16, 52, 0.6, 27, 10, 0.92, 0.62), upper = bowl(126, 104, 72, 50, 35, 74, 10, 0.5, 0.06);
+  crowdM.map.repeat.set(1, 1);
+  grp.add(new Mesh(lower.g, crowdM));
+  const upM = crowdM.clone(); upM.map = ct.clone(); upM.map.repeat.set(1, 1.15);
   grp.add(new Mesh(upper.g, upM));
+  const fas = new Mesh(band(121.5, 99.5, 67.5, 26.5, 35.2, 10), new MeshBasicMaterial({color: "#05070b", side: DoubleSide})); grp.add(fas); // ciemny pas między misami
   const words = ["MORNINGBALL", (D.arena || "").toUpperCase(), (D.city || "").toUpperCase()].filter(Boolean);
   const ledT = ledTexture(home, words), ledM = new MeshBasicMaterial({map: ledT, toneMapped: false, side: DoubleSide});
   const glowT = glowTexture();
-  const glowM = new MeshBasicMaterial({map: glowT, color: new Color(home[0]).lerp(new Color("#ffffff"), 0.25), transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide});
+  const glowM = new MeshBasicMaterial({map: glowT, color: new Color(home[0]).lerp(new Color("#ffffff"), 0.3), transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide});
   const leds = [];
   for (const [ya, yb, inset] of [[28.2, 31.6, 0], [76.5, 79.0, 0]]) {
     const hw = ya < 40 ? 122 : 176, hd = ya < 40 ? 100 : 154, rad = ya < 40 ? 68 : 122;
     const m = new Mesh(band(hw - inset, hd - inset, rad - inset, ya, yb, 10), ledM.clone()); m.material.map = ledT.clone(); grp.add(m); leds.push(m);
-    const gl = new Mesh(band(hw - 0.5, hd - 0.5, rad - 0.5, ya - 2.2, yb + 2.2, 10), glowM); grp.add(gl);
+    const gl = new Mesh(band(hw - 0.6, hd - 0.6, rad - 0.6, ya - 3.2, yb + 3.2, 10), glowM); grp.add(gl);
   }
-  // reklamy przy boisku (tylko nasze napisy): stolik sędziowski i za koszami
-  const sideT = ledTexture(home, ["MORNINGBALL", (D.short || "").toUpperCase(), "ASYSTY"].filter(Boolean));
+  // reklamy wzdłuż boiska (strona stolika sędziowskiego, naprzeciw kamery telewizyjnej): tylko nasze napisy
+  const sideT = ledTexture(home, ["MORNINGBALL", (D.short || "").toUpperCase(), "ASYSTY", (D.arena || "").toUpperCase()].filter(Boolean));
   const sideM = new MeshBasicMaterial({map: sideT, toneMapped: false});
-  const table = new Mesh(new BoxGeometry(34, 2.6, 2.4), new MeshStandardMaterial({color: "#10141c", roughness: 0.6}));
-  table.position.set(47, 1.3, -11.5); grp.add(table);
-  const tf = new Mesh(new PlaneGeometry(34, 2.2), sideM); tf.position.set(47, 1.35, -10.28); grp.add(tf); leds.push(tf);
-  for (const s of [-1, 1]) {
-    const bb = new Mesh(new PlaneGeometry(40, 2.6), sideM.clone()); bb.material.map = sideT.clone();
-    bb.position.set(47 + s * 64, 1.3, 25); bb.rotation.y = -s * Math.PI / 2; grp.add(bb); leds.push(bb);
+  const table = new Mesh(new BoxGeometry(30, 2.6, 2.4), new MeshStandardMaterial({color: "#10141c", roughness: 0.6}));
+  table.position.set(47, 1.3, -11.6); grp.add(table);
+  const tf = new Mesh(new PlaneGeometry(30, 2.2), sideM); tf.position.set(47, 1.35, -10.38); grp.add(tf); leds.push(tf);
+  for (const [x0, x1] of [[-2, 30.5], [63.5, 96]]) {
+    const L = x1 - x0, bm = new Mesh(new PlaneGeometry(L, 2.0), new MeshBasicMaterial({map: sideT.clone(), toneMapped: false}));
+    bm.material.map.repeat.set(L / 30, 1); bm.position.set((x0 + x1) / 2, 1.05, -10.0); grp.add(bm); leds.push(bm);
+    const back = new Mesh(new BoxGeometry(L, 2.1, 0.4), new MeshStandardMaterial({color: "#0c0f15", roughness: 0.7})); back.position.set((x0 + x1) / 2, 1.05, -10.25); grp.add(back);
   }
+  grp.add(courtside(home, seed));
+  const lp = [];
+  for (const [hw, hd, y] of [[96, 74, 104], [132, 108, 112], [60, 42, 98]]) for (let k = 0; k < 140; k++) { const a = k / 140 * Math.PI * 2; lp.push(47 + hw * Math.cos(a), y + 2 * Math.sin(a * 3), 25 + hd * Math.sin(a)); }
+  const lg = new BufferGeometry(); lg.setAttribute("position", new Float32BufferAttribute(lp, 3));
+  grp.add(new Points(lg, new PointsMaterial({color: "#fff6e0", size: 3.2, sizeAttenuation: false, toneMapped: false})));
   const baskets = [basket(false, D.hc), basket(true, D.hc)];
   baskets.forEach((b) => grp.add(b.g));
   return {grp, leds, baskets, floor: fl};

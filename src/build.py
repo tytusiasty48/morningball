@@ -1078,7 +1078,7 @@ def map_court(g, k):
     return MAP_VB, body
 
 
-def floor_svg(home, arena="", part="full"):
+def floor_svg(home, arena="", part="full", hoops=True):
     """Własny wzór parkietu w barwach gospodarzy (całe boisko poziomo, 1/10 stopy): jasny klon, trumny i pasy za liniami
     końcowymi w kolorze drużyny, na pasach miasto i nazwa, w kole środkowym logo (to samo co w nagłówku strony).
     Bez logotypów sponsorów, ligi i hali."""
@@ -1128,8 +1128,8 @@ def floor_svg(home, arena="", part="full"):
         hashes += "".join('<rect x="%.1f" y="%d" width="10" height="9" fill="%s"/>' % (x0 + sgn * 70 - (10 if sgn < 0 else 0), z, AC) for z in (161, 330))  # bloki przy trumnie
         hashes += "".join('<path d="M%.1f,%d H%.1f" stroke="%s" stroke-opacity=".7" stroke-width="2.5"/>' % (x0 - sgn * 60, z, x0 - sgn * 50, AC)
                           for z in (40, 150, 350, 460))  # linie stref ławek na pasie
-        bb = '<path d="M%.1f,220 V280" stroke="%s" stroke-width="5"/>' % (x0 + sgn * 40, "#24262c")
-        rim = '<circle cx="%.1f" cy="250" r="7.5" fill="none" stroke="#f26b21" stroke-width="3.5"/>' % rx
+        bb = '<path d="M%.1f,220 V280" stroke="%s" stroke-width="5"/>' % (x0 + sgn * 40, "#24262c") if hoops else ""
+        rim = '<circle cx="%.1f" cy="250" r="7.5" fill="none" stroke="#f26b21" stroke-width="3.5"/>' % rx if hoops else ""  # w 3D kosz stoi nad parkietem
         if st.get("beams"):  # promienie także w trumnie (nad jej kolorem, pod liniami)
             cid = "lb%d%s" % (sgn, home)
             lane += '<clipPath id="%s"><rect x="%.1f" y="170" width="190" height="160"/></clipPath><g clip-path="url(#%s)">' % (cid, min(x0, fx), cid)
@@ -1335,7 +1335,7 @@ def floor_svg(home, arena="", part="full"):
             + (mb_mark(470 - 29 * 60 / 115, -61, 58, home) if part == "full" else ""))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
 
 
-def floor_image_svg(home, arena=""):
+def floor_image_svg(home, arena="", hoops=True):
     """Cały parkiet gospodarzy jako samodzielny obraz SVG (drewno, logo, małe logo, czcionka w środku) — dla animacji
     asyst (sim.js nakłada go w perspektywie na podłogę). Ten sam wzór co tablica ⏱️, więc obie sekcje wyglądają tak samo."""
     import base64
@@ -1347,7 +1347,7 @@ def floor_image_svg(home, arena=""):
         out.append('<style>@font-face{font-family:"MBCourt";src:url(data:font/woff2;base64,%s) format("woff2");font-weight:700 900;'
                    'font-stretch:62%% 125%%}</style>' % b64("archivo-court.woff2"))
     out.append('<image href="data:image/jpeg;base64,%s" x="-60" y="-64" width="1060" height="608" preserveAspectRatio="none"/>' % b64(tex + ".jpg"))
-    out.append(floor_svg(home, arena))
+    out.append(floor_svg(home, arena, hoops=hoops))
     lg = LOGO.get(home)
     if lg and not st.get("logo_img"):  # logo na środku (jak nakładka .l2lg na tablicy)
         w_ = 190.8 if st.get("logo") == "big" else 111.3
@@ -1358,14 +1358,15 @@ def floor_image_svg(home, arena=""):
     return "".join(out)
 
 
-def floor_jpeg_uri(home, arena=""):
-    """Parkiet dla animacji asyst jako gotowy obraz JPEG 2048×1024 (potęga dwójki: mipmapy w WebGL; zwykły obraz zamiast
-    SVG, bo Safari nie wpuszcza obrazów SVG do WebGL). Pliki w src/floors/<drużyna>-<skrót wzoru>.jpg: gotowe dla 30 hal;
-    gdy wzór lub nazwa hali się zmieni, obraz powstaje od nowa przez playwright (bez playwright — None: prosty parkiet)."""
-    import base64, glob, hashlib
-    svg = floor_image_svg(home, arena)
+def floor_webp(home, arena="", hoops=True):
+    """Parkiet jako gotowy obraz WebP 2048×1024 (potęga dwójki: mipmapy w WebGL; zwykły obraz zamiast SVG, bo Safari
+    nie wpuszcza obrazów SVG do WebGL). Ścieżka do pliku albo None. src/floors/ — z narysowanym koszem (animacja 2,5D),
+    src/floors3d/ — bez kosza na parkiecie (w 3D kosz stoi nad parkietem). Gdy wzór lub nazwa hali się zmieni, obraz
+    powstaje od nowa przez playwright (bez playwright — None)."""
+    import glob, hashlib
+    svg = floor_image_svg(home, arena, hoops=hoops)
     key = hashlib.sha1(svg.encode()).hexdigest()[:10]
-    d_ = os.path.join(HERE, "floors")
+    d_ = os.path.join(HERE, "floors" if hoops else "floors3d")
     f = os.path.join(d_, "%s-%s.webp" % (home, key))  # WebP: ~3× mniejszy niż JPEG przy tej samej jakości (iOS 14+)
     if not os.path.exists(f):
         try:
@@ -1387,9 +1388,16 @@ def floor_jpeg_uri(home, arena=""):
                 if old != f:
                     os.remove(old)
         except Exception as ex:  # noqa: BLE001
-            print("floor_jpeg_uri:", home, ex)
+            print("floor_webp:", home, ex)
             return None
-    return "data:image/webp;base64," + base64.b64encode(open(f, "rb").read()).decode()
+    return f
+
+
+def floor_jpeg_uri(home, arena=""):
+    """Parkiet dla animacji 2,5D jako data URI (WebP z src/floors/, patrz floor_webp)."""
+    import base64
+    f = floor_webp(home, arena, hoops=True)
+    return ("data:image/webp;base64," + base64.b64encode(open(f, "rb").read()).decode()) if f else None
 
 
 def espn_clk(sec):

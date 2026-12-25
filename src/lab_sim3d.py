@@ -29,15 +29,20 @@ PAGE = """<!doctype html><html lang="pl"><head><meta charset="utf-8">
 .cnt{position:absolute;left:10px;top:44px;font-size:11.5px;color:#c5ccd8;background:#0b0d12b3;padding:3px 7px}
 .wm{position:absolute;right:10px;top:52px;font-size:10px;color:#ffffffa0;letter-spacing:.4px;text-transform:uppercase}
 .err{padding:30px;text-align:center;color:#9aa4b5}
+.s3w::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.45) 100%)}
+.ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#030409;color:#c5ccd8;font-size:13px;z-index:5;transition:opacity .4s}
+.ld i{width:28px;height:28px;border:3px solid #ffffff22;border-top-color:#fbbf24;border-radius:50%;animation:sp 0.9s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.ld.off{opacity:0;pointer-events:none}
 </style></head><body><div class="wrap">
 <h1>🎬 Test: asysty w 3D (etap 1)</h1>
 <p class="l">@@lead@@</p>
-<div class="blk" id="b"><div class="s3w"><canvas></canvas>
+<div class="blk" id="b"><div class="s3w"><canvas></canvas><div class="ld"><i></i>Ładuję halę 3D…</div>
 <div class="bug" style="--ca:@@ca@@;--ch:@@ch@@"><span class="a">@@away@@ <i class="sa"></i></span><span class="h">@@home@@ <i class="sh"></i></span><span class="q"></span></div>
 <div class="cnt"></div><div class="wm">animacja poglądowa</div>
 <div class="ctl"><button type="button" class="pp" aria-label="Pauza">❚❚</button><button type="button" class="nx" aria-label="Następna akcja">⏭</button><button type="button" class="fs" aria-label="Pełny ekran">⛶</button></div>
 <div class="cap"><b></b><small></small></div></div></div>
-<p class="l" style="margin-top:12px">Etap 1: scena 3D, parkiet gospodarzy, kosze, ciemna hala z tłumem z tekstury i pasami LED w barwach gospodarzy.
+<p class="l" style="margin-top:12px">Etap 1 po poprawkach: ciemniejsza hala i żywsze kolory, gęstszy tłum, kibice przy parkiecie, reklamy wzdłuż boiska,
+siatka przypięta do obręczy, prostokąt na tablicy od obręczy w górę, parkiet bez narysowanego kosza.
 Zawodnicy to na razie proste manekiny (docelowe postacie, kolor skóry i ruchy w etapie 3), kamera jedna (cięcia w etapie 4).
 Dotknij przycisku ⛶, żeby zobaczyć pełny ekran.</p>
 </div>
@@ -49,6 +54,7 @@ function cap(o){var p=o.p;box.querySelector(".cap b").textContent=p.d;box.queryS
  box.querySelector(".sa").textContent=p.a;box.querySelector(".sh").textContent=p.h;box.querySelector(".q").textContent=(p.q<=4?"Q"+p.q:"OT")+" "+Math.floor(p.s/60)+":"+String(p.s%60).padStart(2,"0");
  box.querySelector(".cnt").textContent=(o.i+1)+"/"+o.n+" · "+D.name+" ("+D.n+" "+D.aw+")"}
 MB3D.start(box,D,"@@floor@@",{onCaption:cap}).then(function(c){if(!c){w.innerHTML='<div class="err">Ta przeglądarka nie obsługuje WebGL.</div>';return}window.__mb3d=c;
+ requestAnimationFrame(function(){requestAnimationFrame(function(){box.querySelector(".ld").classList.add("off")})});
  box.querySelector(".pp").onclick=function(){var p=c.pause();this.textContent=p?"▶":"❚❚"};box.querySelector(".nx").onclick=function(){c.next()};
  box.querySelector(".fs").onclick=function(){w.classList.toggle("fs");document.body.style.overflow=w.classList.contains("fs")?"hidden":"";c.resize()}});
 })();
@@ -60,7 +66,10 @@ def main():
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "lab", "sim3d.html")
     D = json.load(open(src, encoding="utf-8"))
     home = D["home"]
-    fl = sorted(glob.glob(os.path.join(HERE, "floors", home + "-*.webp")))
+    sys.path.insert(0, HERE)
+    import build  # noqa: E402
+    f3 = build.floor_webp(home, D.get("arena", ""), hoops=False)  # parkiet bez narysowanego kosza (w 3D kosz stoi nad nim)
+    fl = [f3] if f3 else sorted(glob.glob(os.path.join(HERE, "floors", home + "-*.webp")))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     floor = "floor-%s.webp" % home
     if fl:
