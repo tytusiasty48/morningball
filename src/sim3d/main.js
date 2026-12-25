@@ -8,6 +8,7 @@ import {RoomEnvironment} from "three/examples/jsm/environments/RoomEnvironment.j
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeArena, tickArena, deformNet} from "./arena.js";
+import {CROWD} from "./crowd.js";
 
 const SPD = 1.0, HOLD = 0.9;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -172,6 +173,10 @@ export function init(box, D, opts) {
     else { const k = 1 - Math.exp(-dt * 2.6); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
     camera.position.copy(camState.pos); camera.lookAt(camState.look);
     tickArena(arena, clock);
+    // kibice: wstają po koszu (mocniej przy wsadzie, alley-oopie, w końcówce); cieszą się kibice drużyny, która trafiła
+    const dm = t - pl.ev.make;
+    CROWD.time.value = clock; CROWD.home.value = D.side === "h" ? 1 : 0;
+    CROWD.cheer.value = dm > 0 ? Math.min(1, 0.35 + pl.I) * P.sm(dm / 0.25) * (1 - P.sm((dm - 1.3) / 0.9)) : 0;
     renderer.render(scene, camera);
   }
   function caption(i) { const p = PL[i].p; onCap({i, n: PL.length, p, D}); }
