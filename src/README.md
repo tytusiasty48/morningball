@@ -123,3 +123,8 @@ Pliki w `src/`:
 ## Dane
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy, odpoczynek, sędziowie, frekwencja. Play-by-play:
   `espn.load_pbp(ścieżka)`, opis w `data/pbp/README.md`.
+
+## Animacja 3D (w budowie, etapami)
+`lab/sim3d.html` to strona testowa animacji asyst w 3D (three.js), `vendor/mb3d.js` to jej zbudowany skrypt
+(źródła w `src/sim3d/`, budowanie: `cd src/sim3d && npm install && npm run build`). Automat nie buduje ani nie zmienia
+`lab/`, `vendor/` ani `src/sim3d/`. Główna strona nadal używa animacji 2,5D (`sim.js`) do czasu akceptacji wersji 3D.
