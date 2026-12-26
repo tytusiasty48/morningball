@@ -8,6 +8,7 @@ import {Reflector} from "three/examples/jsm/objects/Reflector.js";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
+import {makeAthlete} from "./athlete.js";
 import {makeArena, tickArena, deformNet, REFL} from "./arena.js";
 import {CROWD} from "./crowd.js";
 
@@ -103,8 +104,10 @@ export function init(box, D, opts) {
 
   // zawodnicy: podający, strzelec (barwy drużyny z najlepszym podającym), dwaj umowni obrońcy
   const tc = D.c, nf = D.jt || (lum(tc) > 0.6 ? "#0b0d12" : "#ffffff"), oc = D.co, onf = lum(oc) > 0.6 ? "#0b0d12" : "#ffffff";
-  const mk = (col, num, fill) => makeFigure({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", skin: "#9a6a4a"});
-  const F = {pa: mk(tc, D.j || "", nf), sc: null, ds: mk(oc, "", onf), dp: mk(oc, "", onf)};
+  // etap 3: ciągłe ciała ze skórą na kościach (athlete.js); numer i nazwisko z danych ESPN
+  const mk = (col, num, fill, name, sk) => makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    name, skin: sk || "#8a5a3c", shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
+  const F = {pa: mk(tc, D.j || "", nf, D.short, D.sk), sc: null, ds: mk(oc, "", onf, "", "#7a4e33"), dp: mk(oc, "", onf, "", "#b07a55")};
   for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
   // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
   for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
@@ -118,7 +121,8 @@ export function init(box, D, opts) {
   bsh.rotation.x = -Math.PI / 2; scene.add(bsh);
 
   const PL = D.plays.map((p, i) => P.plan(p, i, D.side));
-  let qi = 0, pt = -0.35, paused = false, raf = 0, last = 0, vis = true, clock = 0, onCap = opts.onCaption || (() => {});
+  // vis ustawia IntersectionObserver (przy wczesnym ładowaniu w zamkniętej sekcji scena jest gotowa, ale nic nie rysuje)
+  let qi = 0, pt = -0.35, paused = false, raf = 0, last = 0, vis = typeof IntersectionObserver !== "function", clock = 0, onCap = opts.onCaption || (() => {});
   let intro = opts.intro === false || RM ? -1 : 0; // ujęcie otwierające: przelot spod dachu nad telebimem do akcji
   const scoreSt = {i: -1, made: null}; // tabliczka z wynikiem: przed koszem wynik sprzed akcji, po koszu nowy (onScore)
   const camState = {pos: new Vector3(), look: new Vector3(), init: false};
@@ -128,15 +132,15 @@ export function init(box, D, opts) {
   function face(f, dx, dz, k) { if (Math.hypot(dx, dz) < 1e-4) return; const y = Math.atan2(dx, dz); let d = y - f.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; f.yaw += d * (k == null ? 1 : k); f.root.rotation.y = f.yaw; }
   function place(f, pl, q, y) { f.root.position.set(fx(pl, q.x), y || 0, fz(pl, q.z)); }
   function gait(tr, t) { const a = tr.at(t - 0.05), b = tr.at(t + 0.05), v = Math.hypot(b.x - a.x, b.z - a.z) / 0.1; return {a: Math.min(1, v / 14), v, dx: b.x - a.x, dz: b.z - a.z}; }
-  function setNum(n) {
-    if (!scBy[n]) { scBy[n] = mk(tc, n, nf); scene.add(scBy[n].root); }
+  function setNum(n, name, sk) {
+    if (!scBy[n]) { scBy[n] = mk(tc, n, nf, name, sk); scene.add(scBy[n].root); }
     for (const k in scBy) scBy[k].root.visible = k === n;
     F.sc = scBy[n];
   }
 
   function pose(pl, t) {
     const R = P.V(P.RX, P.RZ), p = pl.p, rimF = p.f === "d" || p.f === "l";
-    setNum(p.j || "");
+    setNum(p.j || "", p.n, p.sk);
     // podający: kozioł i wjazd, podanie, potem zostaje
     const pa = pl.PA.at(t), gpa = gait(pl.PA, t), fpa = F.pa;
     place(fpa, pl, pa);
@@ -222,7 +226,8 @@ export function init(box, D, opts) {
     return {pos, look: new Vector3().lerpVectors(sl, end.look, e)};
   }
   function size() {
-    const r = wrap.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
+    const r = wrap.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
+    if (w < 10 || h < 10) return; // sekcja zamknięta (wczesne ładowanie): rozmiar ustawi ResizeObserver po otwarciu
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 56 : 48; camera.updateProjectionMatrix();
     const pr = renderer.getPixelRatio(), rw = Math.max(64, Math.round(w * pr * RS)), rh = Math.max(64, Math.round(h * pr * RS));
     refl.getRenderTarget().setSize(rw, rh); REFL.texel.value.set(1 / rw, 1 / rh);
@@ -277,6 +282,7 @@ export function init(box, D, opts) {
     },
     debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
     renderAt(i, t, dt) { intro = -1; qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
+    figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp"]) if (F[k]) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2)); return o; }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { intro = -1; qi = i; clock = u * INTRO; caption(i); frameAt(i, -0.35, null, u); },
     plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f})),

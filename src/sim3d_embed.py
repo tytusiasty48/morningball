@@ -98,8 +98,8 @@ A.forEach(function(m){
   var el=D.side==="a"?a:h;el.classList.remove("hit");if(o.made){void el.offsetWidth;el.classList.add("hit")}}
  sw.hidden=false;view("3");
  sw.addEventListener("click",function(ev){var b=ev.target.closest("button");if(b&&st!==2)view(b.getAttribute("data-v"))});
- var io=new IntersectionObserver(function(es){if(!es[0].isIntersecting||st)return;st=1;io.disconnect();
-  var to=setTimeout(function(){if(!api)fail("za długie ładowanie")},35000);
+ function go(){if(st)return;st=1;if(io)io.disconnect();
+  var to=setTimeout(function(){if(!api)fail("za długie ładowanie")},45000);
   lib().then(function(MB){return MB.start(m,D,base+m.getAttribute("data-floor"),{onCaption:cap,onScore:score,logos:logos,onLost:function(){fail("utrata kontekstu WebGL")}})})
   .then(function(c){clearTimeout(to);if(!c)return fail("WebGL");if(st===2){c.pause(true);return}api=c;
    requestAnimationFrame(function(){requestAnimationFrame(function(){m.querySelector(".ld").classList.add("off")})});
@@ -107,7 +107,13 @@ A.forEach(function(m){
    m.querySelector(".nx").onclick=function(){c.next()};
    m.querySelector(".fsb").onclick=function(){w.classList.toggle("fs");document.body.style.overflow=w.classList.contains("fs")?"hidden":"";c.resize()};
    if(!blk.classList.contains("is3d"))c.pause(true)})
-  .catch(function(e){clearTimeout(to);fail(e)})},{rootMargin:"200px"});
+  .catch(function(e){clearTimeout(to);fail(e)})}
+ var io=new IntersectionObserver(function(es){if(es[0].isIntersecting)go()},{rootMargin:"200px"});
+ // wczesne ładowanie: halę przygotowujemy w tle zaraz po wczytaniu strony (bez trybu oszczędzania danych / 2G),
+ // więc po otwarciu sekcji animacja rusza od razu
+ var cn=navigator.connection||{},lite=cn.saveData||/(^|-)2g$/.test(cn.effectiveType||"");
+ if(!lite){var pre=function(){setTimeout(function(){(window.requestIdleCallback||function(f){f()})(go,{timeout:2500})},700)};
+  if(document.readyState==="complete")pre();else addEventListener("load",pre)}
  io.observe(w);
 });
 })();</script>"""
