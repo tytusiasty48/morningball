@@ -269,7 +269,10 @@ export function init(box, D, opts) {
     .then(() => { live = true; if (!opts.capture) kick(); else frameAt(0, 0, null); });
   return {
     pause(v) { paused = v == null ? !paused : v; if (!paused) kick(); return paused; },
-    next() { intro = -1; qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); if (paused) frameAt(qi, pt, null); },
+    next() {
+      if (intro >= 0) { intro = -1; pt = -0.35; camState.init = false; if (paused) frameAt(qi, pt, null); return; } // w przelocie: od razu do 1. akcji
+      qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); if (paused) frameAt(qi, pt, null);
+    },
     debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
     renderAt(i, t, dt) { intro = -1; qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
@@ -284,7 +287,7 @@ export function init(box, D, opts) {
 export function start(box, D, floorUrl, opts) {
   try {
     const c = document.createElement("canvas");
-    if (!(c.getContext("webgl2") || c.getContext("webgl"))) return Promise.resolve(null);
+    if (!c.getContext("webgl2")) return Promise.resolve(null); // three.js wymaga WebGL2
   } catch (e) { return Promise.resolve(null); }
   return new Promise((res) => {
     new TextureLoader().load(floorUrl, (t) => {

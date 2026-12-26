@@ -71,7 +71,7 @@ def widget(D, floor_rel, label, has_arena):
 
 BOOT = r"""<script>(function(){
 var A=document.querySelectorAll(".asim .m3d");if(!A.length||location.protocol==="file:")return;
-var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&(c.getContext("webgl2")||c.getContext("webgl")))}catch(e){}
+var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&c.getContext("webgl2"))}catch(e){}
 if(!ok)return;
 var base=/\/archive\/[^\/]*$/.test(location.pathname)?"../":"",V="@@VER@@",L=null;
 function lib(){if(window.MB3D)return Promise.resolve(window.MB3D);
