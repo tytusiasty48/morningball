@@ -1457,7 +1457,26 @@ def ast_sim(game, types, jersey=None):
     role = "C" if pos.startswith("C") or pos == "F/C" else ("F" if "F" in pos else "G")
     recv, plays = [], []
     prev = None
-    for r in rows:
+    # 26.12 (3D, etap 3): piątki na parkiecie — pierwsza piątka z box score + zmiany z play-by-play (ESPN: [wchodzi, schodzi]);
+    # z nich dwaj obrońcy w animacji: rywale, którzy byli wtedy na boisku (kto kogo krył — umowne, ESPN tego nie zapisuje)
+    on, seen = {}, {}
+    for i, p_ in enumerate(P):
+        if len(p_) > 4 and p_[4]:
+            on.setdefault(p_[2], set()).add(i)
+    grp = lambda i: "C" if (P[i][3] or "").upper().startswith("C") else ("F" if "F" in (P[i][3] or "").upper() else "G")
+    for k_, r in enumerate(rows):
+        if tt(r) == "Substitution" and len(r[4]) >= 2 and r[4][0] < len(P) and r[4][1] < len(P):
+            t_ = P[r[4][1]][2] or P[r[4][0]][2]
+            s_ = on.setdefault(t_, set()); s_.discard(r[4][1]); s_.add(r[4][0]); seen[r[4][0]] = k_
+        else:
+            for i in r[4]:
+                if i < len(P) and P[i][2]:
+                    seen[i] = k_
+                    s_ = on.setdefault(P[i][2], set())
+                    if i not in s_:  # luka w danych: zawodnik w akcji, a nie na liście — dopisz, nadmiar usuń (najdawniej widziany)
+                        s_.add(i)
+                        while len(s_) > 5:
+                            s_.discard(min((j for j in s_ if j != i), key=lambda j: seen.get(j, -1)))
         if ast(r) and r[4][1] == ai:
             sc = r[4][0]
             name = short_name(P[sc][1])
@@ -1481,10 +1500,19 @@ def ast_sim(game, types, jersey=None):
                     oy = oy + 9.0
             ox, oy = min(47.0, max(3.0, ox)), min(38.0, max(2.0, oy))
             mv, fin, fl, lab = sim_move(tt(r))
+            opp = game["home"] if P[ai][2] == game["away"] else game["away"]
+            cand = sorted(i for i in on.get(opp, ()) if P[i][1])
+            dd = []
+            for who_ in (sc, ai):  # obrońca strzelca (ta sama pozycja, jeśli się da), potem podającego
+                pool = [i for i in cand if i not in dd]
+                same = [i for i in pool if grp(i) == grp(who_)]
+                if pool:
+                    dd.append(rng.choice(same or pool))
+            dd = [[jn(i), short_name(P[i][1]), str(P[i][0])] for i in dd]
             plays.append({"q": r[0], "s": r[1], "w": _when(r[0], r[1], last_q), "n": name, "r": 0, "p": r[5],
                           "x": round(sx, 1), "y": round(sy, 1), "ox": round(ox, 1), "oy": round(oy, 1), "a": r[9], "h": r[10],
                           "d": opis(r, prev or r, game, types).split(" (asysta:")[0], "m": mv, "f": fin, "fl": fl, "l": lab, "v": var,
-                          "j": jn(sc)})
+                          "j": jn(sc), "id": str(P[sc][0]), "dd": dd})
         prev = r
     rc = {n: sum(1 for p in plays if p["n"] == n) for n in recv}
     recv = sorted(recv, key=lambda n: (-rc[n], recv.index(n)))
@@ -1492,7 +1520,8 @@ def ast_sim(game, types, jersey=None):
         p["r"] = recv.index(p["n"])
     return {"name": P[ai][1], "short": short_name(P[ai][1]), "t": P[ai][2], "side": "a" if P[ai][2] == game["away"] else "h",
             "away": game["away"], "home": game["home"], "role": role, "n": cnt[ai], "pts": pts[ai],
-            "recv": [[n, rc[n], next((p["j"] for p in plays if p["n"] == n), "")] for n in recv], "plays": plays, "j": jn(ai)}
+            "recv": [[n, rc[n], next((p["j"] for p in plays if p["n"] == n), "")] for n in recv], "plays": plays, "j": jn(ai),
+            "id": str(P[ai][0])}
 
 
 def _span(r0, r1, last_q):
@@ -1557,6 +1586,7 @@ def night(date):
             sc_ = ast_sim(gm, ty, jerseys(sm))
             if sc_:
                 vn_ = (sm.get("gameInfo") or {}).get("venue") or {}
+                sc_["tid"] = {tri(t_["team"]["abbreviation"]): t_["team"]["id"] for t_ in sm["boxscore"]["players"]}  # składy (wzrost)
                 sc_["arena"] = vn_.get("fullName", "")
                 sc_["city"] = (vn_.get("address") or {}).get("city", "")
             g["_sim_c"] = sc_
@@ -1594,6 +1624,11 @@ def night(date):
     if cands:
         s_, g = max(cands, key=lambda x: (x[0]["n"], x[0]["pts"]))
         g["sim"] = s_
+        try:  # 3D, etap 3: kolor skóry (tylko kolor z oficjalnego zdjęcia ESPN) i wzrost zawodników z animacji
+            import people
+            people.enrich(s_)
+        except Exception as ex:  # noqa: BLE001
+            reports.setdefault("sim", []).append("people: %s" % ex)
     dfs = sorted([(c, g) for g in games for c in g.pop("_df_c", [])], key=lambda x: -x[0]["score"])
     for k, (c, g) in enumerate(dfs[:2]):  # najlepszy „cichy obrońca” nocy + drugi, jeśli też wyraźny i z innego meczu
         if k == 0 or (c["score"] >= DF_SECOND and g is not dfs[0][1]):

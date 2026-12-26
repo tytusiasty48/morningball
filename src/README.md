@@ -76,7 +76,7 @@ Pliki w `src/`:
    jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
    - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json`
-     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.webp` i `src/floors3d/*.webp`, jeśli build je utworzył). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
+     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.webp` i `src/floors3d/*.webp`, jeśli build je utworzył, i `data/people.json`). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
      `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` tylko z `index.html`
      i `data/RRRR-MM-DD.json`, `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny
@@ -132,3 +132,8 @@ Pliki w `src/`:
 `cd src/sim3d && npm install && npm run build`), `lab/sim3d.html` to strona testowa. Automat nie buduje ani nie zmienia
 `lab/`, `vendor/` ani `src/sim3d/` (gotowy `vendor/mb3d.js` jest w repo). Na stronie głównej widżet wstawia build.asim()
 przez `src/sim3d_embed.py` (wersja 2,5D zostaje obok jako „2D” i jako zapas).
+Etap 3 (26.12): zawodnicy to ciągłe siatki ze skórą na kościach (`src/sim3d/athlete.js`). Dane do wyglądu dopisuje
+`espn.night()` przez `src/people.py`: wzrost ze składów ESPN, kolor skóry i włosów — wyłącznie kolor uśredniony
+z oficjalnego zdjęcia ESPN (zdjęć nie zapisujemy ani nie pokazujemy), pamięć w `data/people.json`; ręczne poprawki
+w `src/people_override.json` (mają pierwszeństwo). Obrońcy w animacji (`dd` w akcjach) to rywale na parkiecie
+w tej chwili, odtworzeni ze zmian w play-by-play; kto kogo krył — umowne. Błąd sieci = domyślny wygląd, wydanie idzie dalej.

@@ -105,9 +105,11 @@ export function init(box, D, opts) {
   // zawodnicy: podający, strzelec (barwy drużyny z najlepszym podającym), dwaj umowni obrońcy
   const tc = D.c, nf = D.jt || (lum(tc) > 0.6 ? "#0b0d12" : "#ffffff"), oc = D.co, onf = lum(oc) > 0.6 ? "#0b0d12" : "#ffffff";
   // etap 3: ciągłe ciała ze skórą na kościach (athlete.js); numer i nazwisko z danych ESPN
-  const mk = (col, num, fill, name, sk) => makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
-    name, skin: sk || "#8a5a3c", shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
-  const F = {pa: mk(tc, D.j || "", nf, D.short, D.sk), sc: null, ds: mk(oc, "", onf, "", "#7a4e33"), dp: mk(oc, "", onf, "", "#b07a55")};
+  // wygląd z danych (people.py): sk kolor skóry, hr włosy ("" = łysy), ht wzrost w calach → skala postaci
+  const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1}; };
+  const mk = (col, num, fill, name, lk) => makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    name, skin: lk.sk || "#8a5a3c", hair: lk.hr, scale: lk.sc, shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
+  const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id)), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33")), dp: mk(oc, "", onf, "", look(null, "#b07a55"))};
   for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
   // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
   for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
@@ -132,15 +134,29 @@ export function init(box, D, opts) {
   function face(f, dx, dz, k) { if (Math.hypot(dx, dz) < 1e-4) return; const y = Math.atan2(dx, dz); let d = y - f.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; f.yaw += d * (k == null ? 1 : k); f.root.rotation.y = f.yaw; }
   function place(f, pl, q, y) { f.root.position.set(fx(pl, q.x), y || 0, fz(pl, q.z)); }
   function gait(tr, t) { const a = tr.at(t - 0.05), b = tr.at(t + 0.05), v = Math.hypot(b.x - a.x, b.z - a.z) / 0.1; return {a: Math.min(1, v / 14), v, dx: b.x - a.x, dz: b.z - a.z}; }
-  function setNum(n, name, sk) {
-    if (!scBy[n]) { scBy[n] = mk(tc, n, nf, name, sk); scene.add(scBy[n].root); }
-    for (const k in scBy) scBy[k].root.visible = k === n;
-    F.sc = scBy[n];
+  function setNum(n, name, id) {
+    const key = id || n;
+    if (!scBy[key]) { scBy[key] = mk(tc, n, nf, name, look(id)); scene.add(scBy[key].root); }
+    for (const k in scBy) scBy[k].root.visible = k === key;
+    F.sc = scBy[key];
+  }
+  // obrońcy (etap 3): rywale, którzy byli wtedy na parkiecie (p.dd z espn.py: [numer, nazwisko, id]); krycie umowne
+  const dBy = {}, gen = {ds: F.ds, dp: F.dp};
+  function setDef(dd) {
+    const want = {};
+    for (const [k, d] of [["ds", dd && dd[0]], ["dp", dd && dd[1]]]) {
+      if (!d) { F[k] = gen[k]; want["g" + k] = 1; continue; }
+      const id = d[2] || d[1];
+      if (!dBy[id]) { dBy[id] = mk(oc, d[0] || "", onf, d[1], look(d[2], k === "ds" ? "#7a4e33" : "#b07a55")); scene.add(dBy[id].root); }
+      F[k] = dBy[id]; want[id] = 1;
+    }
+    for (const id in dBy) dBy[id].root.visible = !!want[id];
+    gen.ds.root.visible = !!want.gds; gen.dp.root.visible = !!want.gdp;
   }
 
   function pose(pl, t) {
     const R = P.V(P.RX, P.RZ), p = pl.p, rimF = p.f === "d" || p.f === "l";
-    setNum(p.j || "", p.n, p.sk);
+    setNum(p.j || "", p.n, p.id); setDef(p.dd);
     // podający: kozioł i wjazd, podanie, potem zostaje
     const pa = pl.PA.at(t), gpa = gait(pl.PA, t), fpa = F.pa;
     place(fpa, pl, pa);

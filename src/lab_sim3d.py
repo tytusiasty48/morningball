@@ -77,7 +77,7 @@ def main():
     if fl:
         shutil.copy(fl[-1], os.path.join(os.path.dirname(out), floor))
     ver = str(int(os.path.getmtime(os.path.join(ROOT, "vendor", "mb3d.js"))))
-    lead = ("%s: %d asyst w meczu %s – %s (%s). Te same akcje co w wydaniu z 23 grudnia, tylko w 3D."
+    lead = ("%s: %d asyst w meczu %s – %s (%s). Te same akcje co w porannym wydaniu (sekcja 🎬), tylko w 3D."
             % (html.escape(D["name"]), D["n"], D["away"], D["home"], html.escape(D.get("arena", ""))))
     page = PAGE
     for k, v in dict(lead=lead, ca=D["vc"], ch=D["hc"], away=D["away"], home=home, floor=floor, ver=ver,

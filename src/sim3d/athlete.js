@@ -98,7 +98,7 @@ export function makeAthlete(opts) {
   const C = (h) => new Color(h);
   const skin = C(opts.skin || "#8d5a3b"), jer = C(opts.jersey), trim = C(opts.trim || opts.numFill || "#ffffff");
   const sho = C(opts.shorts || opts.jersey), sock = C(opts.sock || "#f1f1f1"), shoe = C(opts.shoe || "#141414");
-  const sole = C("#e9e9e9"), hair = C(opts.hair || "#17120e");
+  const sole = C("#e9e9e9"), hair = opts.hair === "" ? skin.clone().multiplyScalar(0.9) : C(opts.hair || "#17120e"); // "" = łysy
   const B = Buf();
 
   // tułów (koszulka): elipsy od bioder do podstawy szyi; dół z miednicą, góra z kręgosłupem
