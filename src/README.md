@@ -146,6 +146,7 @@ Wsad (26.12 wieczór): rozbieg, wybicie, lot i lądowanie z nagrania CMU 124_06 
 wsadu; plan (`plan.js`) daje lot ~0,8 s od wybicia ok. 5 stóp od obręczy, a `main.js` dobiera wysokość wyskoku tak,
 żeby piłka w dłoniach była nad obręczą (`DUNK_H0` = zmierzona wysokość piłki przy skali 1) — to umowne, jak tor ruchu.
 W `clips.py` UPRIGHT/HEADUP prostują zbyt niską postawę z nagrań (krok obronny, crossover) i podnoszą głowę przy kozłowaniu.
+Na piersi nazwa klubu nad numerem (zwykły krój, mapa NICK w `main.js`); twarze umowne (oczy, brwi w kolorze włosów, usta).
 Podanie: nagranie CMU 15_12 (oburącz sprzed klatki), wypuszczenie piłki w chwili podania z planu; tułów i ręce z nagrania,
 nogi tylko gdy podający stoi. Piłka w locie ma rotację wsteczną (~2,5 obrotu/s), w dłoniach się nie kręci.
 Ruch strzelca według opisu ESPN: „z obrotu” — po złapaniu tyłem do kosza, obrót, rzut; „z odchylenia” — w locie tułów

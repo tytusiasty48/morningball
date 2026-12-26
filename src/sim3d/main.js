@@ -111,9 +111,14 @@ export function init(box, D, opts) {
   // etap 3: ciągłe ciała ze skórą na kościach (athlete.js); numer i nazwisko z danych ESPN
   // wygląd z danych (people.py): sk kolor skóry, hr włosy ("" = łysy), ht wzrost w calach → skala postaci
   const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1}; };
-  const mk = (col, num, fill, name, lk) => makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
-    name, skin: lk.sk || "#8a5a3c", hair: lk.hr, scale: lk.sc, shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
-  const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id)), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33")), dp: mk(oc, "", onf, "", look(null, "#b07a55"))};
+  const NICK = {ATL: "Hawks", BOS: "Celtics", BKN: "Nets", CHA: "Hornets", CHI: "Bulls", CLE: "Cavaliers", DAL: "Mavericks", DEN: "Nuggets", DET: "Pistons",
+    GSW: "Warriors", HOU: "Rockets", IND: "Pacers", LAC: "Clippers", LAL: "Lakers", MEM: "Grizzlies", MIA: "Heat", MIL: "Bucks", MIN: "Timberwolves",
+    NOP: "Pelicans", NYK: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Trail Blazers", SAC: "Kings", SAS: "Spurs",
+    TOR: "Raptors", UTA: "Jazz", WAS: "Wizards"};
+  const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
+  const mk = (col, num, fill, name, lk, team) => makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    name, team, skin: lk.sk || "#8a5a3c", hair: lk.hr, scale: lk.sc, shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
+  const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
   for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
   // sędziowie (jak w transmisji): szare koszulki z krótkim rękawem, czarne spodnie; chodzą za akcją
   const REFS = [["#c98f66", "#2a1c13"], ["#6e452d", "#121010"], ["#e8bc96", ""]].map(([sk, hr]) => {
@@ -150,7 +155,7 @@ export function init(box, D, opts) {
   function gait(tr, t) { const a = tr.at(t - 0.05), b = tr.at(t + 0.05), v = Math.hypot(b.x - a.x, b.z - a.z) / 0.1; return {a: Math.min(1, v / 14), v, dx: b.x - a.x, dz: b.z - a.z}; }
   function setNum(n, name, id) {
     const key = id || n;
-    if (!scBy[key]) { scBy[key] = mk(tc, n, nf, name, look(id)); scene.add(scBy[key].root); }
+    if (!scBy[key]) { scBy[key] = mk(tc, n, nf, name, look(id), tmA); scene.add(scBy[key].root); }
     for (const k in scBy) scBy[k].root.visible = k === key;
     F.sc = scBy[key];
   }
@@ -161,7 +166,7 @@ export function init(box, D, opts) {
     for (const [k, d] of [["ds", dd && dd[0]], ["dp", dd && dd[1]]]) {
       if (!d) { F[k] = gen[k]; want["g" + k] = 1; continue; }
       const id = d[2] || d[1];
-      if (!dBy[id]) { dBy[id] = mk(oc, d[0] || "", onf, d[1], look(d[2], k === "ds" ? "#7a4e33" : "#b07a55")); scene.add(dBy[id].root); }
+      if (!dBy[id]) { dBy[id] = mk(oc, d[0] || "", onf, d[1], look(d[2], k === "ds" ? "#7a4e33" : "#b07a55"), tmO); scene.add(dBy[id].root); }
       F[k] = dBy[id]; want[id] = 1;
     }
     for (const id in dBy) dBy[id].root.visible = !!want[id];

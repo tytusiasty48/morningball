@@ -123,6 +123,14 @@ export function makeAthlete(opts) {
   ellipsoid(B, hc.clone().add(new Vector3(0, 0.07, -0.025)), 0.305, 0.36, 0.35, [["head", 1]], hair, 22, 7, 0.15, Math.PI / 2, -0.38);
   for (const s of [1, -1]) ellipsoid(B, hc.clone().add(new Vector3(0.285 * s, -0.02, -0.02)), 0.05, 0.1, 0.075, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0);
   ellipsoid(B, hc.clone().add(new Vector3(0, -0.04, 0.325)), 0.055, 0.085, 0.06, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0.35);
+  // twarz umowna (nie rysy konkretnej osoby): oczy, brwi w kolorze włosów, usta ciemniejsze od skóry
+  const eyeC = C("#17110d"), browC = opts.hair ? C(opts.hair).multiplyScalar(0.8) : C("#241a13"), lipC = skin.clone().multiplyScalar(0.74);
+  eyeC.rough = 0.3; browC.rough = 0.9; lipC.rough = 0.55;
+  for (const s of [1, -1]) {
+    ellipsoid(B, hc.clone().add(new Vector3(0.105 * s, 0.045, 0.298)), 0.048, 0.022, 0.02, [["head", 1]], eyeC, 8, 4, -Math.PI / 2, Math.PI / 2, 0);
+    ellipsoid(B, hc.clone().add(new Vector3(0.11 * s, 0.105, 0.302)), 0.062, 0.013, 0.02, [["head", 1]], browC, 8, 3, -Math.PI / 2, Math.PI / 2, 0);
+  }
+  ellipsoid(B, hc.clone().add(new Vector3(0, -0.165, 0.29)), 0.065, 0.012, 0.02, [["head", 1]], lipC, 8, 3, -Math.PI / 2, Math.PI / 2, 0);
 
   // ręce: jedna rura bark → łokieć → nadgarstek (płynne zgięcie), dłoń jak rękawica z kciukiem
   for (const L of ["L", "R"]) {
@@ -217,6 +225,11 @@ export function makeAthlete(opts) {
     const pg = new PlaneGeometry(0.56, 0.56);
     const f = new Mesh(pg, nm); f.position.set(0, 1.02, 0.438); f.rotation.x = -0.06; spine.add(f);
     const b = new Mesh(new PlaneGeometry(0.66, 0.66), nm); b.position.set(0, 1.0, -0.43); b.rotation.y = Math.PI; b.rotation.x = 0.05; spine.add(b);
+    if (opts.team) { // nazwa klubu na piersi nad numerem (zwykłym krojem, bez kopiowania liternictwa klubów)
+      const tm = new MeshStandardMaterial({map: textTex(String(opts.team).toUpperCase(), opts.numFill || "#fff", opts.numEdge || "#111", 256, 64, 46, 900),
+        transparent: true, alphaTest: 0.4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2});
+      const w = new Mesh(new PlaneGeometry(0.62, 0.155), tm); w.position.set(0, 1.37, 0.425); w.rotation.x = -0.12; spine.add(w);
+    }
     if (opts.name) {
       const t = new MeshStandardMaterial({map: textTex(String(opts.name).toUpperCase(), opts.numFill || "#fff", null, 256, 64, 44, 800),
         transparent: true, alphaTest: 0.4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2});
