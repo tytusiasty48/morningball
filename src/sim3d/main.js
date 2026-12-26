@@ -50,6 +50,7 @@ export function init(box, D, opts) {
   opts = opts || {};
   const wrap = box.querySelector(".s3w"), canvas = wrap.querySelector("canvas");
   const renderer = new WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.capture});
+  canvas.addEventListener("webglcontextlost", (ev) => { ev.preventDefault(); vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (opts.onLost) opts.onLost(); });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = SRGBColorSpace;
@@ -231,30 +232,32 @@ export function init(box, D, opts) {
     if (opts.quality == null && qLvl > 0) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { if (fpsT / fpsN > 0.0265) { qLvl--; applyQuality(); size(); } fpsN = 0; fpsT = 0; } } }
     if (intro >= 0) {
       if (!paused) intro += dt;
-      if (intro < INTRO) { frameAt(qi, -0.35, null, intro / INTRO); if (vis && !RM) raf = requestAnimationFrame(step); return; }
+      if (intro < INTRO) { frameAt(qi, -0.35, null, intro / INTRO); if (vis && !RM && !paused) raf = requestAnimationFrame(step); return; }
       intro = -1; pt = -0.35;
     }
     if (!paused) { pt += dt * SPD; if (pt > PL[qi].dur + HOLD) { qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; if (qi === 0 && opts.intro !== false) intro = 0; caption(qi); } }
     frameAt(qi, pt, camState.init ? dt : null);
-    if (vis && !RM) raf = requestAnimationFrame(step);
+    if (vis && !RM && !paused) raf = requestAnimationFrame(step); // pauza: ostatni kadr zostaje, bez rysowania w kółko
   }
-  function kick() { if (!raf && vis) { last = performance.now(); raf = requestAnimationFrame(step); } }
-  new ResizeObserver(() => { size(); if (!raf) frameAt(qi, pt, null); }).observe(wrap);
+  let live = false; // rysujemy dopiero po kompilacji shaderów w tle (KHR_parallel_shader_compile), bez zacięcia strony
+  function kick() { if (!raf && vis && live) { last = performance.now(); raf = requestAnimationFrame(step); } }
+  new ResizeObserver(() => { size(); if (!raf && live) frameAt(qi, pt, null); }).observe(wrap);
   size();
   if (typeof IntersectionObserver === "function") new IntersectionObserver((es) => { vis = es[0].isIntersecting; if (vis) kick(); }, {threshold: 0.05}).observe(wrap);
   document.addEventListener("visibilitychange", () => { vis = !document.hidden; if (vis) kick(); });
   caption(0);
-  if (!opts.capture) kick(); else frameAt(0, 0, null);
+  const ready = (renderer.compileAsync && !opts.capture ? renderer.compileAsync(scene, camera) : Promise.resolve()).catch(() => null)
+    .then(() => { live = true; if (!opts.capture) kick(); else frameAt(0, 0, null); });
   return {
-    pause(v) { paused = v == null ? !paused : v; return paused; },
-    next() { intro = -1; qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); },
+    pause(v) { paused = v == null ? !paused : v; if (!paused) kick(); return paused; },
+    next() { intro = -1; qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); if (paused) frameAt(qi, pt, null); },
     debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
     renderAt(i, t, dt) { intro = -1; qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { intro = -1; qi = i; clock = u * INTRO; caption(i); frameAt(i, -0.35, null, u); },
     plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f})),
     quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
-    resize: size, renderer,
+    resize() { size(); if (!raf && live) frameAt(qi, pt, null); }, renderer, ready,
   };
 }
 
@@ -265,6 +268,10 @@ export function start(box, D, floorUrl, opts) {
     if (!(c.getContext("webgl2") || c.getContext("webgl"))) return Promise.resolve(null);
   } catch (e) { return Promise.resolve(null); }
   return new Promise((res) => {
-    new TextureLoader().load(floorUrl, (t) => res(init(box, D, Object.assign({}, opts, {floorTex: t}))), undefined, () => res(null));
+    new TextureLoader().load(floorUrl, (t) => {
+      let api = null;
+      try { api = init(box, D, Object.assign({}, opts, {floorTex: t})); } catch (e) { if (typeof console !== "undefined") console.error(e); res(null); return; }
+      api.ready.then(() => res(api), () => res(api));  // shadery kompilowane w tle (bez zacięcia strony przy przewijaniu)
+    }, undefined, () => res(null));
   });
 }

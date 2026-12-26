@@ -76,7 +76,7 @@ Pliki w `src/`:
    jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
    - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json`
-     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.webp`, jeśli build je utworzył). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
+     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.webp` i `src/floors3d/*.webp`, jeśli build je utworzył). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
      `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` tylko z `index.html`
      i `data/RRRR-MM-DD.json`, `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny
@@ -109,6 +109,9 @@ Pliki w `src/`:
   strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
   Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.webp` (build.floor_jpeg_uri;
   gdy wzór lub nazwa hali się zmieni, powstaje nowy przez playwright) jako tekstura WebGL pod płótnem animacji; bez WebGL prosty parkiet.
+  Od 26.12 sekcja domyślnie pokazuje te same akcje w 3D (przełącznik „Widok: 3D / 2D”, `src/sim3d_embed.py`): skrypt `vendor/mb3d.js`
+  i parkiet bez kosza `src/floors3d/<drużyna>-<skrót>.webp` (gotowe dla 30 hal) ładują się dopiero po otwarciu sekcji. Bez WebGL,
+  przy błędzie albo zbyt długim ładowaniu strona sama wraca do 2,5D — automat nic tu nie robi poza commitem nowych plików z floors3d.
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst.
 - 🎙️ Studio: gdy istnieje `data/studio/<iso>.json` (iso = `d["iso"]` nocy, np. `2026-12-22` dla wydania z 23.12), build.py pokazuje
   pod „Liderami nocy” rozmowę Tuckera i Marcusa (fikcyjne postacie, `notes/STUDIO.md`), a przy `"special": true` także baner w nagłówku.
@@ -124,7 +127,8 @@ Pliki w `src/`:
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy, odpoczynek, sędziowie, frekwencja. Play-by-play:
   `espn.load_pbp(ścieżka)`, opis w `data/pbp/README.md`.
 
-## Animacja 3D (w budowie, etapami)
-`lab/sim3d.html` to strona testowa animacji asyst w 3D (three.js), `vendor/mb3d.js` to jej zbudowany skrypt
-(źródła w `src/sim3d/`, budowanie: `cd src/sim3d && npm install && npm run build`). Automat nie buduje ani nie zmienia
-`lab/`, `vendor/` ani `src/sim3d/`. Główna strona nadal używa animacji 2,5D (`sim.js`) do czasu akceptacji wersji 3D.
+## Animacja 3D (etapami; na głównej stronie od 26.12)
+`vendor/mb3d.js` to zbudowany skrypt animacji asyst w 3D (three.js; źródła w `src/sim3d/`, budowanie:
+`cd src/sim3d && npm install && npm run build`), `lab/sim3d.html` to strona testowa. Automat nie buduje ani nie zmienia
+`lab/`, `vendor/` ani `src/sim3d/` (gotowy `vendor/mb3d.js` jest w repo). Na stronie głównej widżet wstawia build.asim()
+przez `src/sim3d_embed.py` (wersja 2,5D zostaje obok jako „2D” i jako zapas).

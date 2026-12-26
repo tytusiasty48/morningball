@@ -2,6 +2,7 @@
 import json
 import os
 import re, html, sys, colorsys, random, unicodedata
+import sim3d_embed  # animacja asyst 3D (26.12): widżet obok wersji 2,5D
 
 C = {
     "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#2B2B2B", "#777D84"),
@@ -1436,7 +1437,16 @@ def asim(g):
              fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
     side = "a" if me == a else "h"
     hala = ", nazwa hali" if s.get("arena") else ""
-    return ('<div class="blk asim" style="--tc:%s;--tj:%s" data-j="%s"><div class="asw"><canvas role="img" aria-label="%s"></canvas>'
+    # 3D (26.12): parkiet bez narysowanego kosza z src/floors3d/ (gotowe obrazy 30 hal; nowa nazwa hali → nowy obraz przez playwright)
+    f3, w3 = None, ""
+    try:
+        f3 = floor_webp(h, s.get("arena", ""), hoops=False)
+    except Exception as ex:  # noqa: BLE001
+        print("asim 3D:", ex)
+    if f3 and sim3d_embed.version():
+        w3 = sim3d_embed.widget(D, os.path.relpath(f3, os.path.dirname(HERE)).replace(os.sep, "/"),
+                                "Animacja 3D: %d %s, %s" % (s["n"], D["aw"], s["name"]), bool(s.get("arena")))
+    return ('<div class="blk asim" style="--tc:%s;--tj:%s" data-j="%s">@@W3@@<div class="asw"><canvas role="img" aria-label="%s"></canvas>'
             '<div class="asbug" data-me="%s">%s<b class="ba"></b><span>:</span><b class="bh"></b>%s<em class="bq"></em></div>'
             '<span class="ascn"></span><span class="aswm">animacja poglądowa</span><button type="button" class="ascam"></button></div>'
             '<div class="asctl" hidden><button type="button" class="asb" aria-label="Pauza"></button><div class="asg"></div>'
@@ -1452,7 +1462,7 @@ def asim(g):
             '(przycisk na boisku). Dotknij boiska: pauza.</p></div>'
             % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
                e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"),
-               floor_jpeg_uri(h, s.get("arena", "")) or "", e(hala), e(s["short"])))
+               floor_jpeg_uri(h, s.get("arena", "")) or "", e(hala), e(s["short"]))).replace("@@W3@@", w3, 1)
 
 
 def momentum(g):
@@ -2277,6 +2287,7 @@ main,.wrap{{max-width:760px}}
 .asp{{display:block;width:100%;margin-top:10px;font:800 14px Figtree,sans-serif;color:#0b0d12;background:#fbbf24;border:0;padding:10px 12px;cursor:pointer}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
+{(sim3d_embed.CSS if any(g.get("sim") for g in d["games"]) else "")}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
 {standings(d)}
@@ -2331,7 +2342,7 @@ z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem �
 z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
 bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
 var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>') if any(g.get("sim") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>' + sim3d_embed.boot()) if any(g.get("sim") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
 </body></html>'''
 
 

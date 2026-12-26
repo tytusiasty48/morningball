@@ -121,7 +121,7 @@ function defP(pl,t){var R=V(RX,RZ),a=pl.PA.at(Math.max(0,t-0.14)),u=nrm(sub(R,a)
 
 function init(box){
  var D=JSON.parse(box.getAttribute("data-j")),PL=D.plays.map(function(p,i){return plan(p,i,D.side)}),N=PL.length;
- var wrap=box.querySelector(".asw"),cv=box.querySelector("canvas"),ctx=cv.getContext("2d"),camBtn=box.querySelector(".ascam");
+ var wrap=box.querySelector(".asw"),cv=box.querySelector(".asw canvas"),ctx=cv.getContext("2d"),camBtn=box.querySelector(".ascam");
  var capT=box.querySelector(".ast"),capW=box.querySelector(".asd"),bug=box.querySelector(".asbug"),bugA=bug.querySelector(".ba"),bugH=bug.querySelector(".bh"),bugQ=bug.querySelector(".bq"),cnt=box.querySelector(".ascn");
  var segs=box.querySelector(".asg"),ctl=box.querySelector(".asctl"),pb=box.querySelector(".asb"),skip=box.querySelector(".ask"),sum=box.querySelector(".asum"),list=box.querySelector(".asl"),chips=box.querySelector(".asf"),again=box.querySelector(".asp");
  var Wd=0,H=0,dpr=1,mode="idle",queue=[],qi=0,pt=0,paused=false,raf=0,last=0,vis=true,open=false,filt=-1,sumA=0,logo=null,single=false,FL=false,labs=[],B3=null;
