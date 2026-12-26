@@ -210,7 +210,9 @@ export function makeAthlete(opts) {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float rough;\nvarying float vRough;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRough = rough;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRough;")
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRough;");
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRough;")
+      // obwódka światła na krawędziach sylwetki (jak w transmisji i w 2K): zawodnicy odcinają się od ciemnych trybun
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * 0.55 * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0); }");
   };
   const body = new SkinnedMesh(g, mat);
   body.castShadow = true; body.frustumCulled = false;
