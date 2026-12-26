@@ -3,8 +3,9 @@
    Prawdziwe (ESPN): podający, strzelec, numery, miejsce i rodzaj akcji, czas, wynik. Umowne: tor ruchu, obrońcy, kibice. */
 import {WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, SpotLight, DirectionalLight, Mesh, SphereGeometry,
   MeshStandardMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
-  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide} from "three";
+  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide, Group, Float32BufferAttribute} from "three";
 import {Reflector} from "three/examples/jsm/objects/Reflector.js";
+import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeArena, tickArena, deformNet, REFL} from "./arena.js";
@@ -43,6 +44,22 @@ function arenaEnv(renderer, D) {
   for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, m = new Mesh(new BoxGeometry(7, 1, 7), bm("#fff3df", 14)); m.position.set(72 * Math.cos(a), 92, 56 * Math.sin(a)); s.add(m); }
   const pm = new PMREMGenerator(renderer), t = pm.fromScene(s, 0.02, 0.1, 1000).texture; pm.dispose();
   return t;
+}
+/* nieruchoma postać (trener) scalona w jedną siatkę na materiał: kilka wywołań rysowania zamiast kilkudziesięciu */
+function bake(f) {
+  f.root.updateMatrixWorld(true);
+  const inv = f.root.matrixWorld.clone().invert(), byMat = new Map();
+  f.root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute("uv", new Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
+    if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(g);
+  });
+  const out = new Group(); out.position.copy(f.root.position); out.rotation.copy(f.root.rotation);
+  for (const [m, gs] of byMat) { const merged = mergeGeometries(gs); if (merged) { const mesh = new Mesh(merged, m); mesh.castShadow = true; out.add(mesh); } }
+  return out;
 }
 function lum(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }
 
@@ -92,7 +109,7 @@ export function init(box, D, opts) {
   // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
   for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
     const f = makeFigure({jersey: col, num: "", numFill: "#ffffff", numEdge: "#000000", skin: sk, shoe: "#0c0c0e", suit: true});
-    f.root.position.set(x, 0, -2.4); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(f.root);
+    f.root.position.set(x, 0, -2.4); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f));
   }
   const scBy = {};  // strzelcy według numeru (każdy tworzony raz)
   const ballM = new MeshStandardMaterial({map: ballTexture(), roughness: 0.62, metalness: 0});
@@ -103,6 +120,7 @@ export function init(box, D, opts) {
   const PL = D.plays.map((p, i) => P.plan(p, i, D.side));
   let qi = 0, pt = -0.35, paused = false, raf = 0, last = 0, vis = true, clock = 0, onCap = opts.onCaption || (() => {});
   let intro = opts.intro === false || RM ? -1 : 0; // ujęcie otwierające: przelot spod dachu nad telebimem do akcji
+  const scoreSt = {i: -1, made: null}; // tabliczka z wynikiem: przed koszem wynik sprzed akcji, po koszu nowy (onScore)
   const camState = {pos: new Vector3(), look: new Vector3(), init: false};
 
   /* współrzędne akcji: w 2. połowie (pl.left) obrót o 180° wokół środka boiska */
@@ -213,7 +231,8 @@ export function init(box, D, opts) {
     const pl = PL[i], b = pose(pl, Math.max(0, t));
     const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : (iu != null ? introCam(pl, iu, b) : camFor(pl, Math.max(0, t), b));
     if (dbg || iu != null) dt = null;
-    arena.jumbo.update(null, t > pl.ev.make);
+    const made = t > pl.ev.make; arena.jumbo.update(null, made);
+    if (made !== scoreSt.made || i !== scoreSt.i) { scoreSt.made = made; scoreSt.i = i; if (opts.onScore) opts.onScore({i, p: pl.p, made, side: D.side}); }
     if (!camState.init || dt == null) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
     else { const k = 1 - Math.exp(-dt * 2.6); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
     camera.position.copy(camState.pos); camera.lookAt(camState.look);

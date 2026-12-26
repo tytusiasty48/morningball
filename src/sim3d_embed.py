@@ -25,6 +25,7 @@ CSS = """
 .m3d .s3w::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.45) 100%)}
 .bug3{position:absolute;left:8px;top:8px;display:flex;align-items:stretch;font:900 13px Figtree,sans-serif;letter-spacing:.3px;box-shadow:0 2px 10px rgba(0,0,0,.45);z-index:2;pointer-events:none;font-variant-numeric:tabular-nums}
 .bug3 span{padding:5px 7px;color:#fff;white-space:nowrap}.bug3 .q3{background:#1a1f2b;font-weight:700;color:#c5ccd8}
+.bug3 b{display:inline-block}.bug3 b.hit{color:#fbbf24;animation:m3hit .5s cubic-bezier(.3,1.6,.5,1)}@keyframes m3hit{from{transform:scale(1.6)}to{transform:scale(1)}}
 .cnt3{position:absolute;left:8px;top:40px;font:700 11.5px Figtree,sans-serif;color:#c5ccd8;background:rgba(11,13,18,.7);padding:3px 7px;z-index:2;pointer-events:none}
 .cnt3:empty{display:none}
 .wm3{position:absolute;right:9px;top:50px;font:700 10px Figtree,sans-serif;color:rgba(255,255,255,.6);letter-spacing:.4px;text-transform:uppercase;z-index:2;pointer-events:none}
@@ -69,7 +70,7 @@ def widget(D, floor_rel, label, has_arena):
 
 
 BOOT = r"""<script>(function(){
-var A=document.querySelectorAll(".asim .m3d");if(!A.length)return;
+var A=document.querySelectorAll(".asim .m3d");if(!A.length||location.protocol==="file:")return;
 var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&(c.getContext("webgl2")||c.getContext("webgl")))}catch(e){}
 if(!ok)return;
 var base=/\/archive\/[^\/]*$/.test(location.pathname)?"../":"",V="@@VER@@",L=null;
@@ -77,7 +78,8 @@ function lib(){if(window.MB3D)return Promise.resolve(window.MB3D);
  if(!L)L=new Promise(function(res,rej){var s=document.createElement("script");s.src=base+"vendor/mb3d.js?v="+V;s.async=true;
   s.onload=function(){window.MB3D?res(window.MB3D):rej(new Error("brak MB3D"))};s.onerror=function(){L=null;rej(new Error("mb3d.js"))};document.head.appendChild(s)});
  return L}
-function pad(n){return(n<10?"0":"")+n}
+function clk(s){if(s>=60||s===Math.floor(s))return Math.floor(s/60)+":"+(s%60<10?"0":"")+Math.floor(s%60);return"0:"+(s<10?"0":"")+s.toFixed(1).replace(".",",")}
+function qq(q){return q<=4?"Q"+q:(q===5?"OT":"OT"+(q-4))}
 A.forEach(function(m){
  var blk=m.closest(".asim"),w=m.querySelector(".s3w"),sw=blk.querySelector(".mvw"),api=null,st=0,D;
  try{D=JSON.parse(blk.getAttribute("data-j"))}catch(e){return}
@@ -89,14 +91,16 @@ A.forEach(function(m){
   if(!three){w.classList.remove("fs");document.body.style.overflow="";dispatchEvent(new Event("resize"))}}
  function fail(e){if(window.console)console.warn("MorningBall 3D → 2D:",e);st=2;view("2");sw.hidden=true;if(api)api.pause(true)}
  function cap(o){var p=o.p;m.querySelector(".cap3 b").textContent=p.d;m.querySelector(".cap3 small").textContent=D.short+" podaje · "+p.w+(p.l?" · "+p.l:"");
-  m.querySelector(".sa").textContent=p.a;m.querySelector(".sh").textContent=p.h;
-  m.querySelector(".q3").textContent=(p.q<=4?"Q"+p.q:"OT")+" "+Math.floor(p.s/60)+":"+pad(p.s%60);
+  m.querySelector(".q3").textContent=qq(p.q)+" "+clk(p.s);
   m.querySelector(".cnt3").textContent=(o.i+1)+"/"+o.n+" · "+D.short+" ("+D.n+" "+D.aw+")"}
+ function score(o){var p=o.p,k=o.made?0:(p.p||0),a=m.querySelector(".sa"),h=m.querySelector(".sh");
+  a.textContent=p.a-(D.side==="a"?k:0);h.textContent=p.h-(D.side==="h"?k:0);
+  var el=D.side==="a"?a:h;el.classList.remove("hit");if(o.made){void el.offsetWidth;el.classList.add("hit")}}
  sw.hidden=false;view("3");
  sw.addEventListener("click",function(ev){var b=ev.target.closest("button");if(b&&st!==2)view(b.getAttribute("data-v"))});
  var io=new IntersectionObserver(function(es){if(!es[0].isIntersecting||st)return;st=1;io.disconnect();
   var to=setTimeout(function(){if(!api)fail("za długie ładowanie")},35000);
-  lib().then(function(MB){return MB.start(m,D,base+m.getAttribute("data-floor"),{onCaption:cap,logos:logos,onLost:function(){fail("utrata kontekstu WebGL")}})})
+  lib().then(function(MB){return MB.start(m,D,base+m.getAttribute("data-floor"),{onCaption:cap,onScore:score,logos:logos,onLost:function(){fail("utrata kontekstu WebGL")}})})
   .then(function(c){clearTimeout(to);if(!c)return fail("WebGL");if(st===2){c.pause(true);return}api=c;
    requestAnimationFrame(function(){requestAnimationFrame(function(){m.querySelector(".ld").classList.add("off")})});
    m.querySelector(".pp").onclick=function(){var p=c.pause();this.textContent=p?"▶":"❚❚"};

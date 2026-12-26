@@ -159,7 +159,8 @@ function basket(left, padCol) {
 /* telebim nad środkiem boiska: 4 ekrany (wynik, kwarta, czas, logo klubów), pierścienie LED, konstrukcja i liny */
 function drawScreen(x, w, h, D, p, L, wide) {
   const F = "Figtree, Arial Black, Arial, sans-serif", qs = p.q <= 4 ? p.q + ". KWARTA" : (p.q === 5 ? "DOGRYWKA" : (p.q - 4) + ". DOGR.");
-  const clk = Math.floor(p.s / 60) + ":" + String(p.s % 60).padStart(2, "0");
+  const clk = p.s >= 60 || p.s === Math.floor(p.s) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0")
+    : "0:" + (p.s < 10 ? "0" : "") + p.s.toFixed(1).replace(".", ","); // jak w 2,5D: poniżej minuty z dziesiątymi
   x.fillStyle = "#05070d"; x.fillRect(0, 0, w, h);
   const half = (col, x0, x1) => { const g = x.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, col); g.addColorStop(1, "rgba(5,7,13,0)"); x.fillStyle = g; x.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), h); };
   x.textAlign = "center"; x.textBaseline = "middle";
@@ -200,6 +201,17 @@ function jumbo(D, ledMat) {
     const ring = new Mesh(new BoxGeometry(Wx * k + 0.4, hh, Wz * k + 0.4), [ledMat, ledMat, dark, dark, ledMat, ledMat]); ring.position.set(47, y, 25); g.add(ring);
   }
   const top = new Mesh(new BoxGeometry(Wx * 0.75, 6, Wz * 0.75), dark); top.position.set(47, y0 + H + 5, 25); g.add(top);
+  // poświata wokół ekranów (bez bloomu): ramka z rozmytym światłem, środek przezroczysty, żeby nie wybielać obrazu
+  const [cg2, xg] = cv(256, 256); xg.shadowColor = "#ffffff"; xg.shadowBlur = 34; xg.fillStyle = "#ffffff"; xg.fillRect(40, 40, 176, 176);
+  xg.globalCompositeOperation = "destination-out"; xg.shadowBlur = 0; xg.fillRect(40, 40, 176, 176);
+  const gm = new MeshBasicMaterial({map: tex(cg2), color: new Color(D.hc || "#ffffff").lerp(new Color("#ffffff"), 0.55).multiplyScalar(0.9), transparent: true,
+    blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide});
+  const sc = 256 / 176;
+  for (const [w, nx, nz] of [[Wx, 0, 1], [Wx, 0, -1], [Wz, 1, 0], [Wz, -1, 0]]) {
+    const pl = new Mesh(new PlaneGeometry(w * sc, H * sc), gm);
+    pl.position.set(47 + nx * (Wz / 2 * 0 + (nx ? Wx / 2 : 0) + 0.15), y0 + H / 2, 25 + nz * ((nz ? Wz / 2 : 0) + 0.15));
+    pl.rotation.y = nx ? Math.PI / 2 : 0; g.add(pl);
+  }
   const cab = [];
   for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cab.push(47 + dx * Wx * 0.33, y0 + H + 8, 25 + dz * Wz * 0.33, 47 + dx * Wx * 0.45, 118, 25 + dz * Wz * 0.45);
   const cg = new BufferGeometry(); cg.setAttribute("position", new Float32BufferAttribute(cab, 3));

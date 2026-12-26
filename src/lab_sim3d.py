@@ -51,9 +51,9 @@ Dotknij przycisku ⛶, żeby zobaczyć pełny ekran.</p>
 <script>
 (function(){var box=document.getElementById("b"),D=JSON.parse(document.getElementById("d").textContent),w=box.querySelector(".s3w");
 function cap(o){var p=o.p;box.querySelector(".cap b").textContent=p.d;box.querySelector(".cap small").textContent=D.short+" podaje · "+p.w+(p.l?" · "+p.l:"");
- box.querySelector(".sa").textContent=p.a;box.querySelector(".sh").textContent=p.h;box.querySelector(".q").textContent=(p.q<=4?"Q"+p.q:"OT")+" "+Math.floor(p.s/60)+":"+String(p.s%60).padStart(2,"0");
+ box.querySelector(".q").textContent=(p.q<=4?"Q"+p.q:(p.q===5?"OT":"OT"+(p.q-4)))+" "+(p.s>=60||p.s===Math.floor(p.s)?Math.floor(p.s/60)+":"+String(Math.floor(p.s%60)).padStart(2,"0"):"0:"+(p.s<10?"0":"")+p.s.toFixed(1).replace(".",","));
  box.querySelector(".cnt").textContent=(o.i+1)+"/"+o.n+" · "+D.name+" ("+D.n+" "+D.aw+")"}
-var qm=/[?&]q=(\\d)/.exec(location.search);MB3D.start(box,D,"@@floor@@",{onCaption:cap,quality:qm?+qm[1]:undefined}).then(function(c){if(!c){w.innerHTML='<div class="err">Ta przeglądarka nie obsługuje WebGL.</div>';return}window.__mb3d=c;
+var qm=/[?&]q=(\\d)/.exec(location.search);MB3D.start(box,D,"@@floor@@",{onCaption:cap,onScore:function(o){var p=o.p,k=o.made?0:(p.p||0);box.querySelector(".sa").textContent=p.a-(D.side==="a"?k:0);box.querySelector(".sh").textContent=p.h-(D.side==="h"?k:0)},quality:qm?+qm[1]:undefined}).then(function(c){if(!c){w.innerHTML='<div class="err">Ta przeglądarka nie obsługuje WebGL.</div>';return}window.__mb3d=c;
  requestAnimationFrame(function(){requestAnimationFrame(function(){box.querySelector(".ld").classList.add("off")})});
  box.querySelector(".pp").onclick=function(){var p=c.pause();this.textContent=p?"▶":"❚❚"};box.querySelector(".nx").onclick=function(){c.next()};
  box.querySelector(".fs").onclick=function(){w.classList.toggle("fs");document.body.style.overflow=w.classList.contains("fs")?"hidden":"";c.resize()}});
