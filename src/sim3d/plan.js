@@ -28,13 +28,14 @@ function plan(p,i,side){
  /* strzelec: start, ruch przed podaniem (zwód / wybiegnięcie), miejsce złapania, ruch po złapaniu */
  if(m==="spot"){C=S;sS=inC(add(S,mul(nrm(add(mul(pp,sg),mul(u,-0.55))),8.5)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3.8)))}
  else if(m==="pull"){C=inC(add(S,add(mul(u,6),mul(pp,3*sg))));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",S,0.42],["h",S,0.1]]}
- else if(m==="step"){C=inC(add(S,mul(u,2.5)));var C2=inC(sub(C,mul(u,3)));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",C2,0.26],["h",S,0.18]]}
+ else if(m==="step"){C=inC(add(S,mul(u,1.0)));var C2=inC(sub(S,mul(u,1.6)));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",C2,0.3],["h",S,0.24]]} /* step-back: kozioł w stronę kosza, odskok 1,6 stopy do miejsca rzutu z ESPN */
  else if(m==="drive"||m==="float"){C=dS<14?inC(add(R,mul(u,21))):inC(add(S,mul(u,9)));sS=inC(add(C,add(mul(pp,6*sg),mul(u,2))));post=[["d",F,Math.max(0.42,len(sub(C,F))/20)]]}
  else if(m==="cut"){sS=inC(add(R,mul(rot(u,sg*1.25),17)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),-sg*1.3),2.6)));C=inC(add(R,mul(nrm(sub(sS,R)),7.5)));post=[["h",F,0.24]]}
  else if(m==="roll"){sS=inC(add(R,add(mul(u,18),mul(pp,3*sg))));C=inC(add(R,mul(nrm(sub(sS,R)),8)));post=[["h",F,0.27]]}
  else if(m==="oop"){sS=inC(add(R,mul(rot(u,sg*1.0),18)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),sg*1.4),2.5)));F=add(R,mul(nrm(sub(sS,R)),2.3));C=F}
  else if(m==="run"){sS=inC(add(S,mul(u,21)));C=(f==="j")?S:inC(add(F,mul(u,6.5)));if(C!==S)post=[["h",F,f==="d"?Math.max(0.3,len(sub(C,F))/15):0.24]]}
- else{C=S;sS=inC(add(S,add(mul(pp,3.5*sg),mul(u,-1))));pre=inC(add(S,mul(pp,-1.2*sg)));post=[["h",inC(add(S,mul(pp,0.8*sg))),0.18],["h",S,0.18]]} /* post / z obrotu / z odchylenia */
+ else{C=S;sS=inC(add(S,add(mul(pp,3.5*sg),mul(u,-1))));pre=inC(add(S,mul(pp,-1.2*sg)));
+  post=m==="turn"?[["h",S,0.32],["h",S,0.22]]:[["h",inC(add(S,mul(pp,0.8*sg))),0.18],["h",S,0.18]]} /* post / z obrotu (tyłem do kosza, potem obrót) / z odchylenia */
  /* podający: wjazd z obwodu (przy rzucie po podaniu pod sam kosz — drive and kick), potem podanie */
  var dO=len(sub(O,R)),aw=nrm(sub(O,R));
  var DP=kick?(dO<15?O:inC(add(R,mul(aw,8.5)))):(rimF?(dO<15?O:inC(add(R,mul(aw,13)))):(dO<15?inC(add(R,mul(aw,17))):O));
