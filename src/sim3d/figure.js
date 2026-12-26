@@ -52,12 +52,13 @@ function part(parent, geo, mat, x, y, z, sx, sy, sz) {
   return m;
 }
 
-/* opts: {jersey, trim, num, numFill, numEdge, skin, shoe} */
+/* opts: {jersey, trim, num, numFill, numEdge, skin, shoe, suit} */
 export function makeFigure(opts) {
   const g = geos();
   const skin = new MeshStandardMaterial({color: opts.skin || "#8d5a3b", roughness: 0.62, metalness: 0});
   const cloth = new MeshStandardMaterial({color: opts.jersey, roughness: 0.78, metalness: 0});
-  const sockM = new MeshStandardMaterial({color: "#f2f2f2", roughness: 0.9});
+  const limb = opts.suit ? cloth : skin; // trener: garnitur zamiast gołych rąk i nóg
+  const sockM = new MeshStandardMaterial({color: opts.suit ? "#14161b" : "#f2f2f2", roughness: 0.9});
   const shoeM = new MeshStandardMaterial({color: opts.shoe || "#151515", roughness: 0.55});
   const root = new Group();
   const pelvis = joint(root, 0, 3.3, 0);
@@ -80,9 +81,9 @@ export function makeFigure(opts) {
   const arms = {};
   for (const s of [1, -1]) {
     const sh = joint(spine, 0.74 * s, 1.68, 0);
-    part(sh, g.uarm, skin, 0, -0.56, 0);
+    part(sh, g.uarm, limb, 0, -0.56, 0);
     const el = joint(sh, 0, -1.12, 0);
-    part(el, g.farm, skin, 0, -0.52, 0);
+    part(el, g.farm, limb, 0, -0.52, 0);
     const hd = joint(el, 0, -1.08, 0);
     part(hd, g.hand, skin, 0, -0.05, 0.02, 0.9, 1.15, 0.75);
     arms[s > 0 ? "L" : "R"] = {sh, el, hd};
@@ -91,9 +92,9 @@ export function makeFigure(opts) {
   for (const s of [1, -1]) {
     const hp = joint(pelvis, 0.33 * s, -0.06, 0);
     part(hp, g.sleeve, cloth, 0, -0.36, 0);
-    part(hp, g.thigh, skin, 0, -0.78, 0);
+    part(hp, g.thigh, limb, 0, -0.78, 0);
     const kn = joint(hp, 0, -1.55, 0);
-    part(kn, g.shin, skin, 0, -0.72, 0);
+    part(kn, g.shin, limb, 0, -0.72, 0);
     part(kn, g.sock, sockM, 0, -1.15, 0);
     const an = joint(kn, 0, -1.43, 0);
     part(an, g.shoe, shoeM, 0, -0.09, 0.2);

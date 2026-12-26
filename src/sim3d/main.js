@@ -3,14 +3,14 @@
    Prawdziwe (ESPN): podający, strzelec, numery, miejsce i rodzaj akcji, czas, wynik. Umowne: tor ruchu, obrońcy, kibice. */
 import {WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, SpotLight, DirectionalLight, Mesh, SphereGeometry,
   MeshStandardMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
-  CircleGeometry, MeshBasicMaterial} from "three";
-import {RoomEnvironment} from "three/examples/jsm/environments/RoomEnvironment.js";
+  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide} from "three";
+import {Reflector} from "three/examples/jsm/objects/Reflector.js";
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
-import {makeArena, tickArena, deformNet} from "./arena.js";
+import {makeArena, tickArena, deformNet, REFL} from "./arena.js";
 import {CROWD} from "./crowd.js";
 
-const SPD = 1.0, HOLD = 0.9;
+const SPD = 1.0, HOLD = 0.9, INTRO = 3.6;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function ballTexture() {
@@ -33,6 +33,17 @@ function shadowBlob() {
   g.addColorStop(0, "rgba(0,0,0,0.55)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   return new CanvasTexture(c);
 }
+/* otoczenie do odbić i światła rozproszonego: ciemna hala, pasy LED w barwach gospodarzy, reflektory pod dachem, ciepłe odbicie od parkietu */
+function arenaEnv(renderer, D) {
+  const s = new Scene(), bm = (c, k, side) => new MeshBasicMaterial({color: new Color(c).multiplyScalar(k), side: side || 0});
+  s.add(new Mesh(new SphereGeometry(400, 32, 16), bm("#04060b", 1, BackSide)));
+  const fl = new Mesh(new CircleGeometry(70, 32), bm("#6b4524", 0.55)); fl.rotation.x = -Math.PI / 2; fl.position.y = -7; s.add(fl);
+  const ring = (r, y0, y1, c, k) => { const m = new Mesh(new CylinderGeometry(r, r, y1 - y0, 48, 1, true), bm(c, k, BackSide)); m.position.y = (y0 + y1) / 2; s.add(m); };
+  ring(95, -7, 16, "#1a2233", 0.3); ring(115, 21, 25, D.hc || "#1d428a", 2.2); ring(165, 69, 72, D.hc || "#1d428a", 1.4);
+  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, m = new Mesh(new BoxGeometry(7, 1, 7), bm("#fff3df", 14)); m.position.set(72 * Math.cos(a), 92, 56 * Math.sin(a)); s.add(m); }
+  const pm = new PMREMGenerator(renderer), t = pm.fromScene(s, 0.02, 0.1, 1000).texture; pm.dispose();
+  return t;
+}
 function lum(hex) { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }
 
 export function init(box, D, opts) {
@@ -45,22 +56,43 @@ export function init(box, D, opts) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
   scene.background = new Color("#010204"); scene.fog = new Fog("#010204", 120, 300);
-  const pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.add(new HemisphereLight("#7f93b8", "#24180f", 0.14));
+  scene.environment = arenaEnv(renderer, D);
+  scene.add(new HemisphereLight("#8d9fc2", "#3a2614", 0.22));
   const key = new SpotLight("#fff1dc", 3.7, 0, 0.47, 0.5, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 40; key.shadow.camera.far = 140; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key, key.target);
   const rimL = new DirectionalLight("#c9dcff", 0.35); rimL.position.set(-40, 50, -60); scene.add(rimL);
   const camera = new PerspectiveCamera(48, 0.8, 0.5, 900);
 
+  if (opts.logos) { D = Object.assign({}, D); if (!D.la) D.la = opts.logos.a; if (!D.lh) D.lh = opts.logos.h; }
   const arena = makeArena(D, opts.floorTex, renderer.capabilities.getMaxAnisotropy());
   scene.add(arena.grp);
+  camera.layers.enable(1); // warstwa 1: górna misa (bez odbicia)
+  // odbicie w parkiecie: druga kamera pod parkietem renderuje scenę do tekstury (warstwa 0), parkiet miesza ją z drewnem
+  const refl = new Reflector(new PlaneGeometry(106, 60.8), {textureWidth: 256, textureHeight: 256, clipBias: 0.002, multisample: 0});
+  refl.rotation.x = -Math.PI / 2; refl.position.set(47, 0, 24); refl.renderOrder = -10;
+  refl.material.colorWrite = false; refl.material.depthWrite = false;
+  refl.getReflectionCamera(camera).layers.set(0); refl.getReflectionCamera(camera).layers.enable(2); // warstwa 2: zastępczy tłum
+  scene.add(refl);
+  REFL.tex.value = refl.getRenderTarget().texture; REFL.mat.value = refl.material.uniforms.textureMatrix.value;
+  let qLvl = opts.quality != null ? opts.quality : 2, RS = 0.5, fpsN = 0, fpsT = 0, warm = 0;
+  function applyQuality() {
+    const dpr = window.devicePixelRatio || 1;
+    renderer.setPixelRatio(qLvl >= 2 ? Math.min(2, dpr) : qLvl === 1 ? Math.min(1.5, dpr) : 1);
+    RS = qLvl >= 2 ? 0.5 : 0.36; refl.visible = qLvl >= 1; REFL.k.value = qLvl >= 1 ? 0.92 : 0;
+  }
+  applyQuality();
 
   // zawodnicy: podający, strzelec (barwy drużyny z najlepszym podającym), dwaj umowni obrońcy
   const tc = D.c, nf = D.jt || (lum(tc) > 0.6 ? "#0b0d12" : "#ffffff"), oc = D.co, onf = lum(oc) > 0.6 ? "#0b0d12" : "#ffffff";
   const mk = (col, num, fill) => makeFigure({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", skin: "#9a6a4a"});
   const F = {pa: mk(tc, D.j || "", nf), sc: null, ds: mk(oc, "", onf), dp: mk(oc, "", onf)};
   for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
+  // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
+  for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
+    const f = makeFigure({jersey: col, num: "", numFill: "#ffffff", numEdge: "#000000", skin: sk, shoe: "#0c0c0e", suit: true});
+    f.root.position.set(x, 0, -2.4); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(f.root);
+  }
   const scBy = {};  // strzelcy według numeru (każdy tworzony raz)
   const ballM = new MeshStandardMaterial({map: ballTexture(), roughness: 0.62, metalness: 0});
   const ball = new Mesh(new SphereGeometry(0.4, 28, 20), ballM); ball.castShadow = true; scene.add(ball);
@@ -69,6 +101,7 @@ export function init(box, D, opts) {
 
   const PL = D.plays.map((p, i) => P.plan(p, i, D.side));
   let qi = 0, pt = -0.35, paused = false, raf = 0, last = 0, vis = true, clock = 0, onCap = opts.onCaption || (() => {});
+  let intro = opts.intro === false || RM ? -1 : 0; // ujęcie otwierające: przelot spod dachu nad telebimem do akcji
   const camState = {pos: new Vector3(), look: new Vector3(), init: false};
 
   /* współrzędne akcji: w 2. połowie (pl.left) obrót o 180° wokół środka boiska */
@@ -160,15 +193,26 @@ export function init(box, D, opts) {
     if (pl.left) { pos.set(94 - pos.x, pos.y, 50 - pos.z); look.set(94 - look.x, look.y, 50 - look.z); }
     return {pos, look};
   }
+  /* ujęcie otwierające: start wysoko za przeciwległym koszem (telebim i cała hala w kadrze), zjazd do kamery za akcją */
+  function introCam(pl, u, b) {
+    const e = u * u * u * (u * (u * 6 - 15) + 10), end = camFor(pl, 0, b);
+    const sp = new Vector3(-38, 55, 25), sl = new Vector3(50, 32, 25);
+    if (pl.left) { sp.set(132, 55, 25); sl.set(44, 32, 25); }
+    const pos = new Vector3().lerpVectors(sp, end.pos, e); pos.y = sp.y + (end.pos.y - sp.y) * Math.pow(e, 1.5);
+    return {pos, look: new Vector3().lerpVectors(sl, end.look, e)};
+  }
   function size() {
     const r = wrap.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 56 : 48; camera.updateProjectionMatrix();
+    const pr = renderer.getPixelRatio(), rw = Math.max(64, Math.round(w * pr * RS)), rh = Math.max(64, Math.round(h * pr * RS));
+    refl.getRenderTarget().setSize(rw, rh); REFL.texel.value.set(1 / rw, 1 / rh);
   }
   let dbg = null;
-  function frameAt(i, t, dt) {
+  function frameAt(i, t, dt, iu) {
     const pl = PL[i], b = pose(pl, Math.max(0, t));
-    const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : camFor(pl, Math.max(0, t), b);
-    if (dbg) dt = null;
+    const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : (iu != null ? introCam(pl, iu, b) : camFor(pl, Math.max(0, t), b));
+    if (dbg || iu != null) dt = null;
+    arena.jumbo.update(null, t > pl.ev.make);
     if (!camState.init || dt == null) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
     else { const k = 1 - Math.exp(-dt * 2.6); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
     camera.position.copy(camState.pos); camera.lookAt(camState.look);
@@ -179,11 +223,18 @@ export function init(box, D, opts) {
     CROWD.cheer.value = dm > 0 ? Math.min(1, 0.35 + pl.I) * P.sm(dm / 0.25) * (1 - P.sm((dm - 1.3) / 0.9)) : 0;
     renderer.render(scene, camera);
   }
-  function caption(i) { const p = PL[i].p; onCap({i, n: PL.length, p, D}); }
+  function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); onCap({i, n: PL.length, p, D}); }
   function step(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
     clock += dt;
-    if (!paused) { pt += dt * SPD; if (pt > PL[qi].dur + HOLD) { qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); } }
+    // płynność: gdy telefon nie wyrabia (średnio < 38 kl./s), obniżamy jakość o stopień (rozdzielczość, potem bez odbicia)
+    if (opts.quality == null && qLvl > 0) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { if (fpsT / fpsN > 0.0265) { qLvl--; applyQuality(); size(); } fpsN = 0; fpsT = 0; } } }
+    if (intro >= 0) {
+      if (!paused) intro += dt;
+      if (intro < INTRO) { frameAt(qi, -0.35, null, intro / INTRO); if (vis && !RM) raf = requestAnimationFrame(step); return; }
+      intro = -1; pt = -0.35;
+    }
+    if (!paused) { pt += dt * SPD; if (pt > PL[qi].dur + HOLD) { qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; if (qi === 0 && opts.intro !== false) intro = 0; caption(qi); } }
     frameAt(qi, pt, camState.init ? dt : null);
     if (vis && !RM) raf = requestAnimationFrame(step);
   }
@@ -196,10 +247,13 @@ export function init(box, D, opts) {
   if (!opts.capture) kick(); else frameAt(0, 0, null);
   return {
     pause(v) { paused = v == null ? !paused : v; return paused; },
-    next() { qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); },
+    next() { intro = -1; qi = (qi + 1) % PL.length; pt = -0.25; camState.init = false; caption(qi); },
     debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
-    renderAt(i, t, dt) { qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
+    renderAt(i, t, dt) { intro = -1; qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
+    stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
+    renderIntro(i, u) { intro = -1; qi = i; clock = u * INTRO; caption(i); frameAt(i, -0.35, null, u); },
     plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f})),
+    quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
     resize: size, renderer,
   };
 }

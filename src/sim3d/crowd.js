@@ -43,15 +43,18 @@ function mat(kind, self) {
   const m = new MeshLambertMaterial({color: "#ffffff"});
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = CROWD.time; sh.uniforms.uCheer = CROWD.cheer; sh.uniforms.uHome = CROWD.home; sh.uniforms.uSelf = {value: self};
+    // reakcje: większość podnosi ręce, co trzeci klaszcze (ręce przed sobą, szybki rytm)
     const arms = kind === "arms" ? `
-      float ang = -ch * (2.35 + 0.45 * sin(aPh.x * 17.0)) - ch * 0.3 * sin(uTime * 11.0 + aPh.x * 9.0);
+      float clap = step(fract(aPh.x * 3.7), 0.33);
+      float ang = mix(-ch * (2.35 + 0.45 * sin(aPh.x * 17.0)) - ch * 0.3 * sin(uTime * 11.0 + aPh.x * 9.0),
+                      -ch * (1.3 + 0.22 * sin(uTime * 17.0 + aPh.x * 23.0)), clap);
       vec3 q = transformed - vec3(0.0, 2.92, 0.0);
       transformed = vec3(0.0, 2.92, 0.0) + vec3(q.x, q.y * cos(ang) - q.z * sin(ang), q.y * sin(ang) + q.z * cos(ang));` : "";
     const lift = kind === "legs" || kind === "seat" ? (kind === "legs" ? "transformed.y += ch * 0.42 * step(1.2, transformed.y);" : "")
       : "transformed.y += bob + ch * (0.85 + 0.35 * max(0.0, sin(uTime * 9.0 + aPh.x * 6.2831)));";
     sh.vertexShader = "attribute vec2 aPh;\nuniform float uTime;\nuniform float uCheer;\nuniform float uHome;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
       vec3 transformed = vec3(position);
-      float w = mix(1.0 - aPh.y, aPh.y, uHome) * step(0.18, fract(aPh.x * 7.31));
+      float w = aPh.y > 1.5 ? 0.0 : mix(1.0 - aPh.y, aPh.y, uHome) * step(0.18, fract(aPh.x * 7.31)); // 2 = neutralni (stolik sędziowski)
       float ch = uCheer * w;
       float bob = sin(uTime * 1.6 + aPh.x * 6.2831) * 0.03;
       ${arms}
@@ -62,7 +65,7 @@ function mat(kind, self) {
   return m;
 }
 
-/* seats: [{x, y, z, yaw, d (0 blisko, 1 średnio, 2 daleko), fan (1 gospodarze, 0 goście), shirt, skin, hair, pants, k (jasność)}] */
+/* seats: [{x, y, z, yaw, d (0 blisko, 1 średnio, 2 daleko), fan (1 gospodarze, 0 goście, 2 neutralni), shirt, skin, hair, pants, k (jasność), sc (skala)}] */
 export function makeFans(seats, opts) {
   const grp = new Group(), self = opts.self || [0.55, 0.45, 0.32];
   for (const d of [0, 1, 2]) {
@@ -75,7 +78,7 @@ export function makeFans(seats, opts) {
       geo.setAttribute("aPh", new InstancedBufferAttribute(ph, 2));
       const im = new InstancedMesh(geo, mat(k === "arms" ? "arms" : (k === "legs" ? "legs" : "body"), self[d]), n);
       list.forEach((s, i) => {
-        Q.setFromAxisAngle(UP, s.yaw); Pv.set(s.x, s.y, s.z); S.set(1, 1, 1);
+        Q.setFromAxisAngle(UP, s.yaw); Pv.set(s.x, s.y, s.z); S.setScalar(s.sc || 1);
         im.setMatrixAt(i, M4.compose(Pv, Q, S));
         const col = k === "head" ? s.skin : (k === "hair" ? s.hair : (k === "legs" ? s.pants : (k === "arms" ? (s.sleeve ? s.shirt : s.skin) : s.shirt)));
         im.setColorAt(i, C.set(col).multiplyScalar(s.k));

@@ -53,7 +53,7 @@ Dotknij przycisku ⛶, żeby zobaczyć pełny ekran.</p>
 function cap(o){var p=o.p;box.querySelector(".cap b").textContent=p.d;box.querySelector(".cap small").textContent=D.short+" podaje · "+p.w+(p.l?" · "+p.l:"");
  box.querySelector(".sa").textContent=p.a;box.querySelector(".sh").textContent=p.h;box.querySelector(".q").textContent=(p.q<=4?"Q"+p.q:"OT")+" "+Math.floor(p.s/60)+":"+String(p.s%60).padStart(2,"0");
  box.querySelector(".cnt").textContent=(o.i+1)+"/"+o.n+" · "+D.name+" ("+D.n+" "+D.aw+")"}
-MB3D.start(box,D,"@@floor@@",{onCaption:cap}).then(function(c){if(!c){w.innerHTML='<div class="err">Ta przeglądarka nie obsługuje WebGL.</div>';return}window.__mb3d=c;
+var qm=/[?&]q=(\\d)/.exec(location.search);MB3D.start(box,D,"@@floor@@",{onCaption:cap,quality:qm?+qm[1]:undefined}).then(function(c){if(!c){w.innerHTML='<div class="err">Ta przeglądarka nie obsługuje WebGL.</div>';return}window.__mb3d=c;
  requestAnimationFrame(function(){requestAnimationFrame(function(){box.querySelector(".ld").classList.add("off")})});
  box.querySelector(".pp").onclick=function(){var p=c.pause();this.textContent=p?"▶":"❚❚"};box.querySelector(".nx").onclick=function(){c.next()};
  box.querySelector(".fs").onclick=function(){w.classList.toggle("fs");document.body.style.overflow=w.classList.contains("fs")?"hidden":"";c.resize()}});
@@ -66,6 +66,8 @@ def main():
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "lab", "sim3d.html")
     D = json.load(open(src, encoding="utf-8"))
     home = D["home"]
+    LG = json.load(open(os.path.join(HERE, "logos.json")))
+    D.setdefault("la", LG.get(D["away"])); D.setdefault("lh", LG.get(home))  # logo klubów na telebim
     sys.path.insert(0, HERE)
     import build  # noqa: E402
     f3 = build.floor_webp(home, D.get("arena", ""), hoops=False)  # parkiet bez narysowanego kosza (w 3D kosz stoi nad nim)
