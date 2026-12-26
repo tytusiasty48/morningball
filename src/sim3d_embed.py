@@ -40,7 +40,7 @@ CSS = """
 
 NOTE = ("Animacja poglądowa w 3D. Z ESPN: podający, strzelec, numery koszulek, miejsce i rodzaj akcji (np. ścięcie pod kosz, alley-oop, "
         "step-back), czas i wynik (także na telebimie)%s. Umowne: tor ruchu, miejsce podania, obrońcy (ESPN nie zapisuje, kto kogo krył), "
-        "ławki rezerwowych, kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). "
+        "ławki rezerwowych, trenerzy, stolik sędziowski, fotoreporterzy, kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). "
         "Zawodnicy to na razie manekiny w barwach drużyn. Parkiet to nasz własny wzór hali gospodarzy. Przycisk 2D włącza poprzednią wersję animacji.")
 
 
