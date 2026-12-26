@@ -274,7 +274,9 @@ export function init(box, D, opts) {
     else if (t < pl.tR) ws = dunk && t > pl.tR - 0.24 ? [[POSE.dunk, 1]] : [[POSE.hold, 1]];
     else if (rimF) { const u = P.sm((t - pl.tR - 0.02) / 0.14); ws = dunk ? [[POSE.dunk, 1 - u], [POSE.slam, u]] : [[POSE.layup, 1]]; }
     else { const u = P.cl((t - pl.tR + 0.14) / 0.22); ws = [[POSE.setShot, 1 - u], [POSE.release, u]]; }
-    if (t > pl.ev.make + 0.35) ws = [[POSE.celebrate, P.cl((t - pl.ev.make - 0.35) / 0.3)], ...ws.map(([a, w]) => [a, w * (1 - P.cl((t - pl.ev.make - 0.35) / 0.3))])];
+    // radość po koszu tylko przy efektownych akcjach (wsad, alley-oop, końcówka, trójka); po zwykłym rzucie za 2 ręce opadają
+    if (t > pl.ev.make + 0.35) { const cu = P.cl((t - pl.ev.make - 0.35) / 0.3), cp = pl.I >= 1 || p.p === 3 ? POSE.celebrate : POSE.stand;
+      ws = [[cp, cu], ...ws.map(([a, w]) => [a, w * (1 - cu)])]; }
     const airborne = jy > 0.15;
     const scDrib = pl.B.some((s) => s.k === "drib" && s.w === "S" && t >= s.a && t < s.b);
     apply(fsc, blend(ws), {a: airborne ? 0 : gsc.a, ph: t * 2 * Math.PI * 1.6}, scDrib ? {bp} : null);
