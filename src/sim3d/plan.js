@@ -24,6 +24,7 @@ function plan(p,i,side){
  var kick=f==="j"&&m!=="turn"&&m!=="fade"&&m!=="post",rimF=f==="d"||f==="l";
  var C,sS,pre=null,F=S,lob=m==="oop",post=[],t0=0.25;
  if(rimF&&dS<2.6)F=add(R,mul(u,2.4));
+ if(f==="d"&&(m==="run"||m==="drive"||m==="cut"||m==="roll"))F=add(R,mul(u,5.2)); /* wsad z rozbiegu: wybicie ok. 5 stóp od obręczy, lot do kosza */
  /* strzelec: start, ruch przed podaniem (zwód / wybiegnięcie), miejsce złapania, ruch po złapaniu */
  if(m==="spot"){C=S;sS=inC(add(S,mul(nrm(add(mul(pp,sg),mul(u,-0.55))),8.5)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3.8)))}
  else if(m==="pull"){C=inC(add(S,add(mul(u,6),mul(pp,3*sg))));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",S,0.42],["h",S,0.1]]}
@@ -32,7 +33,7 @@ function plan(p,i,side){
  else if(m==="cut"){sS=inC(add(R,mul(rot(u,sg*1.25),17)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),-sg*1.3),2.6)));C=inC(add(R,mul(nrm(sub(sS,R)),7.5)));post=[["h",F,0.24]]}
  else if(m==="roll"){sS=inC(add(R,add(mul(u,18),mul(pp,3*sg))));C=inC(add(R,mul(nrm(sub(sS,R)),8)));post=[["h",F,0.27]]}
  else if(m==="oop"){sS=inC(add(R,mul(rot(u,sg*1.0),18)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),sg*1.4),2.5)));F=add(R,mul(nrm(sub(sS,R)),2.3));C=F}
- else if(m==="run"){sS=inC(add(S,mul(u,21)));C=(f==="j")?S:inC(add(F,mul(u,6.5)));if(C!==S)post=[["h",F,0.24]]}
+ else if(m==="run"){sS=inC(add(S,mul(u,21)));C=(f==="j")?S:inC(add(F,mul(u,6.5)));if(C!==S)post=[["h",F,f==="d"?Math.max(0.3,len(sub(C,F))/15):0.24]]}
  else{C=S;sS=inC(add(S,add(mul(pp,3.5*sg),mul(u,-1))));pre=inC(add(S,mul(pp,-1.2*sg)));post=[["h",inC(add(S,mul(pp,0.8*sg))),0.18],["h",S,0.18]]} /* post / z obrotu / z odchylenia */
  /* podający: wjazd z obwodu (przy rzucie po podaniu pod sam kosz — drive and kick), potem podanie */
  var dO=len(sub(O,R)),aw=nrm(sub(O,R));
@@ -51,16 +52,17 @@ function plan(p,i,side){
  var J=[],JD=[],B=[],ev={},t=tC;
  B.push({a:0,b:tP,k:"drib",w:"P"});
  var cp=lob?[C.x,10.7,C.z]:{w:"S",t:tC};
- if(lob)J.push({a:tC-0.3,b:tC+0.32,h:3.1});
+ if(lob)J.push(f==="d"?{a:tC-0.38,b:tC+0.42,h:1}:{a:tC-0.3,b:tC+0.32,h:3.1}); /* wsad: wysokość 1 = skala, prawdziwą dobiera main.js do zasięgu zawodnika */
  B.push({a:tP,b:tC,k:"air",p:{w:"P",t:tP},q:cp,h:lob?15:4.8+pd*0.04,pass:1});
- post.forEach(function(s){var a=t;t+=s[2];SC.to(t,s[1],s[0]==="d"?"io":"o");B.push({a:a,b:t,k:s[0]==="d"?"drib":"hold",w:"S"})});
+ post.forEach(function(s){var a=t;t+=s[2];SC.to(t,s[1],f==="d"&&!lob?"l":(s[0]==="d"?"io":"o"));B.push({a:a,b:t,k:s[0]==="d"?"drib":"hold",w:"S"})});
  var tm,rel,tR,ap=12;
  if(rimF){
   if(!lob){var lead=add(R,mul(nrm(sub(F,R)),f==="d"?1.3:2.1));if(p.fl.indexOf("r")>=0)lead=add(R,mul(rot(nrm(sub(F,R)),-sg*1.9),2.2));
-   SC.to(t+0.26,lead,"o");J.push({a:t-0.02,b:t+0.54,h:f==="d"?3.2:2.4});B.push({a:t,b:t+0.24,k:"hold",w:"S"});t+=0.24}
+   if(f==="d"){SC.to(t+0.4,lead,"l");J.push({a:t+0.02,b:t+0.82,h:1});B.push({a:t,b:t+0.4,k:"hold",w:"S"});t+=0.4} /* wsad: lot ~0,8 s jak w nagraniu (wybicie 0,38 s przed wsadem) */
+   else{SC.to(t+0.26,lead,"o");J.push({a:t-0.02,b:t+0.54,h:2.4});B.push({a:t,b:t+0.24,k:"hold",w:"S"});t+=0.24}}
   else B.push({a:tC,b:tC+0.04,k:"hold",w:"S"});
   var up=SC.at(t);tR=t;
-  if(f==="d"){rel=[RX+(up.x-RX)*0.35,11.4,RZ+(up.z-RZ)*0.35];B.push({a:t,b:t+0.06,k:"line",p:lob?cp:{w:"S",t:t,y:4.9+hop(J,t)+1.5},q:rel});B.push({a:t+0.06,b:t+0.16,k:"line",p:rel,q:[RX,9.6,RZ]});tm=t+0.16;ev.dunk=tm}
+  if(f==="d"){rel=[RX+(up.x-RX)*0.35,10.9,RZ+(up.z-RZ)*0.35];B.push({a:t,b:t+0.06,k:"line",p:lob?cp:{w:"S",t:t,y:4.9+hop(J,t)+1.5},q:rel});B.push({a:t+0.06,b:t+0.16,k:"line",p:rel,q:[RX,9.6,RZ]});tm=t+0.16;ev.dunk=tm}
   else{B.push({a:t,b:t+0.3,k:"air",p:{w:"S",t:t,y:4.9+hop(J,t)+3.9},q:RIM,h:12});tm=t+0.3}
   JD.push({a:tm-0.32,b:tm+0.18,h:1.5});
  }else{

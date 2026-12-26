@@ -32,6 +32,13 @@ CLIPS = {
 }
 
 
+# ile pochylenia tułowia do przodu zdjąć (0–1): nagrania CMU mają bardzo niską postawę (klatka ~50–60° od pionu),
+# zawodnicy NBA w obronie i przy kozłowaniu stoją prościej; biodra, nogi i ręce zostają z nagrania (kierunki kości w świecie)
+UPRIGHT = {"slide": 0.42, "cross": 0.36}
+# głowa wyżej (część pochylenia szyi i głowy do przodu): w studiu CMU patrzą w podłogę, w NBA kozłuje się z głową w górze
+HEADUP = {"dribble": 0.5, "cross": 0.55, "walk": 0.4}
+
+
 def nrm(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
@@ -97,7 +104,7 @@ def limb(Mparent, a, b, c, hinge_sign, fallback):
     return Mw, loc, th
 
 
-def build(path, t0, t1, loop):
+def build(path, t0, t1, loop, up=0.0, hu=0.0):
     J, data, ft = bvh.parse(path)
     P, _ = bvh.fk(J, data)
     sc = 3.3 / P["Hips"][0, 1]  # wysokość miednicy w pozie T → 3,3 stopy (jak w athlete.js)
@@ -117,6 +124,8 @@ def build(path, t0, t1, loop):
     for kk in G:
         G[kk] = np.einsum("nij,nj->ni", Rh, G[kk])
     Mp, Mc = rot(Mp), rot(Mc)
+    if up:  # prostsza postawa: miednica i klatka obrócone wokół osi X o część pochylenia do przodu (osobno w każdej klatce)
+        Mp, Mc = (np.einsum("nij,njk->nik", rx(-up * np.arctan2(M[:, 2, 1], M[:, 1, 1])), M) for M in (Mp, Mc))
     # droga: miednica minus wygładzona droga (zostaje kołysanie); wysokość bez zmian
     hip = G["Hips"]
     sm = np.stack([np.convolve(np.pad(hip[:, i], (k, k), mode="edge"), ker, mode="same")[k:-k] for i in range(3)], -1)
@@ -128,6 +137,11 @@ def build(path, t0, t1, loop):
     Mn = np.einsum("nij,njk->nik", rmin(Mc[:, :, 1], G["Head"] - G["Neck"]), Mc)
     Q["neck"] = np.einsum("nji,njk->nik", Mc, Mn)
     Mh = np.einsum("nij,njk->nik", rmin(Mn[:, :, 1], G["Head_End"] - G["Head"]), Mn)
+    if hu:  # podniesiona głowa: szyja o 60% poprawki, głowa o całą (pochylenie wokół osi X w każdej klatce)
+        pitch = lambda M: np.arctan2(M[:, 2, 1], M[:, 1, 1])
+        Mn2 = np.einsum("nij,njk->nik", rx(-0.6 * hu * pitch(Mn)), Mn)
+        Mh = np.einsum("nij,njk->nik", rx(-hu * pitch(Mh)), Mh)
+        Mn = Mn2; Q["neck"] = np.einsum("nji,njk->nik", Mc, Mn)
     Q["head"] = np.einsum("nji,njk->nik", Mn, Mh)
     for s, S in (("L", "Left"), ("R", "Right")):
         Mua, Q["sh" + s], th = limb(Mc, G[S + "Arm"], G[S + "ForeArm"], G[S + "Hand"], 1, Mc[:, :, 2])
@@ -184,7 +198,7 @@ def enc(a, scale):
 def main(root):
     out = {"fps": FPS, "bones": BONES, "src": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), BVH: cgspeed", "clips": {}}
     for name, (f, t0, t1, loop, desc) in CLIPS.items():
-        off, q, speed, G = build(os.path.join(root, f + ".bvh"), t0, t1, loop)
+        off, q, speed, G = build(os.path.join(root, f + ".bvh"), t0, t1, loop, UPRIGHT.get(name, 0.0), HEADUP.get(name, 0.0))
         ev = {}
         if name in ("dribble", "cross"):
             ev["drib"] = drib_events(G)

@@ -141,3 +141,11 @@ Ruchy (26.12 wieczór, wzór: NBA 2K14): nagrania motion capture z bazy CMU (moc
 przeniesione na szkielet przez `src/sim3d/mocap/clips.py` (wynik w `src/sim3d/clips.json`, odtwarzanie `src/sim3d/mocap.js`).
 Surowych plików BVH nie trzymamy w repo (kopia: github.com/una-dinosauria/cmu-mocap). Kamera domyślna jak w transmisji/2K
 (wysoko, naprzeciw ławek), sędziowie na parkiecie, zegar nad tablicą z czasem gry z ESPN.
+Wsad (26.12 wieczór): rozbieg, wybicie, lot i lądowanie z nagrania CMU 124_06 (klip `layup`), ręce przy obręczy z pozy
+wsadu; plan (`plan.js`) daje lot ~0,8 s od wybicia ok. 5 stóp od obręczy, a `main.js` dobiera wysokość wyskoku tak,
+żeby piłka w dłoniach była nad obręczą (`DUNK_H0` = zmierzona wysokość piłki przy skali 1) — to umowne, jak tor ruchu.
+W `clips.py` UPRIGHT/HEADUP prostują zbyt niską postawę z nagrań (krok obronny, crossover) i podnoszą głowę przy kozłowaniu.
+Kibice (`crowd.js`): każda postać to jedna geometria z numerem koloru i grupą ruchu w wierzchołkach, kolory osoby jako
+atrybuty instancji — jedno wywołanie rysowania na poziom szczegółów; po koszu wstają (udo obraca się wokół kolana),
+podnoszą ręce albo klaszczą. Zawodnicy: mięśnie w przekroju rąk i łydek, boczne paski koszulki i spodenek, chropowatość
+materiałów z wierzchołków (skóra, koszulka, spodenki, buty), miękkie cienie kontaktowe pod postaciami.
