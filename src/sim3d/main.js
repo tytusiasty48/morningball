@@ -154,6 +154,12 @@ export function init(box, D, opts) {
     gen.ds.root.visible = !!want.gds; gen.dp.root.visible = !!want.gdp;
   }
 
+  function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
+    let r = Math.atan2(tp.x - f.root.position.x, tp.z - f.root.position.z) - f.yaw;
+    while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI;
+    r = Math.max(-1.2, Math.min(1.2, r)) * k;
+    f.neck.rotation.y = r * 0.4; f.head.rotation.y = r * 0.6;
+  }
   function pose(pl, t) {
     const R = P.V(P.RX, P.RZ), p = pl.p, rimF = p.f === "d" || p.f === "l";
     setNum(p.j || "", p.n, p.id); setDef(p.dd);
@@ -198,6 +204,15 @@ export function init(box, D, opts) {
     ball.position.set(fx(pl, b[0]), b[1], fz(pl, b[2]));
     ball.rotation.x += 0.12; ball.rotation.z += 0.05;
     bsh.position.set(ball.position.x, 0.02, ball.position.z); bsh.material.opacity = Math.max(0.15, 1 - b[1] / 14);
+    // głowa za akcją (etap 3): strzelec patrzy na podającego, po złapaniu na obręcz; podający na odbiorcę, potem za piłką; obrońcy na piłkę
+    const rimW = {x: fx(pl, P.RX), z: fz(pl, P.RZ)}, ballW = {x: ball.position.x, z: ball.position.z};
+    lookAt(fsc, t < pl.tC ? fpa.root.position : rimW, 1);
+    lookAt(fpa, t < pl.tP ? fsc.root.position : ballW, 0.8);
+    lookAt(F.ds, ballW, 0.9); lookAt(F.dp, ballW, 0.9);
+    // nadgarstek ręki rzucającej: odchylony po złapaniu, przy wypuszczeniu „łabędzia szyja”, potem rozluźnienie
+    const s2 = (a0, a1, x) => P.sm((x - a0) / (a1 - a0));
+    fsc.arms.R.hd.rotation.x = rimF ? 0.5 * s2(pl.tR, pl.tR + 0.15, t) - 0.5 * s2(pl.ev.make + 0.2, pl.ev.make + 0.5, t)
+      : -0.75 * s2(pl.tC, pl.tC + 0.25, t) + 1.75 * s2(pl.tR - 0.1, pl.tR + 0.06, t) - 1.0 * s2(pl.ev.make + 0.25, pl.ev.make + 0.7, t);
     // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
     const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
     const tt = t - pl.ev.make + 0.12;
