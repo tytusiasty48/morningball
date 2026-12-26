@@ -383,18 +383,22 @@ export function init(box, D, opts) {
   /* kamera jak w transmisji / NBA 2K: zawsze z tej samej strony hali (naprzeciw ławek), wysoko (~29°), lekko za akcją;
      środek kadru między piłką, zawodnikami i obręczą; odsuwa się, aż piłka, podający, strzelec i obręcz wejdą w kadr */
   function camTV(pl, t, b) {
+    // kamera jak w 2K: blisko akcji, za piłką. Przed podaniem kadr na kozłującym, przy podaniu obaj, po złapaniu strzelec i obręcz
     const d = pl.left ? -1 : 1, pa = pl.PA.at(t), sc = pl.SC.at(t);
     const pts = [new Vector3(fx(pl, b[0]), b[1], fz(pl, b[2])), new Vector3(fx(pl, pa.x), 3, fz(pl, pa.z)), new Vector3(fx(pl, sc.x), 3, fz(pl, sc.z)),
       new Vector3(fx(pl, P.RX), 10, fz(pl, P.RZ))];
-    const F = new Vector3(); [0.42, 0.2, 0.24, 0.14].forEach((w, i) => F.addScaledVector(pts[i], w)); F.y = 3.4;
+    const pre = 1 - P.sm((t - (pl.tP - 0.7)) / 0.5), post = P.sm((t - (pl.tC - 0.1)) / 0.45), mid = Math.max(0, 1 - pre - post);
+    const W = [0.55 * pre + 0.45 * mid + 0.5 * post, 0.35 * pre + 0.2 * mid + 0.04 * post, 0.05 * pre + 0.3 * mid + 0.38 * post, 0.05 * pre + 0.05 * mid + 0.08 * post];
+    const F = new Vector3(); W.forEach((w, i) => F.addScaledVector(pts[i], w)); F.y = 3.4;
+    const need = [pts[0], pts[1], pts[2]].filter((_, i) => i === 0 || (i === 1 ? pre + mid > 0.3 : post + mid > 0.3));
     const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
     const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);
-    let D = 31;
-    for (let it = 0; it < 6; it++) { // do ~60 stóp: zawodnicy duzi jak w grze, obręcz nie musi być zawsze w kadrze
+    let D = 23;
+    for (let it = 0; it < 10; it++) { // od ~23 stóp: zawodnicy duzi jak w grze; oddala się tylko, gdy ważni nie mieszczą się w kadrze
       pos.copy(F).addScaledVector(u, D); fwd.subVectors(F, pos).normalize(); rt.crossVectors(fwd, Y).normalize(); up.crossVectors(rt, fwd);
       let ok = true;
-      for (const q of pts.slice(0, 3)) { v.subVectors(q, pos); const z = v.dot(fwd); if (Math.abs(v.dot(rt) / z) > Math.tan(hf) * 0.8 || Math.abs(v.dot(up) / z) > Math.tan(vf) * 0.78) { ok = false; break; } }
-      if (ok) break; D += 4;
+      for (const q of need) { v.subVectors(q, pos); const z = v.dot(fwd); if (Math.abs(v.dot(rt) / z) > Math.tan(hf) * 0.78 || Math.abs(v.dot(up) / z) > Math.tan(vf) * 0.74) { ok = false; break; } }
+      if (ok) break; D += 3;
     }
     return {pos: pos.clone(), look: F.clone()};
   }

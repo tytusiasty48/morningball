@@ -140,7 +140,8 @@ w tej chwili, odtworzeni ze zmian w play-by-play; kto kogo krył — umowne. Bł
 Ruchy (26.12 wieczór, wzór: NBA 2K14): nagrania motion capture z bazy CMU (mocap.cs.cmu.edu, bez ograniczeń użycia),
 przeniesione na szkielet przez `src/sim3d/mocap/clips.py` (wynik w `src/sim3d/clips.json`, odtwarzanie `src/sim3d/mocap.js`).
 Surowych plików BVH nie trzymamy w repo (kopia: github.com/una-dinosauria/cmu-mocap). Kamera domyślna jak w transmisji/2K
-(wysoko, naprzeciw ławek), sędziowie na parkiecie, zegar nad tablicą z czasem gry z ESPN.
+(wysoko, naprzeciw ławek), sędziowie na parkiecie, zegar nad tablicą z czasem gry z ESPN. Kamera (`camTV`) jak w 2K: blisko
+akcji (od ~23 stóp), przed podaniem kadr na kozłującym, przy podaniu obaj zawodnicy, po złapaniu strzelec i lot piłki.
 Wsad (26.12 wieczór): rozbieg, wybicie, lot i lądowanie z nagrania CMU 124_06 (klip `layup`), ręce przy obręczy z pozy
 wsadu; plan (`plan.js`) daje lot ~0,8 s od wybicia ok. 5 stóp od obręczy, a `main.js` dobiera wysokość wyskoku tak,
 żeby piłka w dłoniach była nad obręczą (`DUNK_H0` = zmierzona wysokość piłki przy skali 1) — to umowne, jak tor ruchu.
