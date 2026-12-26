@@ -137,3 +137,7 @@ Etap 3 (26.12): zawodnicy to ciągłe siatki ze skórą na kościach (`src/sim3d
 z oficjalnego zdjęcia ESPN (zdjęć nie zapisujemy ani nie pokazujemy), pamięć w `data/people.json`; ręczne poprawki
 w `src/people_override.json` (mają pierwszeństwo). Obrońcy w animacji (`dd` w akcjach) to rywale na parkiecie
 w tej chwili, odtworzeni ze zmian w play-by-play; kto kogo krył — umowne. Błąd sieci = domyślny wygląd, wydanie idzie dalej.
+Ruchy (26.12 wieczór, wzór: NBA 2K14): nagrania motion capture z bazy CMU (mocap.cs.cmu.edu, bez ograniczeń użycia),
+przeniesione na szkielet przez `src/sim3d/mocap/clips.py` (wynik w `src/sim3d/clips.json`, odtwarzanie `src/sim3d/mocap.js`).
+Surowych plików BVH nie trzymamy w repo (kopia: github.com/una-dinosauria/cmu-mocap). Kamera domyślna jak w transmisji/2K
+(wysoko, naprzeciw ławek), sędziowie na parkiecie, zegar nad tablicą z czasem gry z ESPN.

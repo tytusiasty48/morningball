@@ -79,7 +79,7 @@ function ellipsoid(B, c, rx, ry, rz, w, col, seg, n, fi0, fi1, tilt) {
   loft(B, rings, seg, col, U, V);
 }
 
-/* opts: {jersey, trim, shorts, num, numFill, numEdge, name, skin, hair, shoe, sock, scale} */
+/* opts: {jersey, trim, shorts, num, numFill, numEdge, name, skin, hair, shoe, sock, sole, scale, pants, sleeve} */
 export function makeAthlete(opts) {
   const root = new Group(), bones = {};
   const mk = (name, parent, x, y, z) => { const b = new Bone(); b.name = name; b.position.set(x, y, z); (parent || root).add(b); bones[name] = b; return b; };
@@ -98,7 +98,8 @@ export function makeAthlete(opts) {
   const C = (h) => new Color(h);
   const skin = C(opts.skin || "#8d5a3b"), jer = C(opts.jersey), trim = C(opts.trim || opts.numFill || "#ffffff");
   const sho = C(opts.shorts || opts.jersey), sock = C(opts.sock || "#f1f1f1"), shoe = C(opts.shoe || "#141414");
-  const sole = C("#e9e9e9"), hair = opts.hair === "" ? skin.clone().multiplyScalar(0.9) : C(opts.hair || "#17120e"); // "" = łysy
+  const pants = opts.pants ? C(opts.pants) : null; // długie spodnie (sędziowie, trenerzy)
+  const sole = C(opts.sole || "#e9e9e9"), hair = opts.hair === "" ? skin.clone().multiplyScalar(0.9) : C(opts.hair || "#17120e"); // "" = łysy
   const B = Buf();
 
   // tułów (koszulka): elipsy od bioder do podstawy szyi; dół z miednicą, góra z kręgosłupem
@@ -128,7 +129,11 @@ export function makeAthlete(opts) {
       const kS = 0.45 * (1 - sm(-0.16, 0.22, d)), kE = sm(0.95, 1.3, d), kH = 0.45 * sm(1.98, 2.18, d);
       return {c, a: r * (d < 0.3 ? 1.08 : 1), b: r * (d > 1.25 ? 0.86 : 1), w: [["spine", kS], ["sh" + L, (1 - kS) * (1 - kE)], ["el" + L, kE * (1 - kH)], ["hd" + L, kH]]};
     });
-    loft(B, rings, 16, skin);
+    if (opts.sleeve) { // krótki rękaw (sędziowie): koszulka do połowy ramienia, dalej skóra
+      const cut = rings.findIndex((q, k) => prof[k][0] >= 0.5);
+      loft(B, rings.slice(0, cut + 1).map((q) => Object.assign({}, q, {a: q.a * 1.13, b: q.b * 1.13})), 16, jer);
+      loft(B, rings.slice(cut), 16, skin);
+    } else loft(B, rings, 16, skin);
     const hd = [[0, 0.095, 0.065], [0.12, 0.12, 0.062], [0.3, 0.128, 0.058], [0.44, 0.112, 0.05], [0.53, 0.07, 0.04]]; // [d, szerokość, grubość]
     const fw = new Vector3(0, 0, 1);
     loft(B, hd.map(([d, wd, th]) => ({c: H.clone().addScaledVector(lo, d).addScaledVector(fw, 0.015), a: th, b: wd, w: [["hd" + L, 1]]})), 12, skin,
@@ -147,7 +152,7 @@ export function makeAthlete(opts) {
       return [["pelvis", kP], ["hp" + L, (1 - kP) * (1 - kK)], ["kn" + L, kK * (1 - kA)], ["an" + L, kA]]; };
     const leg = [[-0.2, 0.2], [-0.08, 0.29], [0.1, 0.305], [0.45, 0.29], [0.9, 0.255], [1.3, 0.2], [1.5, 0.178], [1.58, 0.175],
       [1.72, 0.18], [1.95, 0.195], [2.15, 0.19], [2.3, 0.17]];
-    loft(B, leg.map(([d, r]) => ({c: at(d).add(new Vector3(0, 0, d > 1.7 && d < 2.4 ? -0.025 : 0)), a: r, b: r * (d < 1.4 ? 1.06 : 1), w: wl(d)})), 16, skin);
+    loft(B, leg.map(([d, r]) => ({c: at(d).add(new Vector3(0, 0, d > 1.7 && d < 2.4 ? -0.025 : 0)), a: r * (pants ? 1.12 : 1), b: r * (d < 1.4 ? 1.06 : 1) * (pants ? 1.12 : 1), w: wl(d)})), 16, pants || skin);
     const sk = [[2.28, 0.172], [2.5, 0.15], [2.72, 0.125], [2.9, 0.118], [3.02, 0.11]];
     loft(B, sk.map(([d, r]) => ({c: at(d), a: r, b: r, w: wl(d)})), 14, sock);
     // but (za kostkę): od pięty do palców, podeszwa jaśniejsza
@@ -161,8 +166,10 @@ export function makeAthlete(opts) {
     // nogawka spodenek: luźna, od krocza do nad kolano, lamówka na dole
     const sl = [[-0.18, 0.37], [0.1, 0.375], [0.5, 0.36], [0.95, 0.345], [1.18, 0.34]];
     const wsl = (d) => [["pelvis", 0.5 * (1 - sm(-0.18, 0.45, d))], ["hp" + L, 1 - 0.5 * (1 - sm(-0.18, 0.45, d))]];
-    loft(B, sl.map(([d, r]) => ({c: at(d).add(new Vector3(0.02 * s, 0, 0)), a: r, b: r * 1.05, w: wsl(d)})), 18, sho);
-    loft(B, [[1.17, 0.343], [1.26, 0.338]].map(([d, r]) => ({c: at(d).add(new Vector3(0.02 * s, 0, 0)), a: r, b: r * 1.05, w: wsl(d)})), 18, trim);
+    if (!pants) {
+      loft(B, sl.map(([d, r]) => ({c: at(d).add(new Vector3(0.02 * s, 0, 0)), a: r, b: r * 1.05, w: wsl(d)})), 18, sho);
+      loft(B, [[1.17, 0.343], [1.26, 0.338]].map(([d, r]) => ({c: at(d).add(new Vector3(0.02 * s, 0, 0)), a: r, b: r * 1.05, w: wsl(d)})), 18, trim);
+    }
   }
   // spodenki: pas i siedzenie (z miednicą), pasek w kolorze lamówki
   loft(B, [[2.98, 0.66, 0.47], [3.2, 0.665, 0.475], [3.45, 0.635, 0.44], [3.55, 0.6, 0.41]].map(([y, a, b]) => ({c: new Vector3(0, y, 0), a, b, w: [["pelvis", 1]]})), 28, sho,

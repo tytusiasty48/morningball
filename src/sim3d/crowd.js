@@ -67,7 +67,7 @@ function mat(kind, self) {
 
 /* seats: [{x, y, z, yaw, d (0 blisko, 1 średnio, 2 daleko), fan (1 gospodarze, 0 goście, 2 neutralni), shirt, skin, hair, pants, k (jasność), sc (skala)}] */
 export function makeFans(seats, opts) {
-  const grp = new Group(), self = opts.self || [0.55, 0.45, 0.32];
+  const grp = new Group(), self = opts.self || [0.72, 0.62, 0.48]; // trybuny widoczne jak w transmisji (2K)
   for (const d of [0, 1, 2]) {
     const list = seats.filter((s) => s.d === d);
     if (!list.length) continue;

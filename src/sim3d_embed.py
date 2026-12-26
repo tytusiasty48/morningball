@@ -42,9 +42,10 @@ NOTE = ("Animacja poglądowa w 3D. Z ESPN: podający, strzelec, numery koszulek 
         "alley-oop, step-back), czas i wynik (także na telebimie)%s, wzrost zawodników. Obrońcy to rywale, którzy byli wtedy na parkiecie "
         "(ze zmian w zapisie meczu), ale kto kogo krył — umowne, bo ESPN tego nie zapisuje. Kolor skóry i włosów odczytany automatycznie "
         "z barw oficjalnego zdjęcia ESPN (samego zdjęcia nie pokazujemy; możliwe pomyłki). Umowne: tor ruchu, miejsce podania, "
-        "ławki rezerwowych, trenerzy, stolik sędziowski, fotoreporterzy, kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa "
+        "sędziowie, ławki rezerwowych, trenerzy, stolik sędziowski, fotoreporterzy, kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa "
         "idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach drużyn, bez dokładnych wzorów. Parkiet to nasz własny wzór hali "
-        "gospodarzy. Przycisk 2D włącza poprzednią wersję animacji.")
+        "gospodarzy. Ruchy zawodników (kozioł, marsz, bieg, rzut z wyskoku, lay-up, krok obronny) to nagrania motion capture z bazy CMU "
+        "(mocap.cs.cmu.edu) przeniesione na tor akcji. Przycisk 2D włącza poprzednią wersję animacji.")
 
 
 def version():

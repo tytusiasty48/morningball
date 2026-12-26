@@ -9,7 +9,8 @@ import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as P from "./plan.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeAthlete} from "./athlete.js";
-import {makeArena, tickArena, deformNet, REFL} from "./arena.js";
+import {CLIPS, sample, mix, put, pose0} from "./mocap.js";
+import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
 import {CROWD} from "./crowd.js";
 
 const SPD = 1.0, HOLD = 0.9, INTRO = 4.0;
@@ -76,11 +77,13 @@ export function init(box, D, opts) {
   const scene = new Scene();
   scene.background = new Color("#010204"); scene.fog = new Fog("#010204", 120, 300);
   scene.environment = arenaEnv(renderer, D);
-  scene.add(new HemisphereLight("#8d9fc2", "#3a2614", 0.22));
-  const key = new SpotLight("#fff1dc", 3.7, 0, 0.47, 0.5, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
+  scene.add(new HemisphereLight("#9aabc9", "#3a2614", 0.34));
+  // światło jak w transmisji: równo na całym parkiecie (szerszy stożek), spadek dopiero na trybunach; doświetlenie od strony kamery TV
+  const key = new SpotLight("#fff1dc", 3.5, 0, 0.64, 0.32, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 40; key.shadow.camera.far = 140; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key, key.target);
   const rimL = new DirectionalLight("#c9dcff", 0.35); rimL.position.set(-40, 50, -60); scene.add(rimL);
+  const tvL = new DirectionalLight("#fff4e6", 0.55); tvL.position.set(47, 40, 110); tvL.target.position.set(47, 0, 25); scene.add(tvL, tvL.target);
   const camera = new PerspectiveCamera(48, 0.8, 0.5, 900);
 
   if (opts.logos) { D = Object.assign({}, D); if (!D.la) D.la = opts.logos.a; if (!D.lh) D.lh = opts.logos.h; }
@@ -111,6 +114,11 @@ export function init(box, D, opts) {
     name, skin: lk.sk || "#8a5a3c", hair: lk.hr, scale: lk.sc, shoe: lum(col) < 0.3 ? "#ececec" : "#141414"});
   const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id)), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33")), dp: mk(oc, "", onf, "", look(null, "#b07a55"))};
   for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
+  // sędziowie (jak w transmisji): szare koszulki z krótkim rękawem, czarne spodnie; chodzą za akcją
+  const REFS = [["#c98f66", "#2a1c13"], ["#6e452d", "#121010"], ["#e8bc96", ""]].map(([sk, hr]) => {
+    const f = makeAthlete({jersey: "#8f949b", trim: "#202126", pants: "#141519", sock: "#101012", shoe: "#0d0d0f", sole: "#1d1d20", sleeve: true, skin: sk, hair: hr, num: ""});
+    scene.add(f.root); return f;
+  });
   // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
   for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
     const f = makeFigure({jersey: col, num: "", numFill: "#ffffff", numEdge: "#000000", skin: sk, shoe: "#0c0c0e", suit: true});
@@ -154,6 +162,35 @@ export function init(box, D, opts) {
     gen.ds.root.visible = !!want.gds; gen.dp.root.visible = !!want.gdp;
   }
 
+  // motion capture (etap 3): kozioł, marsz, bieg, rzut z wyskoku, lay-up nakładane na pozy z apply(); faza ruchu idzie z prędkością z planu
+  const MC = {a: pose0(), b: pose0()}; let curDt = 1 / 30;
+  function loco(f, v, ball) {
+    const m = f.mo || (f.mo = {});
+    if (ball) { const c = v > 1.6 ? CLIPS.dribble : CLIPS.dribStand; m.dr = (m.dr || 0) + curDt * (v > 1.6 ? Math.min(2.2, v / c.speed) : 1); return sample(c, m.dr, MC.a); }
+    if (v < 1.2) return null;
+    m.wk = (m.wk || 0) + curDt * v / CLIPS.walk.speed; m.rn = (m.rn || 0) + curDt * Math.min(1.6, v / CLIPS.run.speed);
+    const wr = P.sm((v - 5.5) / 1.5);
+    if (wr < 1) sample(CLIPS.walk, m.wk, MC.a);
+    if (wr > 0) { sample(CLIPS.run, m.rn, MC.b); if (wr < 1) mix(MC.a, MC.b, wr); else return MC.b; }
+    return MC.a;
+  }
+  // piłka w dłoniach: punkt dłoni z kości ręki (po pozie), kozioł w rytmie prawej dłoni z nagrania (taps = dłoń najwyżej)
+  const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), PALM = new Vector3(0, -0.32, 0.07);
+  const palm = (f, side, out) => out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
+  function handBall(f, out) {
+    f.root.updateMatrixWorld(true); palm(f, "L", v1); palm(f, "R", v2);
+    out.addVectors(v1, v2).multiplyScalar(0.5); out.x += Math.sin(f.yaw) * 0.28; out.z += Math.cos(f.yaw) * 0.28;
+    return out;
+  }
+  function dribBall(f, clip, ct, out) {
+    f.root.updateMatrixWorld(true); palm(f, "R", v2);
+    const taps = clip.ev.taps || [0, clip.dur / 2], d = clip.dur, x = ((ct % d) + d) % d;
+    let a = taps[taps.length - 1] - d, e = taps[0];
+    for (let i = 0; i < taps.length; i++) if (x >= taps[i]) { a = taps[i]; e = i + 1 < taps.length ? taps[i + 1] : taps[0] + d; }
+    const u = (x - a) / Math.max(0.05, e - a), env = Math.pow(Math.abs(Math.cos(Math.PI * u)), 1.4);
+    out.set(v2.x + Math.sin(f.yaw) * 0.34, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * env, v2.z + Math.cos(f.yaw) * 0.34);
+    return out;
+  }
   function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
     let r = Math.atan2(tp.x - f.root.position.x, tp.z - f.root.position.z) - f.yaw;
     while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI;
@@ -172,8 +209,20 @@ export function init(box, D, opts) {
     const dribbling = t < pl.tP - 0.05;
     const bp = Math.abs(Math.sin(Math.PI * t / 0.34));
     apply(fpa, blend([[POSE.stand, 1 - passW], [POSE.pass, passW * 1.6]]), {a: gpa.a, ph: t * 2 * Math.PI * 1.55}, dribbling ? {bp} : null);
+    const dribW = dribbling ? 1 - P.sm((t - (pl.tP - 0.32)) / 0.26) : 0; // kozioł z nagrania, przed podaniem przejście w podanie
+    if (dribW > 0) put(fpa, loco(fpa, gpa.v, true), dribW);
+    else if (t > pl.tP + 0.3) { const lz = loco(fpa, gpa.v, false); if (lz) put(fpa, lz, P.sm((gpa.v - 1.2) / 1.5)); }
     // strzelec
-    const sc = pl.SC.at(t), gsc = gait(pl.SC, t), fsc = F.sc, jy = P.hop(pl.J, t);
+    const sc = pl.SC.at(t), gsc = gait(pl.SC, t), fsc = F.sc, jy0 = P.hop(pl.J, t);
+    // rzut z wyskoku / lay-up z nagrania: klatka wypuszczenia piłki w chwili wypuszczenia z planu; skok daje nagranie, nie plan
+    const shotClip = p.f === "j" ? CLIPS.jumpShot : (rimF || p.f === "f" ? CLIPS.layup : null);
+    let shotW = 0;
+    if (shotClip) {
+      const st = pl.tR - shotClip.ev.release + (p.f === "j" ? 0.55 : 0.5);
+      shotW = P.sm((t - st) / 0.25) * (1 - P.sm((t - (pl.ev.make + 0.45)) / 0.4));
+      if (p.f === "d") shotW *= 1 - P.sm((t - (pl.tR - 0.12)) / 0.14); // wsad: przy obręczy poza z apply()
+    }
+    const jy = p.f === "d" ? jy0 : jy0 * (1 - shotW);
     place(fsc, pl, sc, jy);
     const toR = P.sub(R, sc);
     if (t < pl.tC - 0.25 && gsc.v > 2) face(fsc, (pl.left ? -1 : 1) * gsc.dx, (pl.left ? -1 : 1) * gsc.dz, 0.3);
@@ -188,6 +237,11 @@ export function init(box, D, opts) {
     const airborne = jy > 0.15;
     const scDrib = pl.B.some((s) => s.k === "drib" && s.w === "S" && t >= s.a && t < s.b);
     apply(fsc, blend(ws), {a: airborne ? 0 : gsc.a, ph: t * 2 * Math.PI * 1.6}, scDrib ? {bp} : null);
+    if (shotW < 1) {
+      if (scDrib) put(fsc, loco(fsc, gsc.v, true), 1 - shotW);
+      else if (t < pl.tC - 0.1) { const lz = loco(fsc, gsc.v, false); if (lz) put(fsc, lz, (1 - shotW) * P.sm((gsc.v - 1.2) / 1.5)); }
+    }
+    if (shotW > 0) put(fsc, sample(shotClip, t - pl.tR + shotClip.ev.release, MC.b), shotW);
     // obrońcy (umowni): przy strzelcu i przy podającym
     const ds = P.defS(pl, t), dp = P.defP(pl, t), jd = P.hop(pl.JD, t);
     place(F.ds, pl, ds, jd); place(F.dp, pl, dp);
@@ -196,14 +250,46 @@ export function init(box, D, opts) {
     const gds = gait({at: (x) => P.defS(pl, x)}, t), gdp = gait({at: (x) => P.defP(pl, x)}, t);
     apply(F.ds, jd > 0.1 ? POSE.contest : POSE.defend, {a: jd > 0.1 ? 0 : gds.a * 0.7, ph: t * 2 * Math.PI * 1.9});
     apply(F.dp, POSE.defend, {a: gdp.a * 0.7, ph: t * 2 * Math.PI * 1.9});
+    for (const [f, g, jj] of [[F.ds, gds, jd], [F.dp, gdp, 0]]) { // krok obronny z nagrania, gdy obrońca się przesuwa
+      if (jj > 0.1) continue;
+      const m = f.mo || (f.mo = {}); m.sl = (m.sl || 0) + curDt * Math.min(1.8, g.v / CLIPS.slide.speed);
+      put(f, sample(CLIPS.slide, m.sl, MC.a), P.sm((g.v - 1.5) / 2) * 0.85);
+    }
     // piłka: z planu, z przesunięciem do ręki zależnym od kierunku zawodnika
     const hold = pl.B.find((s) => t >= s.a && t < s.b) || pl.B[pl.B.length - 1], who = hold.w === "P" ? fpa : fsc;
     const yaw = who.yaw, fwx = Math.sin(yaw), fwz = Math.cos(yaw), rtx = -fwz, rtz = fwx;
     const ho = {x: (fwx * 0.75 + rtx * 0.38) * (pl.left ? -1 : 1), z: (fwz * 0.75 + rtz * 0.38) * (pl.left ? -1 : 1)};
     const b = P.ballAt(pl, t, ho);
     ball.position.set(fx(pl, b[0]), b[1], fz(pl, b[2]));
+    // piłka z dłoni (etap 3): kozioł z nagrania, złapanie i rzut między dłońmi, podanie i rzut płynnie od dłoni do toru z planu
+    const sg = hold;
+    if (sg.k === "drib" && (sg.w === "P" ? dribW : (scDrib ? 1 - shotW : 0)) > 0.4) {
+      const f = sg.w === "P" ? fpa : fsc, v = sg.w === "P" ? gpa.v : gsc.v;
+      dribBall(f, v > 1.6 ? CLIPS.dribble : CLIPS.dribStand, (f.mo && f.mo.dr) || 0, ball.position);
+    } else if (sg.k === "hold" && sg.w === "S") handBall(fsc, ball.position);
+    else if (sg.pass) {
+      const u0 = P.sm((t - sg.a) / 0.14), u1 = P.sm((sg.b - t) / 0.16);
+      if (u0 < 1) ball.position.lerpVectors(handBall(fpa, v3), ball.position, u0);
+      if (u1 < 1) ball.position.lerpVectors(handBall(fsc, v3), ball.position, u1);
+    } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3) {
+      ball.position.lerpVectors(handBall(fsc, v3), ball.position, P.sm((t - pl.tR) / 0.28));
+    }
     ball.rotation.x += 0.12; ball.rotation.z += 0.05;
     bsh.position.set(ball.position.x, 0.02, ball.position.z); bsh.material.opacity = Math.max(0.15, 1 - b[1] / 14);
+    const ballW0 = {x: ball.position.x, z: ball.position.z};
+    // sędziowie: prowadzący za linią końcową, główny przy bliższej linii bocznej za akcją, środkowy po stronie ławek; idą za piłką z opóźnieniem
+    const refAt = (tt) => {
+      const bb = P.ballAt(pl, Math.max(0, tt), ho), bx = fx(pl, bb[0]), bz = fz(pl, bb[2]), dd = pl.left ? -1 : 1, base = pl.left ? 0 : 94;
+      return [[base + dd * 2.6, Math.min(44, Math.max(6, 25 + (bz - 25) * 0.45 - 5))], [Math.min(90, Math.max(4, bx - dd * 13)), 52.6], [Math.min(90, Math.max(4, bx - dd * 3)), -2.6]];
+    };
+    const rNow = refAt(t - 0.7), rPrev = refAt(t - 0.8);
+    REFS.forEach((f, k) => {
+      const [x, z] = rNow[k], v = Math.hypot(x - rPrev[k][0], z - rPrev[k][1]) / 0.1;
+      f.root.position.set(x, 0, z); face(f, ball.position.x - x, ball.position.z - z, 0.2);
+      apply(f, POSE.stand, {a: Math.min(1, v / 11), ph: t * 2 * Math.PI * 1.35});
+      const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
+      lookAt(f, ballW0, 0.9);
+    });
     // głowa za akcją (etap 3): strzelec patrzy na podającego, po złapaniu na obręcz; podający na odbiorcę, potem za piłką; obrońcy na piłkę
     const rimW = {x: fx(pl, P.RX), z: fz(pl, P.RZ)}, ballW = {x: ball.position.x, z: ball.position.z};
     lookAt(fsc, t < pl.tC ? fpa.root.position : rimW, 1);
@@ -247,10 +333,28 @@ export function init(box, D, opts) {
     if (pl.left) { pos.set(94 - pos.x, pos.y, 50 - pos.z); look.set(94 - look.x, look.y, 50 - look.z); }
     return {pos, look};
   }
+  /* kamera jak w transmisji / NBA 2K: zawsze z tej samej strony hali (naprzeciw ławek), wysoko (~29°), lekko za akcją;
+     środek kadru między piłką, zawodnikami i obręczą; odsuwa się, aż piłka, podający, strzelec i obręcz wejdą w kadr */
+  function camTV(pl, t, b) {
+    const d = pl.left ? -1 : 1, pa = pl.PA.at(t), sc = pl.SC.at(t);
+    const pts = [new Vector3(fx(pl, b[0]), b[1], fz(pl, b[2])), new Vector3(fx(pl, pa.x), 3, fz(pl, pa.z)), new Vector3(fx(pl, sc.x), 3, fz(pl, sc.z)),
+      new Vector3(fx(pl, P.RX), 10, fz(pl, P.RZ))];
+    const F = new Vector3(); [0.42, 0.2, 0.24, 0.14].forEach((w, i) => F.addScaledVector(pts[i], w)); F.y = 3.4;
+    const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
+    const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);
+    let D = 31;
+    for (let it = 0; it < 6; it++) { // do ~60 stóp: zawodnicy duzi jak w grze, obręcz nie musi być zawsze w kadrze
+      pos.copy(F).addScaledVector(u, D); fwd.subVectors(F, pos).normalize(); rt.crossVectors(fwd, Y).normalize(); up.crossVectors(rt, fwd);
+      let ok = true;
+      for (const q of pts.slice(0, 3)) { v.subVectors(q, pos); const z = v.dot(fwd); if (Math.abs(v.dot(rt) / z) > Math.tan(hf) * 0.8 || Math.abs(v.dot(up) / z) > Math.tan(vf) * 0.78) { ok = false; break; } }
+      if (ok) break; D += 4;
+    }
+    return {pos: pos.clone(), look: F.clone()};
+  }
   /* ujęcie otwierające: start wysoko za przeciwległym koszem (telebim i cała hala w kadrze), zjazd do kamery za akcją */
   function introCam(pl, u, b) {
     u = Math.max(0, (u - 0.14) / 0.86); // chwila bez ruchu na początku: telebim z wynikiem w kadrze
-    const e = u * u * u * (u * (u * 6 - 15) + 10), end = camFor(pl, 0, b);
+    const e = u * u * u * (u * (u * 6 - 15) + 10), end = camTV(pl, 0, b);
     const sp = new Vector3(-38, 55, 25), sl = new Vector3(50, 32, 25);
     if (pl.left) { sp.set(132, 55, 25); sl.set(44, 32, 25); }
     const pos = new Vector3().lerpVectors(sp, end.pos, e); pos.y = sp.y + (end.pos.y - sp.y) * Math.pow(e, 1.5);
@@ -259,14 +363,15 @@ export function init(box, D, opts) {
   function size() {
     const r = wrap.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
     if (w < 10 || h < 10) return; // sekcja zamknięta (wczesne ładowanie): rozmiar ustawi ResizeObserver po otwarciu
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 56 : 48; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 50 : 42; camera.updateProjectionMatrix();
     const pr = renderer.getPixelRatio(), rw = Math.max(64, Math.round(w * pr * RS)), rh = Math.max(64, Math.round(h * pr * RS));
     refl.getRenderTarget().setSize(rw, rh); REFL.texel.value.set(1 / rw, 1 / rh);
   }
   let dbg = null;
   function frameAt(i, t, dt, iu) {
+    curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt));
     const pl = PL[i], b = pose(pl, Math.max(0, t));
-    const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : (iu != null ? introCam(pl, iu, b) : camFor(pl, Math.max(0, t), b));
+    const c = dbg ? {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])} : (iu != null ? introCam(pl, iu, b) : camTV(pl, Math.max(0, t), b));
     if (dbg || iu != null) dt = null;
     const made = t > pl.ev.make; arena.jumbo.update(null, made);
     if (made !== scoreSt.made || i !== scoreSt.i) { scoreSt.made = made; scoreSt.i = i; if (opts.onScore) opts.onScore({i, p: pl.p, made, side: D.side}); }
@@ -280,7 +385,7 @@ export function init(box, D, opts) {
     CROWD.cheer.value = dm > 0 ? Math.min(1, 0.35 + pl.I) * P.sm(dm / 0.25) * (1 - P.sm((dm - 1.3) / 0.9)) : 0;
     renderer.render(scene, camera);
   }
-  function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); onCap({i, n: PL.length, p, D}); }
+  function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); onCap({i, n: PL.length, p, D}); }
   function step(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
     clock += dt;
@@ -316,7 +421,7 @@ export function init(box, D, opts) {
     figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp"]) if (F[k]) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2)); return o; }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { intro = -1; qi = i; clock = u * INTRO; caption(i); frameAt(i, -0.35, null, u); },
-    plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f})),
+    plays: PL.map((pl) => ({dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, tR: pl.tR, tC: pl.tC, tP: pl.tP})),
     quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
     resize() { size(); if (!raf && live) frameAt(qi, pt, null); }, renderer, ready,
   };

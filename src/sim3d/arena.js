@@ -135,6 +135,17 @@ export function deformNet(net, ox, oz, bulge, drop) {
   p.needsUpdate = true;
 }
 
+/* zegar nad tablicą (jak w hali): czerwone cyfry z czasem gry z ESPN (zegara 24 s ESPN nie podaje, więc go nie zmyślamy) */
+const CLK = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return {c, t, key: ""}; })();
+export function setShotClock(p) {
+  if (!p) return;
+  const txt = p.s >= 60 || p.s === Math.floor(p.s) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0") : p.s.toFixed(1);
+  if (txt === CLK.key) return; CLK.key = txt;
+  const x = CLK.c.getContext("2d"); x.fillStyle = "#070707"; x.fillRect(0, 0, 256, 128);
+  x.font = "900 86px 'Courier New', monospace"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillStyle = "rgba(255,40,30,0.16)"; x.fillText("8:88", 128, 66); x.fillStyle = "#ff3324"; x.shadowColor = "#ff2a1a"; x.shadowBlur = 14; x.fillText(txt, 128, 66);
+  CLK.t.needsUpdate = true;
+}
 function basket(left, padCol) {
   const g = new Group(), s = left ? -1 : 1, bx = 47 + s * 43; // tablica 4 stopy od linii końcowej
   const glass = new MeshStandardMaterial({color: "#dfe9f5", transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, envMapIntensity: 1.4, depthWrite: false});
@@ -147,6 +158,9 @@ function basket(left, padCol) {
   const rim = new Mesh(new TorusGeometry(0.75, 0.035, 10, 40), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(47 + s * 41.75, 10, 25); rim.castShadow = true; g.add(rim);
   const br = new Mesh(new BoxGeometry(0.55, 0.12, 0.35), rimM); br.position.set(bx - s * 0.3, 10, 25); g.add(br);
   const net = makeNet(47 + s * 41.75); g.add(net.obj);
+  const clkBox = new Mesh(new BoxGeometry(0.7, 1.15, 2.3), [new MeshBasicMaterial({map: CLK.t, toneMapped: false}), new MeshBasicMaterial({map: CLK.t, toneMapped: false}),
+    white, white, white, white]);
+  clkBox.position.set(bx + s * 0.3, 13.62, 25); clkBox.scale.x = 1; g.add(clkBox);
   // konstrukcja: podstawa z obiciem w barwach gospodarzy i ramię do tablicy
   const pad = new MeshStandardMaterial({color: padCol, roughness: 0.7});
   const base = new Mesh(new BoxGeometry(4.2, 3.2, 5.2), pad); base.position.set(47 + s * 53.2, 1.6, 25); base.castShadow = true; base.receiveShadow = true; g.add(base);
