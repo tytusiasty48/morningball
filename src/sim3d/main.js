@@ -295,14 +295,16 @@ export function init(box, D, opts) {
     if (gds.v > 8 && jd < 0.1) face(F.ds, (pl.left ? -1 : 1) * gds.dx, (pl.left ? -1 : 1) * gds.dz, 0.3);
     else face(F.ds, (pl.left ? -1 : 1) * (sc.x - ds.x), (pl.left ? -1 : 1) * (sc.z - ds.z), 0.35);
     face(F.dp, (pl.left ? -1 : 1) * (pa.x - dp.x), (pl.left ? -1 : 1) * (pa.z - dp.z), 0.35);
-    apply(F.ds, jd > 0.1 ? POSE.contest : POSE.defend, {a: jd > 0.1 ? 0 : gds.a * 0.7, ph: t * 2 * Math.PI * 1.9});
+    // doskok do rzucającego: od zebrania piłki do rzutu obrońca prostuje się i podnosi rękę (potem wyskok z planu)
+    const cw = Math.max(jd > 0.1 ? 1 : 0, p.f === "j" ? P.sm((t - (pl.tR - 0.55)) / 0.3) * (1 - P.sm((t - (pl.ev.make + 0.2)) / 0.4)) : 0);
+    apply(F.ds, cw > 0 ? blend([[POSE.defend, 1 - cw], [POSE.contest, cw]]) : POSE.defend, {a: jd > 0.1 ? 0 : gds.a * 0.7, ph: t * 2 * Math.PI * 1.9});
     apply(F.dp, POSE.defend, {a: gdp.a * 0.7, ph: t * 2 * Math.PI * 1.9});
-    for (const [f, g, jj] of [[F.ds, gds, jd], [F.dp, gdp, 0]]) { // krok obronny z nagrania, gdy obrońca się przesuwa
+    for (const [f, g, jj, ck] of [[F.ds, gds, jd, cw], [F.dp, gdp, 0, 0]]) { // krok obronny z nagrania, gdy obrońca się przesuwa
       if (jj > 0.1) continue;
       const m = f.mo || (f.mo = {}), rw = P.sm((g.v - 6.5) / 2.5); // szybko: bieg zamiast kroku odstawno-dostawnego
       m.sl = (m.sl || 0) + curDt * Math.min(1.8, g.v / CLIPS.slide.speed);
-      if (rw < 1) put(f, sample(CLIPS.slide, m.sl, MC.a), P.sm((g.v - 1.5) / 2) * 0.85 * (1 - rw));
-      if (rw > 0) { const lz = loco(f, g.v, false); if (lz) put(f, lz, rw); }
+      if (rw < 1) { const k = P.sm((g.v - 1.5) / 2) * 0.85 * (1 - rw) * (1 - ck); if (k > 0) put(f, sample(CLIPS.slide, m.sl, MC.a), k); }
+      if (rw > 0) { const lz = loco(f, g.v, false); if (lz) put(f, lz, rw, rw * (1 - ck)); }
     }
     // piłka: z planu, z przesunięciem do ręki zależnym od kierunku zawodnika
     const hold = pl.B.find((s) => t >= s.a && t < s.b) || pl.B[pl.B.length - 1], who = hold.w === "P" ? fpa : fsc;
