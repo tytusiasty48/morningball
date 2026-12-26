@@ -259,6 +259,21 @@ export function makeArena(D, floorTex, maxAniso) {
   for (const [z, lift] of [[57.4, 0], [60.4, 1.4]]) for (let x = 1.2; x <= 93; x += 2.3) { if (r() > 0.1) cs.push(person(x, lift, z, Math.PI, 0, 1, r, pal)); csCh.push({x, y: lift, z, yaw: Math.PI}); }
   for (const sd of [-1, 1]) for (let z = 3; z <= 47; z += 2.3) { if (Math.abs(z - 25) < 4.5) continue; const x = 47 + sd * 58, yaw = sd > 0 ? -Math.PI / 2 : Math.PI / 2; if (r() > 0.18) cs.push(person(x, 0, z, yaw, 0, 1, r, pal)); csCh.push({x, y: 0, z, yaw}); }
   grp.add(makeFans(cs, {chairs: csCh, chairCol: "#10141d", shadow: true}));
+  // fotoreporterzy na parkiecie za linią końcową, po obu stronach kosza: siedzą nisko, aparat z obiektywem przy twarzy (neutralni)
+  const ph = [], camM = [];
+  for (const sd of [-1, 1]) for (const z of [9.6, 12.4, 15.2, 34.8, 37.6, 40.4]) {
+    if (r() < 0.2) continue;
+    const x = 47 + sd * (49.4 + r() * 0.8), yaw = (sd > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() - 0.5) * 0.6;
+    const s = person(x, -1.05, z, yaw, 0, 0.9, r, pal);
+    ph.push(Object.assign(s, {shirt: r() < 0.7 ? "#15171c" : "#3a3f4a", pants: "#15171c", sleeve: true, fan: 2}));
+    camM.push(new Matrix4().compose(new Vector3(x, -1.05, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(1, 1, 1)));
+  }
+  grp.add(makeFans(ph, {}));
+  const cb = new BoxGeometry(0.42, 0.34, 0.3).translate(0.05, 3.32, 0.42), lens = new CylinderGeometry(0.11, 0.13, 0.62, 10).rotateX(Math.PI / 2).translate(0.05, 3.3, 0.86);
+  const camI = new InstancedMesh(cb, new MeshStandardMaterial({color: "#0c0d10", roughness: 0.45, metalness: 0.3}), camM.length);
+  const lensI = new InstancedMesh(lens, new MeshStandardMaterial({color: "#16181d", roughness: 0.3, metalness: 0.5}), camM.length);
+  camM.forEach((m, i) => { camI.setMatrixAt(i, m); lensI.setMatrixAt(i, m); });
+  grp.add(camI, lensI);
   const riser = new Mesh(new BoxGeometry(96, 1.4, 3.2), new MeshStandardMaterial({color: "#0e121a", roughness: 0.8})); riser.position.set(47, 0.7, 61.2); grp.add(riser);
   const fas = new Mesh(band(121.5, 99.5, 67.5, 26.5, 35.2, 10), new MeshBasicMaterial({color: "#05070b", side: DoubleSide})); grp.add(fas); // ciemny pas między misami
   const words = ["MORNINGBALL", (D.arena || "").toUpperCase(), (D.city || "").toUpperCase()].filter(Boolean);

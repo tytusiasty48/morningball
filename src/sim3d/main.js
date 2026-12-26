@@ -11,7 +11,7 @@ import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeArena, tickArena, deformNet, REFL} from "./arena.js";
 import {CROWD} from "./crowd.js";
 
-const SPD = 1.0, HOLD = 0.9, INTRO = 3.6;
+const SPD = 1.0, HOLD = 0.9, INTRO = 4.0;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function ballTexture() {
@@ -214,6 +214,7 @@ export function init(box, D, opts) {
   }
   /* ujęcie otwierające: start wysoko za przeciwległym koszem (telebim i cała hala w kadrze), zjazd do kamery za akcją */
   function introCam(pl, u, b) {
+    u = Math.max(0, (u - 0.14) / 0.86); // chwila bez ruchu na początku: telebim z wynikiem w kadrze
     const e = u * u * u * (u * (u * 6 - 15) + 10), end = camFor(pl, 0, b);
     const sp = new Vector3(-38, 55, 25), sl = new Vector3(50, 32, 25);
     if (pl.left) { sp.set(132, 55, 25); sl.set(44, 32, 25); }
@@ -247,8 +248,9 @@ export function init(box, D, opts) {
   function step(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
     clock += dt;
-    // płynność: gdy telefon nie wyrabia (średnio < 38 kl./s), obniżamy jakość o stopień (rozdzielczość, potem bez odbicia)
-    if (opts.quality == null && qLvl > 0) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { if (fpsT / fpsN > 0.0265) { qLvl--; applyQuality(); size(); } fpsN = 0; fpsT = 0; } } }
+    // płynność: gdy telefon nie wyrabia (średnio < 28 kl./s), obniżamy jakość o stopień (rozdzielczość, potem bez odbicia);
+    // próg poniżej 30 kl./s, bo tryb oszczędzania baterii w iPhonie sam ogranicza animację do 30 kl./s
+    if (opts.quality == null && qLvl > 0) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { if (fpsT / fpsN > 0.036) { qLvl--; applyQuality(); size(); } fpsN = 0; fpsT = 0; } } }
     if (intro >= 0) {
       if (!paused) intro += dt;
       if (intro < INTRO) { frameAt(qi, -0.35, null, intro / INTRO); if (vis && !RM && !paused) raf = requestAnimationFrame(step); return; }

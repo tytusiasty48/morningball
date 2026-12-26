@@ -34,17 +34,17 @@ PAGE = """<!doctype html><html lang="pl"><head><meta charset="utf-8">
 .ld i{width:28px;height:28px;border:3px solid #ffffff22;border-top-color:#fbbf24;border-radius:50%;animation:sp 0.9s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .ld.off{opacity:0;pointer-events:none}
 </style></head><body><div class="wrap">
-<h1>🎬 Test: asysty w 3D (etap 1)</h1>
+<h1>🎬 Test: asysty w 3D (etap 2)</h1>
 <p class="l">@@lead@@</p>
 <div class="blk" id="b"><div class="s3w"><canvas></canvas><div class="ld"><i></i>Ładuję halę 3D…</div>
 <div class="bug" style="--ca:@@ca@@;--ch:@@ch@@"><span class="a">@@away@@ <i class="sa"></i></span><span class="h">@@home@@ <i class="sh"></i></span><span class="q"></span></div>
 <div class="cnt"></div><div class="wm">animacja poglądowa</div>
 <div class="ctl"><button type="button" class="pp" aria-label="Pauza">❚❚</button><button type="button" class="nx" aria-label="Następna akcja">⏭</button><button type="button" class="fs" aria-label="Pełny ekran">⛶</button></div>
 <div class="cap"><b></b><small></small></div></div></div>
-<p class="l" style="margin-top:12px">Etap 1 po poprawkach: ciemniejsza hala i żywsze kolory, gęstszy tłum, kibice przy parkiecie, reklamy wzdłuż boiska,
-siatka przypięta do obręczy, prostokąt na tablicy od obręczy w górę, parkiet bez narysowanego kosza.
-Zawodnicy to na razie proste manekiny (docelowe postacie, kolor skóry i ruchy w etapie 3), kamera jedna (cięcia w etapie 4).
-Dotknij przycisku ⛶, żeby zobaczyć pełny ekran.</p>
+<p class="l" style="margin-top:12px">Etap 2: lustrzany parkiet (odbicia zawodników, kosza, tablic i trybun), telebim nad środkiem boiska z wynikiem i logami klubów,
+przelot nad halą na początku, ławki obu drużyn (rezerwowi wstają po koszu swojej drużyny), trenerzy, stolik sędziowski, fotoreporterzy przy linii końcowej, klaskanie kibiców.
+Zawodnicy to na razie proste manekiny (docelowe postacie, kolor skóry i ruchy w etapie 3), kamera za akcją (cięcia w etapie 4).
+Ta sama animacja jest od 26.12 w wydaniu (sekcja 🎬, przełącznik 3D/2D). Dotknij ⛶, żeby zobaczyć pełny ekran.</p>
 </div>
 <script id="d" type="application/json">@@data@@</script>
 <script src="../vendor/mb3d.js?v=@@ver@@"></script>
