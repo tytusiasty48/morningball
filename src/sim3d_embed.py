@@ -44,7 +44,7 @@ NOTE = ("Animacja poglądowa w 3D. Z ESPN: podający, strzelec, numery koszulek 
         "z barw oficjalnego zdjęcia ESPN (samego zdjęcia nie pokazujemy; możliwe pomyłki). Umowne: tor ruchu, miejsce podania, "
         "sędziowie, ławki rezerwowych, trenerzy, stolik sędziowski, fotoreporterzy, kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa "
         "idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach drużyn, bez dokładnych wzorów. Parkiet to nasz własny wzór hali "
-        "gospodarzy. Ruchy zawodników (kozioł, crossover, marsz, bieg, rzut z wyskoku, lay-up, wsad, krok obronny) to nagrania motion "
+        "gospodarzy. Ruchy zawodników (kozioł, crossover, marsz, bieg, podanie, rzut z wyskoku, lay-up, wsad, krok obronny) to nagrania motion "
         "capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; przy wsadzie wysokość wyskoku i ruch rąk przy obręczy są umowne. "
         "Przycisk 2D włącza poprzednią wersję animacji.")
 

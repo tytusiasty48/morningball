@@ -187,6 +187,7 @@ export function init(box, D, opts) {
   // piłka w dłoniach: punkt dłoni z kości ręki (po pozie), kozioł w rytmie prawej dłoni z nagrania (taps = dłoń najwyżej)
   const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), PALM = new Vector3(0, -0.32, 0.07);
   const qLean = new Quaternion(), XAX = new Vector3(1, 0, 0);
+  const bPrev = new Vector3(), bVel = new Vector3(), bAx = new Vector3();
   const palm = (f, side, out) => out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
   function handBall(f, out) {
     f.root.updateMatrixWorld(true); palm(f, "L", v1); palm(f, "R", v2);
@@ -236,6 +237,9 @@ export function init(box, D, opts) {
     const dribW = dribbling ? 1 - P.sm((t - (pl.tP - 0.32)) / 0.26) : 0; // kozioł z nagrania, przed podaniem przejście w podanie
     if (dribW > 0) put(fpa, loco(fpa, gpa.v, true), dribW);
     else if (t > pl.tP + 0.3) { const lz = loco(fpa, gpa.v, false); if (lz) put(fpa, lz, P.sm((gpa.v - 1.2) / 1.5)); }
+    // podanie z nagrania (CMU 15_12, oburącz sprzed klatki): tułów i ręce zawsze, nogi tylko gdy podający stoi (w biegu zostaje krok)
+    const pw = P.sm((t - (pl.tP - 0.5)) / 0.16) * (1 - P.sm((t - (pl.tP + 0.3)) / 0.25));
+    if (pw > 0) put(fpa, sample(CLIPS.pass, t - pl.tP + CLIPS.pass.ev.release, MC.b), pw, pw, pw * (1 - P.sm((gpa.v - 2) / 3)));
     // strzelec
     const sc = pl.SC.at(t), gsc = gait(pl.SC, t), fsc = F.sc, jy0 = P.hop(pl.J, t);
     // rzut z wyskoku / lay-up z nagrania: klatka wypuszczenia piłki w chwili wypuszczenia z planu; skok daje nagranie, nie plan
@@ -317,7 +321,15 @@ export function init(box, D, opts) {
     } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3) { // wsad: piłka w dłoniach aż nad obręcz, potem w dół przez obręcz
       ball.position.lerpVectors(handBall(fsc, v3), ball.position, dunk ? P.sm((t - (pl.tR + 0.03)) / 0.09) : P.sm((t - pl.tR) / 0.28));
     }
-    ball.rotation.x += 0.12; ball.rotation.z += 0.05;
+    // obrót piłki: w locie (rzut, podanie) rotacja wsteczna ~2,5 obrotu/s wokół osi poziomej prostopadłej do lotu,
+    // w dłoniach bez obrotu, przy koźle lekko do przodu, po koszu wolniej
+    bVel.subVectors(ball.position, bPrev); bPrev.copy(ball.position);
+    const bsp = Math.min(30, Math.hypot(bVel.x, bVel.z) / curDt);
+    if (bsp > 0.5 && sg.k !== "hold") {
+      bAx.set(-bVel.z, 0, bVel.x).normalize(); // oś = lot × pion (rotacja wsteczna)
+      if (sg.k === "drib") ball.rotateOnWorldAxis(bAx.negate(), bsp / 0.4 * curDt * 0.5);
+      else ball.rotateOnWorldAxis(bAx, 15.7 * curDt * (sg.k === "fall" ? 0.35 : 1));
+    }
     bsh.position.set(ball.position.x, 0.02, ball.position.z); bsh.material.opacity = Math.max(0.15, 1 - b[1] / 14);
     const ballW0 = {x: ball.position.x, z: ball.position.z};
     // sędziowie: prowadzący za linią końcową, główny przy bliższej linii bocznej za akcją, środkowy po stronie ławek; idą za piłką z opóźnieniem

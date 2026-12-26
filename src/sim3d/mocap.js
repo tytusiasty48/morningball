@@ -40,9 +40,9 @@ export function mix(a, b, w) {
 const bonesOf = (f) => [f.pelvis, f.spine, f.neck, f.head, f.arms.L.sh, f.arms.L.el, f.arms.R.sh, f.arms.R.el,
   f.legs.L.hp, f.legs.L.kn, f.legs.L.an, f.legs.R.hp, f.legs.R.kn, f.legs.R.an];
 /* nakłada pozę z nagrania na kości postaci (po pozie z apply()), z wagą w: 1 = sam motion capture */
-export function put(f, pz, w, wa) { // wa: osobna waga dla ramion (np. wsad: nogi z nagrania, ręce z pozy)
-  if (w <= 0) return;
-  const bs = f._mb || (f._mb = bonesOf(f));
-  for (let i = 0; i < NB; i++) { const k = i >= 4 && i <= 7 && wa != null ? wa : w; if (k > 0) bs[i].quaternion.slerp(pz.q[i], Math.min(1, k)); }
-  f.pelvis.position.lerp(pz.p, Math.min(1, w));
+export function put(f, pz, w, wa, wl) { // wa: osobna waga ramion (wsad: ręce z pozy), wl: miednicy i nóg (podanie w biegu: nogi z biegu)
+  if (w <= 0 && !(wa > 0) && !(wl > 0)) return;
+  const bs = f._mb || (f._mb = bonesOf(f)), lw = wl != null ? wl : w;
+  for (let i = 0; i < NB; i++) { const k = i >= 4 && i <= 7 && wa != null ? wa : (i === 0 || i >= 8 ? lw : w); if (k > 0) bs[i].quaternion.slerp(pz.q[i], Math.min(1, k)); }
+  if (lw > 0) f.pelvis.position.lerp(pz.p, Math.min(1, lw));
 }

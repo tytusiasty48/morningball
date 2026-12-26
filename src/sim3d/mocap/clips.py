@@ -29,6 +29,7 @@ CLIPS = {
     "layup": ("124/124_06", 1.90, 4.40, False, "lay-up"),
     "slide": ("102/102_27", 0.15, 1.30, True, "krok obronny w bok"),
     "spin": ("102/102_11", 0.0, 1.45, False, "piruet z piłką"),
+    "pass": ("015/15_12", 18.5, 19.65, False, "podanie oburącz sprzed klatki"),
 }
 
 
@@ -202,6 +203,8 @@ def main(root):
         ev = {}
         if name in ("dribble", "cross"):
             ev["drib"] = drib_events(G)
+        if name == "pass":  # wypuszczenie = dłonie najdalej przed barkami (ciało ustawione przodem do +Z)
+            fw = (G["LeftHand"][:, 2] + G["RightHand"][:, 2]) / 2 - G["Hips"][:, 2]; ev["release"] = round(float(np.argmax(fw)) / FPS, 3)
         if name in ("jumpShot", "layup"):
             hh = np.maximum(G["LeftHand"][:, 1], G["RightHand"][:, 1]); ev["release"] = round(float(np.argmax(hh)) / FPS, 3)
             hy = G["Hips"][:, 1]; ev["peak"] = round(float(np.argmax(hy)) / FPS, 3)
