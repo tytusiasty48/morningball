@@ -108,7 +108,7 @@ const NR = 7, NS = 12;
 function makeNet(rcx) {
   const base = [];
   for (let k = 0; k < NR; k++) {
-    const u = k / (NR - 1), y = 10 - 1.5 * u, rr = 0.75 - 0.29 * Math.pow(u, 0.8);
+    const u = k / (NR - 1), y = 9.96 - 1.3 * u, rr = 0.72 - 0.3 * Math.pow(u, 0.75); // siatka NBA: ok. 15-16 cali, zwęża się do ~10 cali
     for (let j = 0; j < NS; j++) { const a = (j + (k % 2) * 0.5) / NS * Math.PI * 2; base.push([rcx + rr * Math.cos(a), y, 25 + rr * Math.sin(a), u, a, rr]); }
   }
   const idx = [];
@@ -118,7 +118,7 @@ function makeNet(rcx) {
   }
   const pos = new Float32Array(base.length * 3), g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const obj = new LineSegments(g, new LineBasicMaterial({color: "#ffffff", transparent: true, opacity: 0.9}));
+  const obj = new LineSegments(g, new LineBasicMaterial({color: "#eeeeee", transparent: true, opacity: 0.72}));
   obj.frustumCulled = false;
   const net = {obj, base, rcx};
   deformNet(net, 0, 0, 0, 0);
@@ -155,7 +155,8 @@ function basket(left, padCol) {
   fr(13.0 - 0.08, 25, 0.16, 6); fr(9.5 + 0.08, 25, 0.16, 6); fr(11.25, 22.08, 3.5, 0.16); fr(11.25, 27.92, 3.5, 0.16);
   fr(11.5, 25, 0.12, 2.1); fr(10.75, 23.98, 1.5, 0.12); fr(10.75, 26.02, 1.5, 0.12); fr(10.02, 25, 0.12, 2.1); // prostokąt 24x18 cali od obręczy w górę
   const rimM = new MeshStandardMaterial({color: "#ff5a12", roughness: 0.35, metalness: 0.45});
-  const rim = new Mesh(new TorusGeometry(0.75, 0.035, 10, 40), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(47 + s * 41.75, 10, 25); rim.castShadow = true; g.add(rim);
+  const rim = new Mesh(new TorusGeometry(0.76, 0.05, 12, 48), rimM); rim.rotation.x = Math.PI / 2; rim.position.set(47 + s * 41.75, 10, 25); rim.castShadow = true; g.add(rim);
+  const hooks = new Mesh(new TorusGeometry(0.73, 0.022, 8, 48), rimM); hooks.rotation.x = Math.PI / 2; hooks.position.set(47 + s * 41.75, 9.95, 25); g.add(hooks); // pierścień z haczykami siatki
   const br = new Mesh(new BoxGeometry(0.55, 0.12, 0.35), rimM); br.position.set(bx - s * 0.3, 10, 25); g.add(br);
   const net = makeNet(47 + s * 41.75); g.add(net.obj);
   const clkBox = new Mesh(new BoxGeometry(0.7, 1.15, 2.3), [new MeshBasicMaterial({map: CLK.t, toneMapped: false}), new MeshBasicMaterial({map: CLK.t, toneMapped: false}),

@@ -179,7 +179,7 @@ export function init(box, D, opts) {
   const palm = (f, side, out) => out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
   function handBall(f, out) {
     f.root.updateMatrixWorld(true); palm(f, "L", v1); palm(f, "R", v2);
-    out.addVectors(v1, v2).multiplyScalar(0.5); out.x += Math.sin(f.yaw) * 0.28; out.z += Math.cos(f.yaw) * 0.28;
+    out.addVectors(v1, v2).multiplyScalar(0.5); out.x += Math.sin(f.yaw) * 0.12; out.z += Math.cos(f.yaw) * 0.12;
     return out;
   }
   function dribBall(f, clip, ct, out) {
@@ -188,7 +188,12 @@ export function init(box, D, opts) {
     let a = taps[taps.length - 1] - d, e = taps[0];
     for (let i = 0; i < taps.length; i++) if (x >= taps[i]) { a = taps[i]; e = i + 1 < taps.length ? taps[i + 1] : taps[0] + d; }
     const u = (x - a) / Math.max(0.05, e - a), env = Math.pow(Math.abs(Math.cos(Math.PI * u)), 1.4);
-    out.set(v2.x + Math.sin(f.yaw) * 0.34, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * env, v2.z + Math.cos(f.yaw) * 0.34);
+    out.set(v2.x + Math.sin(f.yaw) * 0.12, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * env, v2.z + Math.cos(f.yaw) * 0.12);
+    return out;
+  }
+  function dribBallBp(f, bp, out) { // kozioł z rytmem z planu, ale zawsze pod prawą dłonią (bp 0: piłka w dłoni, 1: przy parkiecie)
+    f.root.updateMatrixWorld(true); palm(f, "R", v2);
+    out.set(v2.x + Math.sin(f.yaw) * 0.12, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * 0.12);
     return out;
   }
   function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
@@ -263,9 +268,12 @@ export function init(box, D, opts) {
     ball.position.set(fx(pl, b[0]), b[1], fz(pl, b[2]));
     // piłka z dłoni (etap 3): kozioł z nagrania, złapanie i rzut między dłońmi, podanie i rzut płynnie od dłoni do toru z planu
     const sg = hold;
-    if (sg.k === "drib" && (sg.w === "P" ? dribW : (scDrib ? 1 - shotW : 0)) > 0.4) {
-      const f = sg.w === "P" ? fpa : fsc, v = sg.w === "P" ? gpa.v : gsc.v;
-      dribBall(f, v > 1.6 ? CLIPS.dribble : CLIPS.dribStand, (f.mo && f.mo.dr) || 0, ball.position);
+    if (sg.k === "drib") { // kozioł zawsze od dłoni; przed podaniem i przed rzutem piłka przechodzi w obie dłonie
+      const isP = sg.w === "P", f = isP ? fpa : fsc, dw = isP ? dribW : (scDrib ? 1 - shotW : 0);
+      const gather = isP ? P.sm((t - (pl.tP - 0.3)) / 0.18) : Math.max(shotW, P.sm((t - (sg.b - 0.25)) / 0.2));
+      if (dw > 0.5) dribBall(f, (isP ? gpa.v : gsc.v) > 1.6 ? CLIPS.dribble : CLIPS.dribStand, (f.mo && f.mo.dr) || 0, ball.position);
+      else dribBallBp(f, Math.abs(Math.sin(Math.PI * (t - sg.a) / 0.34)), ball.position);
+      if (gather > 0) ball.position.lerp(handBall(f, v3), gather);
     } else if (sg.k === "hold" && sg.w === "S") handBall(fsc, ball.position);
     else if (sg.pass) {
       const u0 = P.sm((t - sg.a) / 0.14), u1 = P.sm((sg.b - t) / 0.16);
