@@ -22,7 +22,7 @@ BONES = ["pelvis", "spine", "neck", "head", "shL", "elL", "shR", "elR", "hpL", "
 # nazwa: (plik, początek s, koniec s, pętla, opis)
 CLIPS = {
     "dribble": ("006/06_02", 2.30, 4.40, True, "kozioł w marszu do przodu"),
-    "dribStand": ("006/06_12", 3.20, 5.20, True, "kozioł w miejscu"),
+    "cross": ("006/06_13", 6.30, 9.00, True, "nisko, szybko, zmiany ręki (crossover)"),
     "walk": ("006/06_01", 1.00, 3.20, True, "marsz"),
     "run": ("102/102_10", 0.05, 0.78, True, "bieg bez piłki"),
     "jumpShot": ("124/124_05", 2.10, 4.40, False, "rzut z wyskoku"),
@@ -152,6 +152,31 @@ def build(path, t0, t1, loop):
     return off, quats, speed, {k: v for k, v in G.items() if k in ("LeftHand", "RightHand", "Hips")}
 
 
+def drib_events(G):
+    """Kozioł: [czas złapania, ręka (0 lewa, 1 prawa), czas wypuszczenia] — złapanie to szczyt dłoni, po którym dłoń
+    schodzi ≥ 0,25 stopy (pchnięcie piłki), wypuszczenie to dołek po nim. Działa też przy zmianach ręki (crossover)."""
+    evs = []
+    for h, key in ((0, "LeftHand"), (1, "RightHand")):
+        y = G[key][:, 1].copy()
+        y = np.convolve(np.pad(y, (1, 1), mode="edge"), np.ones(3) / 3, mode="same")[1:-1]
+        n = len(y)
+        for i in range(1, n - 1):
+            if y[i] >= y[i - 1] and y[i] >= y[i + 1] and y[i] == y[max(0, i - 5):i + 6].max():
+                j1 = min(n, i + 12)
+                k = i + int(np.argmin(y[i:j1]))
+                if y[i] - y[k] >= 0.25 and k > i:
+                    evs.append([i, h, k, float(y[i] - y[k])])
+    evs.sort()
+    out = []
+    for e in evs:  # dwa złapania bliżej niż 0,2 s: zostaje silniejsze pchnięcie
+        if out and e[0] - out[-1][0] < 6:
+            if e[3] > out[-1][3]:
+                out[-1] = e
+            continue
+        out.append(e)
+    return [[round(a / FPS, 3), h, round(k / FPS, 3)] for a, h, k, _ in out]
+
+
 def enc(a, scale):
     return base64.b64encode(np.clip(np.round(a * scale), -32767, 32767).astype("<i2").tobytes()).decode()
 
@@ -161,12 +186,8 @@ def main(root):
     for name, (f, t0, t1, loop, desc) in CLIPS.items():
         off, q, speed, G = build(os.path.join(root, f + ".bvh"), t0, t1, loop)
         ev = {}
-        if name in ("dribble", "dribStand"):  # chwile, gdy prawa dłoń jest najwyżej (piłka w dłoni); w połowie między nimi piłka uderza w parkiet
-            hy = G["RightHand"][:, 1] - G["Hips"][:, 1]; taps = []
-            for i in range(len(hy)):
-                if hy[i] == max(hy[max(0, i - 6):i + 7]) and (not taps or i - taps[-1] >= 9):
-                    taps.append(i)
-            ev["taps"] = [round(i / FPS, 3) for i in taps]
+        if name in ("dribble", "cross"):
+            ev["drib"] = drib_events(G)
         if name in ("jumpShot", "layup"):
             hh = np.maximum(G["LeftHand"][:, 1], G["RightHand"][:, 1]); ev["release"] = round(float(np.argmax(hh)) / FPS, 3)
             hy = G["Hips"][:, 1]; ev["peak"] = round(float(np.argmax(hy)) / FPS, 3)
