@@ -75,12 +75,17 @@ def _lab_l(rgb):
     return 116 * (y ** (1 / 3) if y > 0.008856 else 7.787 * y + 16 / 116) - 16
 
 
-def _near(rgb, pal, stretch=1.0):
+def _near(rgb, pal, stretch=1.0, mid=0.0):
     """Najbliższa barwa z palety. stretch > 1: zdjęcia z lampą błyskową rozjaśniają ciemną skórę, więc jasność (L*)
-    rozciągamy w dół od najjaśniejszego odcienia przed wyborem (kalibracja na zdjęciach ESPN, 26.12)."""
+    rozciągamy w dół od najjaśniejszego odcienia przed wyborem (kalibracja na zdjęciach ESPN, 26.12).
+    mid: dodatkowe przyciemnienie średnich odcieni (L* 48–64, łagodnie do zera przy 40 i 72) — odblaski lampy najbardziej
+    rozjaśniają średnio ciemną skórę (kontrola 27.12 na 15 zawodnikach: średni błąd z 7 do 5 jednostek L*)."""
     L = _lab_l(rgb)
+    L0 = L
     if stretch != 1.0:
         L = 86 - (86 - L) * stretch
+    if mid:
+        L -= mid * max(0.0, min(1.0, (L0 - 40) / 8, (72 - L0) / 8))
     hexes = list(pal)
     return min(hexes, key=lambda h: abs(_lab_l((int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16))) - L))
 
@@ -118,9 +123,11 @@ def looks(png, debug=False):
     band = fc[k0: int(len(fc) * 0.8) + 1]
     skin = tuple(sorted(q[k] for q in band)[len(band) // 2] for k in range(3))
     fore = cheek = skin
-    sk = _near(skin, SKIN, 1.2)
+    sk = _near(skin, SKIN, 1.2, 6.0)
     hair = med(top + 1, top + int(H * 0.04))
     hr = "" if (hair is None or sum((a - b) ** 2 for a, b in zip(hair, skin)) ** 0.5 < 42) else _near(hair, list(HAIR))
+    if hair is not None and lum(hair) > 165:  # biały/jasny pas na czubku głowy to zwykle opaska, nie siwe włosy
+        hr = "#121010"
     if debug:
         return sk, hr, {"top": top, "fore": fore, "cheek": cheek, "hair": hair}
     return sk, hr
@@ -153,8 +160,9 @@ def enrich(sim):
             if "sk" not in e:
                 try:
                     e["sk"], e["hr"] = looks(_get((info.get(i) or {}).get("hs") or HS % i))
-                except Exception:  # noqa: BLE001
-                    pass
+                    e.pop("err", None)
+                except Exception as ex:  # noqa: BLE001  — przyczyna zostaje w pamięci (np. brak dostępu do a.espncdn.com w chmurze)
+                    e["err"] = (type(ex).__name__ + ": " + str(ex))[:90]
         try:
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
             with open(CACHE, "w", encoding="utf-8") as f:
@@ -170,3 +178,39 @@ def enrich(sim):
             ppl[i] = e
     sim["ppl"] = ppl
     return sim
+
+
+def all_rosters(force=False):
+    """Przelicza wygląd wszystkich zawodników ze składów 30 drużyn do data/people.json (ok. 15 s z dostępem do a.espncdn.com).
+    Uruchamiać z sesji, która widzi a.espncdn.com: python3 src/people.py --all  (--force: także już policzonych)."""
+    from concurrent.futures import ThreadPoolExecutor
+    cache, info = _load(CACHE), {}
+    for t in team_ids().values():
+        try:
+            info.update(roster(t))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def one(i):
+        e = dict(cache.get(i, {}))
+        if info[i].get("ht"):
+            e["ht"] = round(float(info[i]["ht"]))
+        if force or "sk" not in e:
+            try:
+                e["sk"], e["hr"] = looks(_get(info[i].get("hs") or HS % i))
+                e.pop("err", None)
+            except Exception as ex:  # noqa: BLE001
+                e["err"] = (type(ex).__name__ + ": " + str(ex))[:90]
+        return i, e
+    with ThreadPoolExecutor(8) as ex:
+        for i, e in ex.map(one, sorted(info)):
+            cache[i] = e
+    with open(CACHE, "w", encoding="utf-8") as f:
+        json.dump({k: cache[k] for k in sorted(cache)}, f, ensure_ascii=False, separators=(",", ":"))
+    return len(info), sum(1 for i in info if "sk" in cache[i])
+
+
+if __name__ == "__main__":
+    import sys
+    if "--all" in sys.argv:
+        print("zawodników: %d, z kolorem skóry: %d" % all_rosters("--force" in sys.argv))
