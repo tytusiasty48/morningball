@@ -175,11 +175,11 @@ export function init(box, D, opts) {
 
   // motion capture (etap 3): kozioł, marsz, bieg, rzut z wyskoku, lay-up nakładane na pozy z apply(); faza ruchu idzie z prędkością z planu
   const MC = {a: pose0(), b: pose0()}; let curDt = 1 / 30;
-  function loco(f, v, ball) {
+  function loco(f, v, ball, cross) { // cross: crossovery także w ruchu (otwarcie akcji: kozioł w bok, zwód)
     const m = f.mo || (f.mo = {});
     if (ball) { // osobna faza dla każdego klipu kozła (marsz z piłką / crossovery w miejscu); piłka czyta m.drc i m.drt
-      const c = v > 1.6 ? CLIPS.dribble : CLIPS.cross, k = "dr_" + c.name;
-      m[k] = (m[k] || 0) + curDt * (v > 1.6 ? Math.min(2.2, v / c.speed) : 1); m.drc = c; m.drt = m[k];
+      const c = v > 1.6 && !cross ? CLIPS.dribble : CLIPS.cross, k = "dr_" + c.name;
+      m[k] = (m[k] || 0) + curDt * (c === CLIPS.dribble ? Math.min(2.2, v / c.speed) : 1); m.drc = c; m.drt = m[k];
       return sample(c, m[k], MC.a);
     }
     if (v < 1.2) return null;
@@ -234,13 +234,14 @@ export function init(box, D, opts) {
     const pa = pl.PA.at(t), gpa = gait(pl.PA, t), fpa = F.pa;
     place(fpa, pl, pa);
     const toS = P.sub(pl.SC.at(pl.tC), pa), passW = Math.max(0, 1 - Math.abs(t - pl.tP) / 0.22);
-    if (t < pl.tP - 0.18 && gpa.v > 1.5) face(fpa, (pl.left ? -1 : 1) * gpa.dx, (pl.left ? -1 : 1) * gpa.dz, 0.25);
+    if (t < pl.tD - 0.05) { const dR = P.sub(R, pa); face(fpa, (pl.left ? -1 : 1) * dR.x, (pl.left ? -1 : 1) * dR.z, 0.2); } // otwarcie: przodem do kosza i obrońcy
+    else if (t < pl.tP - 0.18 && gpa.v > 1.5) face(fpa, (pl.left ? -1 : 1) * gpa.dx, (pl.left ? -1 : 1) * gpa.dz, 0.25);
     else face(fpa, (pl.left ? -1 : 1) * toS.x, (pl.left ? -1 : 1) * toS.z, 0.3);
     const dribbling = t < pl.tP - 0.05;
     const bp = Math.abs(Math.sin(Math.PI * t / 0.34));
     apply(fpa, blend([[POSE.stand, 1 - passW], [POSE.pass, passW * 1.6]]), {a: gpa.a, ph: t * 2 * Math.PI * 1.55}, dribbling ? {bp} : null);
     const dribW = dribbling ? 1 - P.sm((t - (pl.tP - 0.32)) / 0.26) : 0; // kozioł z nagrania, przed podaniem przejście w podanie
-    if (dribW > 0) put(fpa, loco(fpa, gpa.v, true), dribW);
+    if (dribW > 0) put(fpa, loco(fpa, gpa.v, true, t < pl.tD), dribW);
     else if (t > pl.tP + 0.3) { const lz = loco(fpa, gpa.v, false); if (lz) put(fpa, lz, P.sm((gpa.v - 1.2) / 1.5)); }
     // podanie z nagrania (CMU 15_12, oburącz sprzed klatki): tułów i ręce zawsze, nogi tylko gdy podający stoi (w biegu zostaje krok)
     const pw = P.sm((t - (pl.tP - 0.5)) / 0.16) * (1 - P.sm((t - (pl.tP + 0.3)) / 0.25));
@@ -262,7 +263,7 @@ export function init(box, D, opts) {
     if (p.m === "step") { const u = (t - (pl.tC + 0.31)) / 0.22; if (u > 0 && u < 1) jy += 0.5 * 4 * u * (1 - u); } // step-back: odskok od obrońcy
     place(fsc, pl, sc, jy);
     const toR = P.sub(R, sc);
-    if (t < pl.tC - 0.25 && gsc.v > 2) face(fsc, (pl.left ? -1 : 1) * gsc.dx, (pl.left ? -1 : 1) * gsc.dz, 0.3);
+    if (t < pl.tC - 0.25 && gsc.v > 1.2) face(fsc, (pl.left ? -1 : 1) * gsc.dx, (pl.left ? -1 : 1) * gsc.dz, 0.3);
     else if (t < pl.tC) face(fsc, (pl.left ? -1 : 1) * (pa.x - sc.x), (pl.left ? -1 : 1) * (pa.z - sc.z), 0.25);
     else if (p.m === "turn" && t < pl.tC + 0.56) { // rzut z obrotu: po złapaniu tyłem do kosza, potem obrót do obręczy (w czasie, nie w klatkach)
       const s_ = pl.left ? -1 : 1, aP = Math.atan2(s_ * (pa.x - sc.x), s_ * (pa.z - sc.z)), aR = Math.atan2(s_ * toR.x, s_ * toR.z);

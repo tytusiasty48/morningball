@@ -154,6 +154,12 @@ wsadu; plan (`plan.js`) daje lot ~0,8 s od wybicia ok. 5 stóp od obręczy, a `m
 żeby piłka w dłoniach była nad obręczą (`DUNK_H0` = zmierzona wysokość piłki przy skali 1) — to umowne, jak tor ruchu.
 W `clips.py` UPRIGHT/HEADUP prostują zbyt niską postawę z nagrań (krok obronny, crossover) i podnoszą głowę przy kozłowaniu.
 Na piersi nazwa klubu nad numerem (zwykły krój, mapa NICK w `main.js`); twarze umowne (oczy, brwi w kolorze włosów, usta).
+Otwarcie akcji (28.12, uwaga użytkownika: „za długo stoją w miejscu”): nikt nie stoi od pierwszej klatki — podający
+sprawdza obrońcę (kozioł w bok z crossoverami albo zwód: krok do kosza i cofnięcie), strzelec przesuwa się wzdłuż łuku
+w stronę przeciwną do późniejszego wybiegnięcia, w kontrze biegnie od początku; obrońcy reagują od startu. Tempo każdej akcji
+inne, ale stałe przy każdym odtworzeniu (`rng(hsh(...))` w `plan.js`): wjazd 11–17 stóp/s, w ok. 45% akcji zatrzymanie
+w połowie wjazdu (hesitation), strzelec 11,5–16,5 stóp/s (pełna prędkość tylko kontra i alley-oop), ścięcia raz
+z przyspieszeniem, raz równo, wjazd z piłką po złapaniu 13–18 stóp/s. Wszystko umowne (ESPN nie zapisuje ruchu bez piłki).
 Podanie: nagranie CMU 15_12 (oburącz sprzed klatki), wypuszczenie piłki w chwili podania z planu; tułów i ręce z nagrania,
 nogi tylko gdy podający stoi. Piłka w locie ma rotację wsteczną (~2,5 obrotu/s), w dłoniach się nie kręci.
 Ruch strzelca według opisu ESPN: „z obrotu” — po złapaniu tyłem do kosza, obrót, rzut; „z odchylenia” — w locie tułów

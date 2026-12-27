@@ -43,19 +43,39 @@ function plan(p,i,side){
  var awD=nrm(sub(DP,R)),sP=inC(add(R,mul(awD,Math.max(24,len(sub(DP,R))+4))));
  if(len(sub(sP,sS))<7){var e1=nrm(sub(sS,sP));sS=inC(add(sS,mul(len(e1)?e1:pp,7)));if(len(sub(sP,sS))<7)sS=inC(sub(sP,mul(pp,8*sg)))}
  if(pre&&len(sub(pre,DP))<4)pre=null;
+ /* tempo (28.12): każda akcja ma własne (stałe przy każdym odtworzeniu) — wjazd 11–17 stóp/s, czasem zatrzymanie w połowie
+    (hesitation); strzelec 11,5–16,5 stóp/s, tylko kontra i alley-oop na pełnej prędkości */
+ var R_=rng(hsh("mb"+i+":"+(p.q||0)+":"+(p.c||"")+":"+p.x+":"+p.y));
+ var vD=11+6*R_(),vR=(m==="run"||m==="oop")?16.5+1.5*R_():11.5+5*R_(),hesi=R_()<0.45,openK=R_(),sx=R_()<0.5?1:-1,burst=R_()<0.5;
  var pd=len(sub(DP,C)),pass=lob?Math.min(0.85,0.55+pd/100):Math.max(0.3,Math.min(0.62,0.2+pd/75));
- var drive=Math.max(0.6,len(sub(sP,DP))/17),dist=len(sub(sS,pre||C))+(pre?len(sub(pre,C)):0),run=Math.max(0.75,dist/18);
- var tC=Math.max(t0+drive+pass,0.08+run),tP=tC-pass,tD=tP-drive,tS=tC-run;
- var PA=new Tr(sP).to(tD,sP).to(tP,DP,"io").to(tP+0.6,inC(add(DP,mul(nrm(sub(DP,sP)),1.6))),"o");
- var SC=new Tr(sS).to(tS,sS);
- if(pre){var t1=tS+run*len(sub(sS,pre))/Math.max(0.1,dist);SC.to(t1,pre,"io").to(tC,C,(m==="cut"||m==="oop")?"i":"io")}
- else SC.to(tC,C,(m==="cut"||m==="run"||m==="oop"||m==="roll")?"i":"io");
+ var drive=Math.max(0.6,len(sub(sP,DP))/vD),dist=len(sub(sS,pre||C))+(pre?len(sub(pre,C)):0),run=Math.max(0.75,dist/vR);
+ var hz=hesi&&drive>0.75?0.16:0;
+ var tC=Math.max(t0+drive+hz+pass,0.08+run),tP=tC-pass,tD=tP-drive-hz,tS=tC-run;
+ /* otwarcie (28.12): nikt nie stoi w miejscu. Podający od pierwszej chwili sprawdza obrońcę: kozioł w bok i powrót na linię
+    wjazdu albo zwód (krok w stronę kosza i cofnięcie); potem wjazd, czasem z zatrzymaniem w połowie */
+ var dR=nrm(sub(R,sP)),sd_=prp(dR),oT=tD+0.25,PA;
+ if(oT>0.35&&openK<0.5){PA=new Tr(inC(add(sP,mul(sd_,sx*Math.min(2.6,1.4+oT)))));PA.k[0].t=-0.25;PA.to(tD,sP,"io")}
+ else if(oT>0.35){PA=new Tr(inC(add(sP,mul(sd_,sx*0.9))));PA.k[0].t=-0.25;PA.to(-0.25+oT*0.45,inC(add(sP,mul(dR,Math.min(1.8,0.8+oT*0.8)))),"io").to(tD,sP,"io")}
+ else{PA=new Tr(sP);PA.k[0].t=-0.25;PA.to(tD,sP)}
+ if(hz){var H=V(lerp(sP.x,DP.x,0.45),lerp(sP.z,DP.z,0.45));PA.to(tD+drive*0.45,H,"io").to(tD+drive*0.45+hz,H,"l").to(tP,DP,"io")}
+ else PA.to(tP,DP,"io");
+ PA.to(tP+0.6,inC(add(DP,mul(nrm(sub(DP,sP)),1.6))),"o");
+ /* strzelec od startu się ustawia: przesuwa się wzdłuż łuku w stronę przeciwną do późniejszego wybiegnięcia (żeby zmiana
+    kierunku była ostra jak przy zwodzie), potem właściwe wybiegnięcie; ścięcia raz z przyspieszeniem, raz równym tempem */
+ var first=pre||C,oS=tS+0.25,SC;
+ if(oS>0.3&&m==="run"){SC=new Tr(inC(add(sS,mul(nrm(sub(sS,C)),Math.min(14,0.8*vR*oS)))));SC.k[0].t=-0.25;SC.to(tS,sS,"l")} /* kontra: biegnie od początku */
+ else if(oS>0.3){var rr=prp(nrm(sub(R,sS))),fd=nrm(sub(first,sS)),dp_=rr.x*fd.x+rr.z*fd.z,ss=Math.abs(dp_)>0.2?(dp_>0?1:-1):sx;
+  SC=new Tr(inC(add(sS,mul(rr,ss*Math.min(3.6,2.4*oS)))));SC.k[0].t=-0.25;SC.to(tS,sS,"io")}
+ else{SC=new Tr(sS);SC.k[0].t=-0.25;SC.to(tS,sS)}
+ var cutE=burst?"i":"io";
+ if(pre){var t1=tS+run*len(sub(sS,pre))/Math.max(0.1,dist);SC.to(t1,pre,"io").to(tC,C,(m==="cut"||m==="oop")?(m==="oop"?"i":cutE):"io")}
+ else SC.to(tC,C,m==="run"||m==="oop"?"i":(m==="cut"||m==="roll")?cutE:"io");
  var J=[],JD=[],B=[],ev={},t=tC;
- B.push({a:0,b:tP,k:"drib",w:"P"});
+ B.push({a:-0.3,b:tP,k:"drib",w:"P"});
  var cp=lob?[C.x,10.7,C.z]:{w:"S",t:tC};
  if(lob)J.push(f==="d"?{a:tC-0.38,b:tC+0.42,h:1}:{a:tC-0.3,b:tC+0.32,h:3.1}); /* wsad: wysokość 1 = skala, prawdziwą dobiera main.js do zasięgu zawodnika */
  B.push({a:tP,b:tC,k:"air",p:{w:"P",t:tP},q:cp,h:lob?15:4.8+pd*0.04,pass:1});
- post.forEach(function(s){var a=t;t+=s[2];SC.to(t,s[1],f==="d"&&!lob?"l":(s[0]==="d"?"io":"o"));B.push({a:a,b:t,k:s[0]==="d"?"drib":"hold",w:"S"})});
+ post.forEach(function(s){var a=t,dv=s[0]==="d"&&f!=="d"&&(m==="drive"||m==="float")?20/(13+5*R_()):1;t+=s[2]*dv;SC.to(t,s[1],f==="d"&&!lob?"l":(s[0]==="d"?"io":"o"));B.push({a:a,b:t,k:s[0]==="d"?"drib":"hold",w:"S"})});
  var tm,rel,tR,ap=12;
  if(rimF){
   if(!lob){var lead=add(R,mul(nrm(sub(F,R)),f==="d"?1.3:2.1));if(p.fl.indexOf("r")>=0)lead=add(R,mul(rot(nrm(sub(F,R)),-sg*1.9),2.2));
@@ -81,7 +101,7 @@ function plan(p,i,side){
  /* kibice: efektowne = wsad, alley-oop, kosz w końcówce albo na remis/prowadzenie w 4. kwarcie; trójka = połowa reakcji */
  var mine=side==="a"?p.a:p.h,opp=side==="a"?p.h:p.a,clutch=(p.q>=4&&p.s<=120&&Math.abs(mine-opp)<=6)||p.q>=5,lead2=p.q>=4&&mine-p.p<=opp&&mine>=opp;
  var I=(f==="d"||lob||clutch||lead2)?1:(p.p===3?0.45:0.12);
- var pl={p:p,i:i,left:left,cz:cz,PA:PA,SC:SC,J:J,JD:JD,B:B,ev:ev,tP:tP,tC:tC,tR:tR,tD:tD,O:DP,C:C,S:S,F:F,sP:sP,sS:sS,pre:pre,kick:kick,I:I,ap:ap,dur:tm+0.9};
+ var pl={p:p,i:i,left:left,cz:cz,PA:PA,SC:SC,J:J,JD:JD,B:B,ev:ev,tP:tP,tC:tC,tR:tR,tD:tD,tS:tS,O:DP,C:C,S:S,F:F,sP:sP,sS:sS,pre:pre,kick:kick,I:I,ap:ap,dur:tm+0.9};
  pl.bp=bpose(pl);return pl;
 }
 /* kamera zza pleców: za całą akcją, patrzy wzdłuż boiska na kosz; kadr dobrany tak, żeby mieścił podającego, strzelca, tablicę i lot piłki */
@@ -105,12 +125,12 @@ function ballAt(pl,t,ho){ho=ho||HO0;var B=pl.B,s=B[0];for(var i=0;i<B.length;i++
  if(tt<t1)y=y0-0.5*g*tt*tt;else if(tt<t1+b1){var w=tt-t1;y=Math.max(0,Math.sqrt(2*g*2.2)*w-0.5*g*w*w)}else if(tt<t1+b1+b2){var w2=tt-t1-b1;y=Math.max(0,Math.sqrt(2*g*0.6)*w2-0.5*g*w2*w2)}else y=0;
  var k=cl(tt/1.6);return[s.p[0]+s.dx*sm(k),y+0.38,s.p[2]+s.dz*sm(k)]}
 /* obrońcy (umowni): przy wjeździe obrońca strzelca pomaga pod koszem, po podaniu wraca do swojego (spóźniony) */
-function defS(pl,t){var R=V(RX,RZ),rim=pl.p.f==="d"||pl.p.f==="l",a=pl.SC.at(Math.max(0,t-(rim?0.34:0.2))),cur=pl.SC.at(t),g=4.2,sd=(pl.i%2?1:-1)*(pl.left?-1:1);
+function defS(pl,t){var R=V(RX,RZ),rim=pl.p.f==="d"||pl.p.f==="l",a=pl.SC.at(Math.max(-0.25,t-(rim?0.34:0.2))),cur=pl.SC.at(t),g=4.2,sd=(pl.i%2?1:-1)*(pl.left?-1:1);
  if(!rim&&t>pl.tC)g=lerp(4.2,2.7,sm((t-pl.tC)/Math.max(0.2,pl.tR-pl.tC)));
  var u=nrm(sub(R,a)),q=add(add(a,mul(u,g)),mul(prp(u),1.1*sd));
  if(pl.kick){var dv=pl.PA.at(t),hp=V(lerp(cur.x,dv.x,0.55)+1.5,lerp(cur.z,dv.z,0.55)),w=t<pl.tP?sm((t-(pl.tP-0.85))/0.6):1-sm((t-pl.tP)/Math.max(0.25,(pl.tR-pl.tP)*0.8));q=V(lerp(q.x,hp.x,0.85*w),lerp(q.z,hp.z,0.85*w))}
  var d=sub(q,cur);if(len(d)<2.6)q=add(cur,mul(len(d)>0.01?nrm(d):prp(nrm(sub(R,cur))),2.6));return inD(q)}
-function defP(pl,t){var R=V(RX,RZ),a=pl.PA.at(Math.max(0,t-0.14)),u=nrm(sub(R,a)),q=add(add(a,mul(u,3.4)),mul(prp(u),-1.0*(pl.i%2?1:-1)*(pl.left?-1:1)));
+function defP(pl,t){var R=V(RX,RZ),a=pl.PA.at(Math.max(-0.25,t-0.14)),u=nrm(sub(R,a)),q=add(add(a,mul(u,3.4)),mul(prp(u),-1.0*(pl.i%2?1:-1)*(pl.left?-1:1)));
  if(t>pl.tP){var s=pl.SC.at(t),k=0.4*sm((t-pl.tP)/0.7);q=V(lerp(q.x,(a.x+s.x)/2,k),lerp(q.z,(a.z+s.z)/2,k))}
  var cur=pl.PA.at(t),d=sub(q,cur);if(len(d)<2.4)q=add(cur,mul(len(d)>0.01?nrm(d):V(1,0),2.4));
  var sc=pl.SC.at(t),f=sub(q,sc);if(len(f)<2.6)q=add(sc,mul(len(f)>0.01?nrm(f):V(0,1),2.6));
