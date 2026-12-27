@@ -1508,11 +1508,17 @@ def ast_sim(game, types, jersey=None):
                 same = [i for i in pool if grp(i) == grp(who_)]
                 if pool:
                     dd.append(rng.choice(same or pool))
+            # 28.12 (pełne piątki): pozostali zawodnicy na parkiecie w tej chwili — 3 koledzy podającego i 3 rywale poza obrońcami
+            # z animacji (numer, nazwisko, id, pozycja G/F/C); ustawienie i ruch bez piłki w animacji umowne
+            mine = P[ai][2]
+            tm = [i for i in sorted(on.get(mine, ())) if i not in (ai, sc) and P[i][1]][:3]
+            op = [i for i in cand if i not in dd][:3]
+            pack = lambda L: [[jn(i), short_name(P[i][1]), str(P[i][0]), grp(i)] for i in L]
             dd = [[jn(i), short_name(P[i][1]), str(P[i][0])] for i in dd]
             plays.append({"q": r[0], "s": r[1], "w": _when(r[0], r[1], last_q), "n": name, "r": 0, "p": r[5],
                           "x": round(sx, 1), "y": round(sy, 1), "ox": round(ox, 1), "oy": round(oy, 1), "a": r[9], "h": r[10],
                           "d": opis(r, prev or r, game, types).split(" (asysta:")[0], "m": mv, "f": fin, "fl": fl, "l": lab, "v": var,
-                          "j": jn(sc), "id": str(P[sc][0]), "dd": dd})
+                          "j": jn(sc), "id": str(P[sc][0]), "dd": dd, "tm": pack(tm), "op": pack(op)})
         prev = r
     rc = {n: sum(1 for p in plays if p["n"] == n) for n in recv}
     recv = sorted(recv, key=lambda n: (-rc[n], recv.index(n)))

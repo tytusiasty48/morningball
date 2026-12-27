@@ -160,6 +160,11 @@ w stronę przeciwną do późniejszego wybiegnięcia, w kontrze biegnie od pocz�
 inne, ale stałe przy każdym odtworzeniu (`rng(hsh(...))` w `plan.js`): wjazd 11–17 stóp/s, w ok. 45% akcji zatrzymanie
 w połowie wjazdu (hesitation), strzelec 11,5–16,5 stóp/s (pełna prędkość tylko kontra i alley-oop), ścięcia raz
 z przyspieszeniem, raz równo, wjazd z piłką po złapaniu 13–18 stóp/s. Wszystko umowne (ESPN nie zapisuje ruchu bez piłki).
+Pełne piątki (28.12): `espn.ast_sim` dopisuje do akcji `tm` (3 pozostałych kolegów podającego) i `op` (3 rywali poza obrońcami
+z `dd`) — [numer, nazwisko, id, pozycja G/F/C], z piątek odtworzonych ze zmian. `main.js` stawia ich na typowych miejscach
+(narożniki, skrzydła, szczyt, łokcie, pod koszem — wysocy bliżej kosza), z dala od toru podającego i strzelca; przy wjeździe
+odsuwają się od jego linii, wysoki po rzucie idzie pod kosz, rywale kryją zawodnika z tej samej pozycji (między nim a koszem,
+z pomocą w stronę piłki). Starsze dane bez `tm`/`op` = jak dawniej, 4 zawodników.
 Podanie: nagranie CMU 15_12 (oburącz sprzed klatki), wypuszczenie piłki w chwili podania z planu; tułów i ręce z nagrania,
 nogi tylko gdy podający stoi. Piłka w locie ma rotację wsteczną (~2,5 obrotu/s), w dłoniach się nie kręci.
 Ruch strzelca według opisu ESPN: „z obrotu” — po złapaniu tyłem do kosza, obrót, rzut; „z odchylenia” — w locie tułów

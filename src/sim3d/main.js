@@ -128,7 +128,7 @@ export function init(box, D, opts) {
   // miękkie cienie kontaktowe pod zawodnikami i sędziami (jak okluzja w grach); słabną, gdy postać jest w powietrzu
   const blobTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
     g.addColorStop(0, "rgba(0,0,0,0.8)"); g.addColorStop(0.5, "rgba(0,0,0,0.38)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new CanvasTexture(c); })();
-  const blobs = Array.from({length: 7}, () => { const m = new Mesh(new CircleGeometry(1.2, 24), new MeshBasicMaterial({map: blobTex, color: "#000000", transparent: true, depthWrite: false}));
+  const blobs = Array.from({length: 13}, () => { const m = new Mesh(new CircleGeometry(1.2, 24), new MeshBasicMaterial({map: blobTex, color: "#000000", transparent: true, depthWrite: false}));
     m.rotation.x = -Math.PI / 2; m.renderOrder = 1; m.layers.set(1); scene.add(m); return m; });
   // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
   for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
@@ -136,6 +136,79 @@ export function init(box, D, opts) {
     f.root.position.set(x, 0, -2.4); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f));
   }
   const scBy = {};  // strzelcy według numeru (każdy tworzony raz)
+  /* pełne piątki (28.12): pozostali zawodnicy, którzy w tej chwili byli na parkiecie (ESPN: piątki ze zmian w play-by-play) —
+     3 koledzy podającego i 3 rywale; numery, nazwiska, kolor skóry i wzrost z danych, ustawienie i ruch bez piłki umowne.
+     Postacie tworzone od razu przy starcie (bez przycięć przy zmianie akcji), widoczne tylko te z bieżącej akcji. */
+  const xBy = {};
+  const xFig = (d, mine) => {
+    const id = (mine ? "t" : "o") + (d[2] || d[1]);
+    if (!xBy[id]) {
+      const f = mine ? mk(tc, d[0] || "", nf, d[1], look(d[2]), tmA) : mk(oc, d[0] || "", onf, d[1], look(d[2], "#7a4e33"), tmO);
+      f.root.visible = false; scene.add(f.root); xBy[id] = f;
+    }
+    return xBy[id];
+  };
+  D.plays.forEach((p) => { (p.tm || []).forEach((d) => xFig(d, true)); (p.op || []).forEach((d) => xFig(d, false)); });
+  let XT = [], XO = [];
+  function setExtra(p) {
+    const nt = (p.tm || []).map((d) => xFig(d, true)), no = (p.op || []).map((d) => xFig(d, false));
+    for (const f of [...XT, ...XO]) if (!nt.includes(f) && !no.includes(f)) f.root.visible = false;
+    XT = nt; XO = no; for (const f of [...XT, ...XO]) f.root.visible = true;
+  }
+  // miejsca na parkiecie (układ „atak w prawo”, od obręczy: r stóp, kąt od kierunku na środek boiska; ±88° = narożnik)
+  const XS = (() => { const at = (r, a) => P.V(P.RX - r * Math.cos(a * Math.PI / 180), P.RZ + r * Math.sin(a * Math.PI / 180));
+    return {c1: at(22, 88), c2: at(22, -88), w1: at(23.8, 52), w2: at(23.8, -52), t1: at(24.5, 18), t2: at(24.5, -18),
+      d1: at(6, 72), d2: at(6, -72), e1: at(15.5, 38), e2: at(15.5, -38)}; })();
+  const XPREF = {C: ["d1", "d2", "e1", "e2", "w1", "w2"], F: ["c1", "c2", "w1", "w2", "e1", "e2"], G: ["w1", "w2", "t1", "t2", "c1", "c2"]};
+  function xSpots(pl) { // raz na akcję: miejsca kolegów (z dala od toru podającego i strzelca) i kto kogo kryje (ta sama pozycja)
+    if (pl._xs) return pl._xs;
+    const tm = pl.p.tm || [], op = pl.p.op || [], busy = [], used = [], T = [];
+    for (let t = -0.25; t <= pl.tR + 0.01; t += 0.2) busy.push(pl.PA.at(t), pl.SC.at(t));
+    const order = tm.map((_, k) => k).sort((a, b) => "CFG".indexOf(tm[a][3] || "F") - "CFG".indexOf(tm[b][3] || "F"));
+    for (const k of order) {
+      const cands = XPREF[tm[k][3]] || XPREF.F; let best = null, bs = -1e9;
+      for (const nm of cands) {
+        if (used.includes(nm)) continue;
+        const q = XS[nm]; let md = 99;
+        for (const b of busy) md = Math.min(md, Math.hypot(q.x - b.x, q.z - b.z));
+        for (const u of used) md = Math.min(md, Math.hypot(q.x - XS[u].x, q.z - XS[u].z));
+        const sc_ = Math.min(md, 14) - cands.indexOf(nm) * 1.2;
+        if (sc_ > bs) { bs = sc_; best = nm; }
+      }
+      used.push(best); T[k] = XS[best];
+    }
+    const free = tm.map((_, k) => k), A = op.map((d) => {
+      let k = free.find((k) => (tm[k][3] || "F") === (d[3] || "F")); if (k == null) k = free[0];
+      if (k != null) free.splice(free.indexOf(k), 1); return k == null ? 0 : k;
+    });
+    return (pl._xs = {T, A});
+  }
+  function xPos(pl, t) { // pozycje w danej chwili (układ planu); funkcja czasu, więc ruch jest płynny w obie strony
+    const xs = xSpots(pl), R = P.V(P.RX, P.RZ), pa = pl.PA.at(t), sc = pl.SC.at(t), tm = pl.p.tm || [];
+    const main = [pa, sc, P.defS(pl, t), P.defP(pl, t)], ref = t < pl.tC ? pa : sc;
+    const T = xs.T.map((q0, k) => {
+      if (!q0) return null;
+      const rr = P.nrm(P.sub(q0, R)), tg = P.prp(rr), big = (tm[k][3] || "F") === "C";
+      const sgn = tg.x * (q0.x - pl.O.x) + tg.z * (q0.z - pl.O.z) >= 0 ? 1 : -1; // przy wjeździe odsuwa się od jego linii
+      const a = 0.5 * Math.sin(t * 1.2 + k * 2.1) + sgn * 2.2 * P.sm((t - pl.tD) / 0.8);
+      const r = 0.3 * Math.cos(t * 1.5 + k) - (big ? 4.2 * P.sm((t - pl.tR - 0.15) / 0.7) : 0); // wysoki idzie pod kosz po rzucie
+      return P.add(q0, P.add(P.mul(tg, a), P.mul(rr, r)));
+    });
+    const O = (pl.p.op || []).map((_, j) => { // między swoim zawodnikiem a koszem, z pomocą w stronę piłki (słaba strona głębiej)
+      const man = T[xs.A[j]] || T[0]; if (!man) return null;
+      const help = Math.max(0.15, Math.min(0.85, P.len(P.sub(man, ref)) / 26));
+      return P.add(man, P.add(P.mul(P.nrm(P.sub(R, man)), 3.0), P.mul(P.nrm(P.sub(ref, man)), 2.6 * help)));
+    });
+    const all = [...T, ...O];
+    for (let it = 0; it < 2; it++) for (let i = 0; i < all.length; i++) { // nikt nie wchodzi na innego zawodnika
+      if (!all[i]) continue;
+      for (const m of [...main, ...all.filter((q, j) => j !== i && q)]) {
+        const d = P.sub(all[i], m), L = P.len(d);
+        if (L < 3.2) all[i] = P.add(m, P.mul(L > 1e-3 ? P.mul(d, 1 / L) : P.V(0, 1), 3.2));
+      }
+    }
+    return {T: all.slice(0, T.length), O: all.slice(T.length)};
+  }
   const ballM = new MeshStandardMaterial({map: ballTexture(), roughness: 0.62, metalness: 0});
   const ball = new Mesh(new SphereGeometry(0.4, 28, 20), ballM); ball.castShadow = true; scene.add(ball);
   const bsh = new Mesh(new CircleGeometry(0.55, 24), new MeshBasicMaterial({map: shadowBlob(), transparent: true, depthWrite: false}));
@@ -229,7 +302,7 @@ export function init(box, D, opts) {
   }
   function pose(pl, t) {
     const R = P.V(P.RX, P.RZ), p = pl.p, rimF = p.f === "d" || p.f === "l";
-    setNum(p.j || "", p.n, p.id); setDef(p.dd);
+    setNum(p.j || "", p.n, p.id); setDef(p.dd); setExtra(p);
     // podający: kozioł i wjazd, podanie, potem zostaje
     const pa = pl.PA.at(t), gpa = gait(pl.PA, t), fpa = F.pa;
     place(fpa, pl, pa);
@@ -355,10 +428,34 @@ export function init(box, D, opts) {
       const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
       lookAt(f, ballW0, 0.9);
     });
-    [fpa, fsc, F.ds, F.dp, ...REFS].forEach((f, k) => {
-      const bl = blobs[k], y = f.root.position.y, sc_ = f.root.scale.x * (1 + y * 0.12);
-      bl.position.set(f.root.position.x, 0.012, f.root.position.z); bl.scale.set(sc_, sc_, sc_); bl.material.opacity = 0.62 * Math.max(0, 1 - y / 5);
+    if (XT.length || XO.length) { // pełne piątki: koledzy patrzą na piłkę i przesuwają się, rywale kryją swojego i pomagają
+      const X = xPos(pl, t), X0 = xPos(pl, t - 0.06), big = pl.I >= 1 && t > pl.ev.make + 0.4;
+      XT.forEach((f, k) => {
+        const q = X.T[k], q0 = X0.T[k]; if (!q) { f.root.visible = false; return; }
+        place(f, pl, q); const v = Math.hypot(q.x - q0.x, q.z - q0.z) / 0.06;
+        if (v > 2.6) face(f, (pl.left ? -1 : 1) * (q.x - q0.x), (pl.left ? -1 : 1) * (q.z - q0.z), 0.2);
+        else face(f, ballW0.x - f.root.position.x, ballW0.z - f.root.position.z, 0.12);
+        apply(f, big ? blend([[POSE.stand, 0.4], [POSE.celebrate, 0.6]]) : POSE.stand, {a: Math.min(1, v / 14), ph: t * 2 * Math.PI * 1.4 + k});
+        const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
+        lookAt(f, ballW0, 0.9);
+      });
+      XO.forEach((f, j) => {
+        const q = X.O[j], q0 = X0.O[j]; if (!q) { f.root.visible = false; return; }
+        place(f, pl, q); const v = Math.hypot(q.x - q0.x, q.z - q0.z) / 0.06, man = X.T[xSpots(pl).A[j]] || q;
+        const tx = (man.x + (t < pl.tC ? pa.x : sc.x)) / 2 - q.x, tz = (man.z + (t < pl.tC ? pa.z : sc.z)) / 2 - q.z;
+        face(f, (pl.left ? -1 : 1) * tx, (pl.left ? -1 : 1) * tz, 0.15);
+        apply(f, POSE.defend, {a: Math.min(1, v / 14) * 0.7, ph: t * 2 * Math.PI * 1.9 + j});
+        const m = f.mo || (f.mo = {}); m.sl = (m.sl || 0) + curDt * Math.min(1.8, v / CLIPS.slide.speed);
+        const ks = P.sm((v - 1.5) / 2) * 0.85; if (ks > 0) put(f, sample(CLIPS.slide, m.sl, MC.a), ks);
+        lookAt(f, ballW0, 0.9);
+      });
+    }
+    [fpa, fsc, F.ds, F.dp, ...REFS, ...XT, ...XO].forEach((f, k) => {
+      const bl = blobs[k]; if (!bl) return;
+      const y = f.root.position.y, sc_ = f.root.scale.x * (1 + y * 0.12);
+      bl.position.set(f.root.position.x, 0.012, f.root.position.z); bl.scale.set(sc_, sc_, sc_); bl.material.opacity = f.root.visible ? 0.62 * Math.max(0, 1 - y / 5) : 0;
     });
+    for (let k = 7 + XT.length + XO.length; k < blobs.length; k++) blobs[k].material.opacity = 0;
     // głowa za akcją (etap 3): strzelec patrzy na podającego, po złapaniu na obręcz; podający na odbiorcę, potem za piłką; obrońcy na piłkę
     const rimW = {x: fx(pl, P.RX), z: fz(pl, P.RZ)}, ballW = {x: ball.position.x, z: ball.position.z};
     lookAt(fsc, t < pl.tC ? fpa.root.position : rimW, 1);
@@ -493,6 +590,7 @@ export function init(box, D, opts) {
     renderAt(i, t, dt) { intro = -1; qi = i; pt = t; clock = i * 10 + t; caption(i); frameAt(i, t, dt); },
     figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp"]) if (F[k]) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
       o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); if (F.sc) o.scS = +F.sc.root.scale.x.toFixed(3);
+      o.x = [...XT, ...XO].filter((f) => f.root.visible).map((f) => f.root.position.toArray().map((v) => +v.toFixed(2)));
       if (F.sc) { const q = new Quaternion(); F.sc.pelvis.getWorldQuaternion(q); const up = new Vector3(0, 1, 0).applyQuaternion(q), fw = new Vector3(0, 0, 1).applyQuaternion(F.sc.root.quaternion);
         o.lean = +up.dot(fw).toFixed(3); o.fw = fw.toArray().map((v) => +v.toFixed(2)); }
       return o; }, // testy

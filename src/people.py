@@ -134,8 +134,9 @@ def looks(png, debug=False):
 
 
 def enrich(sim):
-    """Dopisuje sim["ppl"] = {id: {sk, hr, ht}} dla podającego, strzelców i obrońców z animacji."""
-    ids = {sim.get("id")} | {p.get("id") for p in sim.get("plays", [])} | {d[2] for p in sim.get("plays", []) for d in p.get("dd", [])}
+    """Dopisuje sim["ppl"] = {id: {sk, hr, ht}} dla podającego, strzelców, obrońców i pozostałych zawodników na parkiecie."""
+    ids = {sim.get("id")} | {p.get("id") for p in sim.get("plays", [])} | {d[2] for p in sim.get("plays", []) for k in ("dd", "tm", "op")
+                                                                          for d in p.get(k, [])}
     ids = {str(i) for i in ids if i}
     cache, ovr = _load(CACHE), _load(OVR)
     need = [i for i in ids if not all(k in cache.get(i, {}) for k in ("sk", "ht"))]
