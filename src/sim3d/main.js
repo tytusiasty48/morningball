@@ -284,7 +284,7 @@ export function init(box, D0, opts) {
     bsh.rotation.x = -Math.PI / 2; scene.add(bsh);
 
     // akcje nocy: solo i kontry z plan2.js; akcje z asystą w ustawionym ataku (i całe archiwum) jak dotąd z plan.js
-    const PL = D.plays.map((p, i) => (p.tr || p.k === "solo") ? P2.plan2(p, i, D.side) : P.plan(p, i, D.side));
+    const PL = D.plays.map((p, i) => (p.tr || p.k === "solo" || (D.reel && P.W(p.x, p.y).x < 46)) ? P2.plan2(p, i, D.side) : P.plan(p, i, D.side));
     const dSf = (pl, x) => pl.DS ? pl.DS.at(x) : P.defS(pl, x), dPf = (pl, x) => pl.DPt ? pl.DPt.at(x) : P.defP(pl, x);
 
     /* współrzędne akcji: w 2. połowie (pl.left) obrót o 180° wokół środka boiska */
@@ -450,7 +450,7 @@ export function init(box, D0, opts) {
       // podający: kozioł i wjazd, podanie, potem zostaje
       const pa = pl.PA.at(t), gpa = gait(pl.PA, t), fpa = F.pa;
       const toS = P.sub(pl.SC.at(pl.tC), pa), passW = Math.max(0, 1 - Math.abs(t - pl.tP) / 0.22);
-      const dribbling = t < pl.tP - 0.05 && (!TR || t >= pl.tH);
+      const dribbling = t < pl.tP - 0.05 && (!TR || t >= pl.tH) && !pl.pHold;
       const bp = Math.abs(Math.sin(Math.PI * t / 0.34));
       const dribW = dribbling ? 1 - P.sm((t - (pl.tP - 0.32)) / 0.26) : 0; // kozioł z nagrania, przed podaniem przejście w podanie
       if (preP) preT(fpa, pl, "P", t);
@@ -672,6 +672,11 @@ export function init(box, D0, opts) {
       const F = new Vector3(); W.forEach((w, i) => F.addScaledVector(pts[i], w)); F.y = 3.4;
       let need = [pts[0], pts[1], pts[2]].filter((_, i) => i === 0 || (i === 1 ? pre + mid > 0.3 : post + mid > 0.3));
       if (pl.solo) need = [pts[0], pts[2]];
+      if (pl.heave && t > pl.tR + 0.2) { // rzut zza połowy: po wypuszczeniu kamera leci z piłką do kosza (strzelec zostaje z tyłu)
+        const k = P.sm((t - pl.tR - 0.2) / 0.6);
+        F.lerp(new Vector3().addScaledVector(pts[0], 0.45).addScaledVector(pts[3], 0.55), k); F.y = 3.4 + 3.2 * k;
+        need = k > 0.5 ? [pts[0], pts[3]] : need;
+      }
       if (pl.tr) { // kontra: najpierw piłka i ten, kto ją ma (rywal przed przechwytem), kadr lekko do przodu w stronę ataku
         const wT = 1 - P.sm((t - pl.tH) / 0.6), hw = t < pl.tSt && pl.OB ? pl.OB.at(t) : P2.trk(pl, pl.H0).at(t);
         const hv = new Vector3(fx(pl, hw.x), 3, fz(pl, hw.z)), b0 = P.ballAt(pl, t - 0.1), b1 = P.ballAt(pl, t + 0.1);

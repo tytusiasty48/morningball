@@ -98,8 +98,26 @@ export function plan2(p, i, side) {
 
   const B = [], J = [], JD = [], ev = {};
   let PA, SC, OB = null, XA = null, tP, tC, tH, tSt = null, tG = null, tA, H0 = null, CH = ast ? "P" : "S", DP = null, hP = null, Gc = null;
-  let tAt = null, bk = null, pd = 0, tS = -0.25, xr = null;
-  if (!T) {
+  let tAt = null, bk = null, pd = 0, tS = -0.25, xr = null, pHold = false;
+  const heave = !T && S.x < 46; // rzut zza połowy (koniec kwarty): akcja w naszej połowie, nie w ustawionym ataku
+  if (heave) {
+    /* rzut z własnej połowy (umowne: skąd przyszło podanie, bieg i kozioł przed rzutem; prawdziwe: miejsce rzutu, czas, kto podał) */
+    const sz = S.z > RZ ? 1 : -1;
+    C = inF(V(S.x - 5, S.z - sz * 1.5)); post = [["d", S, 0.36], ["h", S, 0.1]];
+    if (ast) {
+      DP = inF(V(Math.max(6, S.x - 21), RZ - sz * (6 + 5 * R_())));
+      pd = len(sub(C, DP));
+      tP = 0.2; tC = tP + Math.max(0.35, Math.min(0.62, pd / 45)); tH = -0.25; pHold = true;
+      PA = new Tr(inF(add(DP, V(-1.5, sz * 0.8)))); PA.k[0].t = -0.25; PA.to(tP, DP, "io").to(tP + 0.6, inF(add(DP, V(2, 0))), "o");
+      SC = new Tr(inF(add(C, V(-7, sz * 3)))); SC.k[0].t = -0.25; SC.to(tC, C, "i");
+      B.push({a: -0.3, b: tP, k: "hold", w: "P"});
+      B.push({a: tP, b: tC, k: "air", p: {w: "P", t: tP}, q: {w: "S", t: tC}, h: 5.2, pass: 1});
+    } else {
+      const I0 = inF(V(S.x - 17, S.z - sz * 2)); SC = new Tr(I0); SC.k[0].t = -0.25;
+      tC = -0.25 + len(sub(C, I0)) / 15; SC.to(tC, C, "l"); tP = tC; tH = -0.25; PA = SC;
+      B.push({a: -0.3, b: tC, k: "drib", w: "S"});
+    }
+  } else if (!T) {
     /* — solo w ustawionym ataku: kilka zmian ręki w miejscu naprzeciw obrońcy, potem atak (umowne) — */
     const post0 = m === "turn" || m === "fade" || m === "post";
     const ui = nrm(add(u, V(-0.6, 0)));
@@ -258,7 +276,7 @@ export function plan2(p, i, side) {
   const clutch = (p.q >= 4 && p.s <= 120 && Math.abs(mine - opp) <= 6) || p.q >= 5, lead2 = p.q >= 4 && mine - p.p <= opp && mine >= opp;
   const I = (f === "d" || lob || clutch || lead2 || p.bz) ? 1 : (p.p === 3 ? 0.6 : 0.35);
   const dur = tm + 0.9, t0 = T ? tA - 0.05 : -0.25;
-  const pl = {p, i, left, cz, PA, SC, J, JD, B, ev, tP, tC, tR, tD: T ? tH : tAt, tS, O: DP || C, C, S, F, sP: hP || C, sS: SC.at(t0), pre: null, kick: false,
+  const pl = {p, i, left, cz, PA, SC, J, JD, B, ev, tP, tC, tR, tD: T ? tH : (heave ? -0.3 : tAt), tS, O: DP || C, C, S, F, sP: hP || C, sS: SC.at(t0), pre: null, kick: false, pHold, heave,
     I, ap, dur, t0, tH, tSt, tG, H0, CH, solo: !ast, tr: !!T, tAt, bk, v2: 1, lob};
   /* — tory w kontrze: rywal, który stracił piłkę, trzeci zawodnik, obrońcy strzelca i podającego (bieg do celu) — */
   if (T) {

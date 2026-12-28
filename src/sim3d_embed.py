@@ -169,6 +169,9 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
              "ujęcia. Kamera: przycisk 🎥 (Auto z powtórkami, jak w TV, zza kosza). Dotknij akcji na liście, żeby do niej przejść.")
 
 
+REEL_NOPHOTO = "Bez zdjęcia w ESPN, więc z umownym kolorem skóry i krótkimi włosami:"
+
+
 def reel_widget(D, floors, logos_html, logo, e):
     games = D["games"]
     items = []
@@ -178,6 +181,16 @@ def reel_widget(D, floors, logos_html, logo, e):
         tail = " · ".join(x for x in ("%s @ %s" % (W["away"], W["home"]), p["w"], ", ".join(p.get("why") or [])) if x)
         items.append('<li data-i="%d" style="--tc:%s"><b class="rk">%d</b><span>%s<strong>%s</strong>%s<small>%s</small></span></li>'
                      % (k, e(W["c"]), p["rank"], logo(W["t"], "xs"), e(who), (" · asysta: " + e(p["pa"][1])) if p.get("pa") else "", e(tail)))
+    # zawodnicy bez zdjęcia w ESPN: kolor skóry i fryzura domyślne (umowne) — wymienieni z nazwiska pod animacją
+    nophoto = []
+    for W in games:
+        ppl = W.get("ppl") or {}
+        for p in W["plays"]:
+            who = [[p.get("j"), p.get("n"), p.get("id")]] + (p.get("dd") or []) + (p.get("tm") or []) + (p.get("op") or []) + ([p["pa"]] if p.get("pa") else [])
+            who += [p["tr"][k] for k in ("o", "x") if (p.get("tr") or {}).get(k)]
+            for x in who:
+                if x and x[2] and "sk" not in (ppl.get(str(x[2])) or {}) and x[1] not in nophoto:
+                    nophoto.append(x[1])
     ng = len({W["away"] + W["home"] for W in games})
     n = len(D["order"])
     head = "Akcja nocy" if n == 1 else ("%d najlepsze akcje nocy" % n if n in (2, 3, 4) else "%d najlepszych akcji nocy" % n)
@@ -198,7 +211,7 @@ def reel_widget(D, floors, logos_html, logo, e):
             '<ol class="rll">%s</ol><div class="rlgs" hidden>%s</div>'
             '<p class="wpn">%s</p></section>'
             % (js, e(json.dumps(floors)), e(head), ng, "meczu" if ng == 1 else "meczów",
-               "".join(items), logos_html, e(REEL_NOTE)))
+               "".join(items), logos_html, e(REEL_NOTE + ((" " + REEL_NOPHOTO + ", ".join(nophoto) + ".") if nophoto else ""))))
 
 
 REEL_BOOT = r"""<script>(function(){
