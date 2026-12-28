@@ -114,10 +114,11 @@ function bpose(pl){var pts=[pl.sP,pl.O,pl.sS,pl.C,pl.S,pl.F];if(pl.pre)pts.push(
  var vc=(a1+a2)/2,vh=(a2-a1)/2*1.1+0.03;
  var k=Math.max(0.42,Math.min(1.5,Math.min(0.32/Math.tan(vh),0.5/Math.tan(hb))));
  return{px:px,py:py,pz:pz,tx:px+30,ty:py+30*Math.tan(vc),tz:pz,k:k,cy:0.5}}
-function hpos(pl,d,ho){if(Array.isArray(d))return d;var tr=d.w==="P"?pl.PA:pl.SC,q=tr.at(d.t),y=d.y!=null?d.y:4.9+(d.w==="S"?hop(pl.J,d.t):0);return[q.x+ho.x,y,q.z+ho.z]}
+function TK(pl,w){return w==="P"?pl.PA:(w==="S"?pl.SC:(w==="O"?pl.OB:(w==="X"?pl.XA:pl.SC)))} /* akcje nocy: O rywal z piłką, X trzeci zawodnik */
+function hpos(pl,d,ho){if(Array.isArray(d))return d;var tr=TK(pl,d.w),q=tr.at(d.t),y=d.y!=null?d.y:4.9+(d.w==="S"?hop(pl.J,d.t):0);return[q.x+ho.x,y,q.z+ho.z]}
 function ballAt(pl,t,ho){ho=ho||HO0;var B=pl.B,s=B[0];for(var i=0;i<B.length;i++){if(t>=B[i].a)s=B[i];else break}
  var u=cl((t-s.a)/((s.b-s.a)||1));
- if(s.k==="drib"||s.k==="hold"){var tr=s.w==="P"?pl.PA:pl.SC,q=tr.at(t),j=s.w==="S"?hop(pl.J,t):0;
+ if(s.k==="drib"||s.k==="hold"){var tr=TK(pl,s.w),q=tr.at(t),j=s.w==="S"?hop(pl.J,t):0;
   if(s.k==="hold")return[q.x+ho.x,4.9+j,q.z+ho.z];var ph=Math.abs(Math.sin(Math.PI*(t-s.a)/0.34));return[q.x+ho.x*1.4,0.45+3.4*ph,q.z+ho.z*1.4]}
  if(s.k==="air")return arc(hpos(pl,s.p,ho),hpos(pl,s.q,ho),s.h,u);
  if(s.k==="line"){var a=hpos(pl,s.p,ho),b=hpos(pl,s.q,ho);return[lerp(a[0],b[0],u),lerp(a[1],b[1],u),lerp(a[2],b[2],u)]}

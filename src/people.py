@@ -133,10 +133,108 @@ def looks(png, debug=False):
     return sk, hr
 
 
+def hairstyle(png):
+    """Typ fryzury (28.12, akcje nocy) z oficjalnego zdjęcia ESPN — tylko kształt sylwetki włosów (przezroczyste tło), bez twarzy.
+    s krótkie, a duża objętość (afro), c średnia objętość (kręcone), l długie / dredy (opadają obok twarzy), b łysy (bez włosów).
+    Drugi wynik (opaska) zawsze None — jasny pas nad czołem bywa odblaskiem lamp. Samego zdjęcia nie zapisujemy.
+    Kalibracja na 527 zawodnikach (maski skóra / włosy / tło, 28.12): afro ~3%, kręcone ~6%, długie / dredy ~5%."""
+    f = _hfeat(png)
+    if not f:
+        return None, None
+    hw, dark, hang = f["hw"], f["dark"], f["hang"]
+    ok = hw < 5
+    if f.get("shaved"):
+        hs = "b"
+    elif ok and dark >= 0.62 and hw >= 1.6:
+        hs = "a"
+    elif ok and hang >= 0.8 and not (dark >= 0.45 and hw >= 1.6):
+        hs = "l"
+    elif ok and dark >= 0.45 and hw >= 1.45:
+        hs = "c"
+    else:
+        hs = "s"
+    return hs, None  # opaski nie rozpoznajemy pewnie (odblask lamp na ogolonej głowie wygląda podobnie), więc ich nie rysujemy
+
+
+L_ = lambda q: 0.299 * q[0] + 0.587 * q[1] + 0.114 * q[2]  # noqa: E731
+
+
+def _hfeat(png):
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert("RGBA").resize((208, 152))
+    W, H = im.size; px = im.load()
+    op = lambda x, y: px[x, y][3] > 200
+    sk = lambda x, y: _skinlike(*px[x, y][:3])
+    xs = range(int(W * 0.42), int(W * 0.58))
+    top = next((y for y in range(H) if sum(1 for x in xs if op(x, y)) >= len(xs) * 0.5), None)
+    if top is None: return None
+    cen = range(int(W * 0.44), int(W * 0.56))
+    def skf(y):
+        c = [x for x in cen if op(x, y)]
+        return sum(1 for x in c if sk(x, y)) / max(1, len(c))
+    y_s = next((y for y in range(top + 2, min(H, top + 60)) if skf(y) > 0.55), None)
+    if y_s is None: return None
+    def extent(y, pred):
+        xs_ = [x for x in range(W) if op(x, y) and pred(x, y)]
+        return (min(xs_), max(xs_)) if xs_ else None
+    fws = []
+    for y in range(y_s + 3, min(H, y_s + 22)):
+        e = extent(y, sk)
+        if e: fws.append(e[1] - e[0] + 1)
+    fw = sorted(fws)[len(fws) // 2] if fws else 40
+    fc = W / 2
+    e0 = [extent(y, sk) for y in range(y_s + 3, min(H, y_s + 22))]
+    e0 = [e for e in e0 if e]
+    if e0: fc = sum((a + b) / 2 for a, b in e0) / len(e0)
+    # opaska: jasny pas nad linią włosów
+    band, bcols, by0 = 0, [], None
+    for y in range(max(top, y_s - int(fw * 0.32)), y_s + 1):
+        row = [px[x, y] for x in range(int(fc - fw * 0.3), int(fc + fw * 0.3)) if 0 <= x < W and op(x, y)]
+        if not row: continue
+        br = [q for q in row if not _skinlike(*q[:3]) and L_(q) >= 110]
+        if len(br) >= 0.7 * len(row):
+            band += 1; bcols += br; by0 = y if by0 is None else by0
+    # jasny pas bez ciemnych włosów nad nim to zwykle odblask lamp na ogolonej głowie, nie opaska
+    dark_above = 0
+    if by0 is not None:
+        for y in range(top, by0):
+            row = [px[x, y] for x in cen if op(x, y)]
+            if row and sum(1 for q in row if not _skinlike(*q[:3]) and L_(q) < 95) >= 0.4 * len(row):
+                dark_above += 1
+    # objętość: szerokość sylwetki nad linią włosów, wysokość ciemnych włosów w środku
+    hw = 0
+    for y in range(top, y_s):
+        e = extent(y, lambda x, y: True)
+        if e: hw = max(hw, e[1] - e[0] + 1)
+    dark_rows = 0
+    for y in range(top, y_s):
+        row = [px[x, y] for x in cen if op(x, y)]
+        if row and sum(1 for q in row if not _skinlike(*q[:3]) and L_(q) < 95) >= 0.5 * len(row): dark_rows += 1
+    # długie: ciemne piksele obok twarzy od wysokości uszu do szyi (poza obrysem skóry)
+    hang, tot = 0, 0
+    for y in range(y_s + int(fw * 0.5), min(H, y_s + int(fw * 1.15))):
+        e = extent(y, sk)
+        l, r = (e if e else (int(fc - fw / 2), int(fc + fw / 2)))
+        for x in list(range(int(l - fw * 0.28), l)) + list(range(r + 1, int(r + fw * 0.28))):
+            if 0 <= x < W:
+                tot += 1
+                if op(x, y) and not sk(x, y) and L_(px[x, y]) < 95: hang += 1
+    hb, shaved = None, False
+    if band >= 3 and bcols:
+        if dark_above >= 2:
+            hb = "#%02x%02x%02x" % tuple(sorted(q[k] for q in bcols)[len(bcols) // 2] for k in range(3))
+        else:
+            shaved = True
+    return {"shaved": shaved, "hh": round((y_s - top) / fw, 3), "dark": round(dark_rows / fw, 3), "hw": round(hw / fw, 3), "hang": round(hang / max(1, tot), 3), "band": band, "hb": hb, "fw": fw}
+
+
 def enrich(sim):
-    """Dopisuje sim["ppl"] = {id: {sk, hr, ht}} dla podającego, strzelców, obrońców i pozostałych zawodników na parkiecie."""
+    """Dopisuje sim["ppl"] = {id: {sk, hr, ht}} dla podającego, strzelców, obrońców i pozostałych zawodników na parkiecie
+    (akcje nocy: także asystujący „pa” i w kontrze zawodnicy z „tr”: „o” stracił piłkę, „x” przechwycił / zebrał)."""
     ids = {sim.get("id")} | {p.get("id") for p in sim.get("plays", [])} | {d[2] for p in sim.get("plays", []) for k in ("dd", "tm", "op")
                                                                           for d in p.get(k, [])}
+    ids |= {p["pa"][2] for p in sim.get("plays", []) if p.get("pa")}
+    ids |= {(p.get("tr") or {})[k][2] for p in sim.get("plays", []) for k in ("o", "x") if (p.get("tr") or {}).get(k)}
     ids = {str(i) for i in ids if i}
     cache, ovr = _load(CACHE), _load(OVR)
     need = [i for i in ids if not all(k in cache.get(i, {}) for k in ("sk", "ht"))]
@@ -160,7 +258,13 @@ def enrich(sim):
                 e["ht"] = round(float(info[i]["ht"]))
             if "sk" not in e:
                 try:
-                    e["sk"], e["hr"] = looks(_get((info.get(i) or {}).get("hs") or HS % i))
+                    png_ = _get((info.get(i) or {}).get("hs") or HS % i)
+                    e["sk"], e["hr"] = looks(png_)
+                    e["hs"], hb_ = hairstyle(png_)
+                    if hb_:
+                        e["hb"] = hb_
+                    if e["hr"] == "":
+                        e["hs"] = "b"
                     e.pop("err", None)
                 except Exception as ex:  # noqa: BLE001  — przyczyna zostaje w pamięci (np. brak dostępu do a.espncdn.com w chmurze)
                     e["err"] = (type(ex).__name__ + ": " + str(ex))[:90]
@@ -174,7 +278,7 @@ def enrich(sim):
     for i in ids:
         e = dict(cache.get(i, {}))
         e.update({k: v for k, v in ovr.get(i, {}).items() if not k.startswith("_")})
-        e = {k: e[k] for k in ("sk", "hr", "ht") if k in e}
+        e = {k: e[k] for k in ("sk", "hr", "ht", "hs", "hb") if k in e and e[k] is not None}
         if e:
             ppl[i] = e
     sim["ppl"] = ppl

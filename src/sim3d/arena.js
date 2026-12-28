@@ -136,10 +136,10 @@ export function deformNet(net, ox, oz, bulge, drop) {
 }
 
 /* zegar nad tablicą (jak w hali): czerwone cyfry z czasem gry z ESPN (zegara 24 s ESPN nie podaje, więc go nie zmyślamy) */
-const CLK = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return {c, t, key: ""}; })();
+const CLK = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.userData.shared = true; return {c, t, key: ""}; })(); // wspólny dla wszystkich hal
 export function setShotClock(p) {
   if (!p) return;
-  const txt = p.s >= 60 || p.s === Math.floor(p.s) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0") : p.s.toFixed(1);
+  const txt = p.s >= 60 || (p.s === Math.floor(p.s) && !p.bz) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0") : p.s.toFixed(1);
   if (txt === CLK.key) return; CLK.key = txt;
   const x = CLK.c.getContext("2d"); x.fillStyle = "#070707"; x.fillRect(0, 0, 256, 128);
   x.font = "900 86px 'Courier New', monospace"; x.textAlign = "center"; x.textBaseline = "middle";
@@ -159,6 +159,12 @@ function basket(left, padCol) {
   const hooks = new Mesh(new TorusGeometry(0.73, 0.022, 8, 48), rimM); hooks.rotation.x = Math.PI / 2; hooks.position.set(47 + s * 41.75, 9.95, 25); g.add(hooks); // pierścień z haczykami siatki
   const br = new Mesh(new BoxGeometry(0.55, 0.12, 0.35), rimM); br.position.set(bx - s * 0.3, 10, 25); g.add(br);
   const net = makeNet(47 + s * 41.75); g.add(net.obj);
+  // czerwone światło wokół tablicy (syrena końca kwarty): zapala się, gdy zegar dojdzie do zera
+  const ledM = new MeshBasicMaterial({color: "#ff2216", toneMapped: false}), led = new Group();
+  for (const [y, z, h, w] of [[13.0, 25, 0.1, 6.06], [9.5, 25, 0.1, 6.06], [11.25, 21.98, 3.6, 0.1], [11.25, 28.02, 3.6, 0.1]]) {
+    const m = new Mesh(new BoxGeometry(0.16, h, w), ledM); m.position.set(bx + s * 0.03, y, z); led.add(m);
+  }
+  led.visible = false; g.add(led);
   const clkBox = new Mesh(new BoxGeometry(0.7, 1.15, 2.3), [new MeshBasicMaterial({map: CLK.t, toneMapped: false}), new MeshBasicMaterial({map: CLK.t, toneMapped: false}),
     white, white, white, white]);
   clkBox.position.set(bx + s * 0.3, 13.62, 25); clkBox.scale.x = 1; g.add(clkBox);
@@ -168,13 +174,13 @@ function basket(left, padCol) {
   const steel = new MeshStandardMaterial({color: "#2a2f38", roughness: 0.5, metalness: 0.6});
   const pole = new Mesh(new BoxGeometry(1.0, 9.5, 1.2), pad); pole.position.set(47 + s * 52.6, 7.8, 25); pole.castShadow = true; g.add(pole);
   const arm = new Mesh(new BoxGeometry(9.6, 0.5, 0.7), steel); arm.position.set(47 + s * 48.0, 12.0, 25); arm.rotation.z = s * 0.12; arm.castShadow = true; g.add(arm);
-  return {g, net, rim};
+  return {g, net, rim, led};
 }
 
 /* telebim nad środkiem boiska: 4 ekrany (wynik, kwarta, czas, logo klubów), pierścienie LED, konstrukcja i liny */
 function drawScreen(x, w, h, D, p, L, wide) {
   const F = "Figtree, Arial Black, Arial, sans-serif", qs = p.q <= 4 ? p.q + ". KWARTA" : (p.q === 5 ? "DOGRYWKA" : (p.q - 4) + ". DOGR.");
-  const clk = p.s >= 60 || p.s === Math.floor(p.s) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0")
+  const clk = p.s >= 60 || (p.s === Math.floor(p.s) && !p.bz) ? Math.floor(p.s / 60) + ":" + String(Math.floor(p.s % 60)).padStart(2, "0")
     : "0:" + (p.s < 10 ? "0" : "") + p.s.toFixed(1).replace(".", ","); // jak w 2,5D: poniżej minuty z dziesiątymi
   x.fillStyle = "#05070d"; x.fillRect(0, 0, w, h);
   const half = (col, x0, x1) => { const g = x.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, col); g.addColorStop(1, "rgba(5,7,13,0)"); x.fillStyle = g; x.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), h); };
@@ -302,7 +308,7 @@ export function makeArena(D, floorTex, maxAniso) {
     const gl = new Mesh(band(hw - 0.6, hd - 0.6, rad - 0.6, ya - 3.2, yb + 3.2, 10), glowM); grp.add(gl);
   }
   // reklamy wzdłuż boiska (strona stolika sędziowskiego, naprzeciw kamery telewizyjnej): tylko nasze napisy
-  const sideT = ledTexture(home, ["MORNINGBALL", (D.short || "").toUpperCase(), "ASYSTY", (D.arena || "").toUpperCase()].filter(Boolean));
+  const sideT = ledTexture(home, D.ledw || ["MORNINGBALL", (D.short || "").toUpperCase(), "ASYSTY", (D.arena || "").toUpperCase()].filter(Boolean));
   const sideM = new MeshBasicMaterial({map: sideT, toneMapped: false});
   const table = new Mesh(new BoxGeometry(30, 2.6, 2.4), new MeshStandardMaterial({color: "#10141c", roughness: 0.6}));
   table.position.set(47, 1.3, -11.6); grp.add(table);

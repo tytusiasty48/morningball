@@ -2,6 +2,7 @@
 import json
 import os
 import re, html, sys, colorsys, random, unicodedata
+import math
 import sim3d_embed  # animacja asyst 3D (26.12): widżet obok wersji 2,5D
 
 C = {
@@ -1465,6 +1466,150 @@ def asim(g):
                floor_jpeg_uri(h, s.get("arena", "")) or "", e(hala), e(s["short"]))).replace("@@W3@@", w3, 1)
 
 
+ASIM_ON = False  # 🎬 „Asysty na boisku” (2,5D + 3D w karcie meczu): wyłączone 28.12 — zastępują je akcje nocy pod nagłówkiem
+
+
+def team_cols(me, op, h, a):
+    """Barwy do animacji 3D (jak asim): drużyna z piłką, rywal (wyraźnie inny), gospodarze (hala), goście."""
+    c, co = vis(me), vis(op)
+    if sum(abs(x - y) for x, y in zip(rgb(c), rgb(co))) < 150:  # obrońcy muszą się odróżniać od atakujących
+        co = C[op][1] if lum(C[op][1]) > 0.14 and sum(abs(x - y) for x, y in zip(rgb(c), rgb(C[op][1]))) >= 150 else "#e5e7eb"
+    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(c))) > 120 else "#e5e7eb"
+    co2 = C[op][1] if sum(abs(x - y) for x, y in zip(rgb(C[op][1]), rgb(co))) > 120 else "#e5e7eb"
+    hs = sum(map(ord, h))
+    return dict(c=c, c2=c2, co=co, co2=co2, jt="#ffffff" if lum(c) < 0.6 else "#0b0d12", hc=C[h][0], hc2=C[h][1], vc=C[a][0], vc2=C[a][1],
+                cv=hs % 3, wood=WOOD[(hs // 3) % 3])
+
+
+def reel_play(c, rank):
+    """Jedna akcja nocy (topplays.scan) w formacie animacji 3D (plan.js / plan2.js).
+    PRAWDZIWE: kto trafił / podał / przechwycił / zebrał / stracił piłkę, numery, miejsce i rodzaj rzutu, czas, wynik, piątki.
+    UMOWNE: kto kogo krył (ta sama pozycja, jeśli się da; losowanie stałe dla akcji), miejsce podania w ustawionym ataku."""
+    import random as _rnd
+    rng = _rnd.Random("mb-reel-%s-%s-%s-%s" % (c["game"], c["q"], c["s"], c["id"]))
+    pk = lambda w: [w[0], w[1], w[2], w[3] if len(w) > 3 else "F"]  # noqa: E731
+    p = {k: c[k] for k in ("q", "s", "w", "p", "x", "y", "a", "h", "d", "m", "f", "fl", "l", "j", "id", "n")}
+    p.update(rank=rank, why=c["why"], k=c["kind"], tt=c["tt"])
+    if "Alley Oop" in c["tt"]:
+        p["oop"] = 1
+    if any(w.startswith("równo z syreną") for w in c["why"]):
+        p["bz"] = 1
+    sc, ast = c["sc"], c.get("as")
+    if ast:
+        p["pa"] = pk(ast)
+    tr = None
+    if c["kind"] in ("steal", "steal_pass") and c.get("st"):
+        st = c["st"]
+        r = "S" if st[2] == sc[2] else ("P" if ast and st[2] == ast[2] else "X")
+        tr = {"k": "st", "r": r, "dt": c.get("dt")}
+        txy = c.get("txy") or [None, None, "strip"]
+        tr["tk"] = txy[2]  # pass: przechwycone podanie, strip: wybita piłka przy koźle (rodzaj straty z ESPN)
+        if txy[0] is not None:
+            tr["g"] = [round(float(txy[0]), 1), round(float(txy[1]), 1)]
+        if r == "X":
+            tr["x"] = pk(st)
+        if c.get("tov"):
+            tr["o"] = pk(c["tov"])
+    elif c.get("fb"):  # szybki atak po zbiórce w obronie
+        rb = c.get("rb")
+        r = (ast and "P" or "S") if not rb else ("S" if rb[2] == sc[2] else ("P" if ast and rb[2] == ast[2] else "X"))
+        tr = {"k": "rb", "r": r, "dt": c.get("dt")}
+        if r == "X":
+            tr["x"] = pk(rb)
+    if tr:
+        p["tr"] = tr
+    elif not ast:
+        p["k"] = "solo"
+    # rywale: kto stracił piłkę (osobno), obrońca strzelca i podającego (ta sama pozycja), reszta
+    ops = [pk(o) for o in c.get("op") or [] if not (tr and tr.get("o") and o[2] == tr["o"][2])]
+    dd = []
+    for who in [sc] + ([ast] if ast else []):
+        g = (who[3] if len(who) > 3 else "F")
+        same = [o for o in ops if o[3] == g and o not in dd] or [o for o in ops if o not in dd]
+        if same:
+            dd.append(rng.choice(same))
+    p["dd"] = [d[:3] for d in dd]
+    p["op"] = [o for o in ops if o not in dd]
+    p["tm"] = [pk(t) for t in c.get("tm") or []]
+    if ast and not tr:  # podanie w ustawionym ataku: z typowego miejsca dla pozycji podającego (umowne)
+        role = pk(ast)[3]
+        sx, sy = float(c["x"]), float(c["y"])
+        if role == "C":
+            ox, oy = (19.0 if rng.random() < 0.5 else 31.0), 14.0
+        elif role == "F":
+            ox, oy = (8.0 if rng.random() < 0.5 else 42.0), 18.0
+        else:
+            ox, oy = 25.0 + rng.choice((-4.0, 4.0)), 26.0
+        if math.hypot(ox - sx, oy - sy) < 8:
+            ox = 50.0 - ox if abs(ox - 25) > 5 else ox + (9.0 if sx < 25 else -9.0)
+            if math.hypot(ox - sx, oy - sy) < 8:
+                oy = oy + 9.0
+        p["ox"], p["oy"] = round(min(47.0, max(3.0, ox)), 1), round(min(38.0, max(2.0, oy)), 1)
+        p["v"] = "B"
+    return p
+
+
+def reel_data(d):
+    """🎬 Akcje nocy (28.12): dane rolki 3D — jedna hala (świat) na mecz i drużynę, akcje w kolejności odliczania (5 → 1)."""
+    R = d.get("reel") or {}
+    picks = R.get("picks") or []
+    if not picks:
+        return None
+    worlds, order, key = [], [], {}
+    for rank, c in zip(range(len(picks), 0, -1), picks):
+        k = (str(c["game"]), c["t"])
+        if k not in key:
+            a, h, me = c["away"], c["home"], c["t"]
+            W = team_cols(me, h if me == a else a, h, a)
+            ar, ci = c.get("arena", ""), c.get("city", "")
+            fin = c.get("final") or [0, 0]
+            W.update(reel=1, t=me, away=a, home=h, side=c["side"], arena=ar, city=ci, short="", j="", id="", n=0, plays=[],
+                     ledw=[x for x in ("MORNINGBALL", "AKCJE NOCY", ar.upper(), ci.upper()) if x], fa=fin[0], fh=fin[1],
+                     led=[[x, col] for x, col in ((ar.upper(), "#ffffff"), (ci.upper(), "#9aa4b5"), (NAMES.get(h, h).upper(), vis(h)), ("MORNINGBALL", "#fbbf24")) if x],
+                     ppl={})
+            key[k] = len(worlds)
+            worlds.append(W)
+        g = key[k]
+        worlds[g]["plays"].append(reel_play(c, rank))
+        order.append([g, len(worlds[g]["plays"]) - 1])
+    ppl = R.get("ppl") or {}
+    for W in worlds:
+        ids = {p["id"] for p in W["plays"]} | {x[2] for p in W["plays"] for kk in ("dd", "tm", "op") for x in p.get(kk, [])}
+        ids |= {p["pa"][2] for p in W["plays"] if p.get("pa")} | {p["tr"][kk][2] for p in W["plays"] for kk in ("o", "x") if p.get("tr", {}).get(kk)}
+        W["ppl"] = {i: ppl[i] for i in ids if i in ppl}
+    return {"reel": 1, "games": worlds, "order": order, "date": R.get("date", "")}
+
+
+def reel(d):
+    """Sekcja pod nagłówkiem: rolka 3D z akcjami nocy + lista akcji (działa też bez WebGL)."""
+    D = reel_data(d)
+    if not D:
+        return ""
+    floors, keep = [], []
+    for g, W in enumerate(D["games"]):
+        f3 = None
+        # parkiet hali; gdy obrazu nie ma i nie da się go zrobić (brak playwright), a to zwykła hala gospodarzy — gotowy obraz
+        # tej hali; mecz w innej hali (np. poza USA) bez obrazu wypada z rolki (nie podpisujemy parkietu cudzą nazwą)
+        for ar in (W.get("arena", ""),) + ((HOME_ARENA.get(W["home"], ""),) if home_hall(W["home"], W.get("arena", "")) else ()):
+            try:
+                f3 = floor_webp(W["home"], ar, hoops=False)
+            except Exception as ex:  # noqa: BLE001
+                print("reel 3D:", ex)
+            if f3:
+                break
+        if f3:
+            keep.append(g)
+            floors.append(os.path.relpath(f3, os.path.dirname(HERE)).replace(os.sep, "/"))
+    if len(keep) < len(D["games"]):
+        remap = {g: k for k, g in enumerate(keep)}
+        D["games"] = [D["games"][g] for g in keep]
+        D["order"] = [[remap[g], i] for g, i in D["order"] if g in remap]
+        if not D["order"]:
+            return ""
+    teams = sorted({t for W in D["games"] for t in (W["away"], W["home"])})
+    return sim3d_embed.reel_widget(D, floors, "".join(logo(t, "xs rlg") for t in teams), logo, e)
+
+
 def momentum(g):
     a, h = g["away"], g["home"]
     rows = []
@@ -1900,7 +2045,7 @@ def card(g):
  {"" if cv else sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
- {sec("sim", "🎬", "Asysty na boisku: %s (%d)" % (g["sim"]["short"], g["sim"]["n"]) if g.get("sim") else "", asim(g))}
+ {sec("sim", "🎬", "Asysty na boisku: %s (%d)" % (g["sim"]["short"], g["sim"]["n"]) if g.get("sim") and ASIM_ON else "", asim(g) if ASIM_ON else "")}
  {sec("net", "🕸️", "Sieć asyst", astnet(g))}
  {sec("df", "🛡️", "Cicha obrona: %s" % g["df"]["name"].split(" ", 1)[-1] if g.get("df") else "", defense(g))}
  {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
@@ -2143,6 +2288,7 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 </style>
 <section class="top"><small><svg class="mbm" viewBox="0 0 60 115" aria-hidden="true">{mb_mark(0, 0, 115, "top")}</svg>MorningBall · {e(d["date"])} · {len(games)} {e(d.get("games_word","mecze"))}</small>
 <h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}{studio_chip(d)}</section>
+{reel(d)}
 {alerts(d)}
 <nav class="nav">{nav}</nav>\n{quiz(d)}\n{night(d)}\n{studio(d)}
 <style>
@@ -2287,7 +2433,7 @@ main,.wrap{{max-width:760px}}
 .asp{{display:block;width:100%;margin-top:10px;font:800 14px Figtree,sans-serif;color:#0b0d12;background:#fbbf24;border:0;padding:10px 12px;cursor:pointer}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
-{(sim3d_embed.CSS if any(g.get("sim") for g in d["games"]) else "")}
+{(sim3d_embed.CSS if (ASIM_ON and any(g.get("sim") for g in d["games"])) or d.get("reel") else "")}{(sim3d_embed.REEL_CSS if d.get("reel") else "")}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
 {standings(d)}
@@ -2342,7 +2488,7 @@ z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem �
 z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
 bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
 var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>' + sim3d_embed.boot()) if any(g.get("sim") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>' + sim3d_embed.boot()) if ASIM_ON and any(g.get("sim") for g in d["games"]) else '') + (sim3d_embed.reel_boot() if d.get("reel") else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
 </body></html>'''
 
 

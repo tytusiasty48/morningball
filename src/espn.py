@@ -1598,6 +1598,14 @@ def night(date):
             g["_sim_c"] = sc_
         except Exception as ex:
             reports.setdefault(ev["id"], []).append("sim: %s" % ex)
+        try:  # 🎬 akcje nocy (28.12): kandydaci z tego meczu (efektowne zagrania); zostaje 5 z różnych meczów
+            import topplays
+            vn_ = (sm.get("gameInfo") or {}).get("venue") or {}
+            g["_tp_c"] = [dict(c, arena=vn_.get("fullName", ""), city=(vn_.get("address") or {}).get("city", ""))
+                          for c in topplays.scan(gm, ty, jerseys(sm))]
+            g["_tp_tid"] = {tri(t_["team"]["abbreviation"]): t_["team"]["id"] for t_ in sm["boxscore"]["players"]}
+        except Exception as ex:
+            reports.setdefault(ev["id"], []).append("akcje nocy: %s" % ex)
         try:
             g["_facts"]["stories"] = stories(sm)
         except Exception as ex:
@@ -1635,6 +1643,27 @@ def night(date):
             people.enrich(s_)
         except Exception as ex:  # noqa: BLE001
             reports.setdefault("sim", []).append("people: %s" % ex)
+    try:  # 🎬 akcje nocy: 5 najlepszych z różnych meczów + wygląd zawodników (wzrost, kolor skóry i włosów z pamięci people)
+        import topplays
+        tid_ = {}
+        for g in games:
+            tid_.update(g.pop("_tp_tid", {}) or {})
+        picks = topplays.select([c for g in games for c in g.pop("_tp_c", [])], 5)
+        if picks:
+            fake = {"tid": tid_, "plays": [{"id": c["id"], "dd": [], "tm": c.get("tm") or [], "op": c.get("op") or [], "pa": c.get("as"),
+                                            "tr": {"o": c.get("tov"), "x": c.get("st") or c.get("rb")}} for c in picks]}
+            try:
+                import people
+                people.enrich(fake)
+            except Exception as ex:  # noqa: BLE001
+                reports.setdefault("reel", []).append("people: %s" % ex)
+            d_reel = {"picks": picks, "ppl": fake.get("ppl", {}), "date": "%s-%s-%s" % (date[:4], date[4:6], date[6:])}
+        else:
+            d_reel = None
+    except Exception as ex:  # noqa: BLE001
+        reports.setdefault("reel", []).append(str(ex)); d_reel = None
+    for g in games:
+        g.pop("_tp_c", None); g.pop("_tp_tid", None)
     dfs = sorted([(c, g) for g in games for c in g.pop("_df_c", [])], key=lambda x: -x[0]["score"])
     for k, (c, g) in enumerate(dfs[:2]):  # najlepszy „cichy obrońca” nocy + drugi, jeśli też wyraźny i z innego meczu
         if k == 0 or (c["score"] >= DF_SECOND and g is not dfs[0][1]):
@@ -1644,6 +1673,8 @@ def night(date):
         if net_ and any((v or {}).get("edges") for v in net_.values()):
             g["net"] = net_
     d = {"date": date, "iso": "%s-%s-%s" % (date[:4], date[4:6], date[6:]), "games": games}
+    if d_reel:
+        d["reel"] = d_reel
     try:  # mecze nadchodzącej nocy (data USA + 1 dzień), godziny po polsku
         from datetime import datetime, timedelta
         d["tonight"] = tonight((datetime.strptime(date, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d"))

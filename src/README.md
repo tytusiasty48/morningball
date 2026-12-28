@@ -20,7 +20,7 @@ Pliki w `src/`:
   Serie nigdy skrótem W4/L5: „4. porażka z rzędu”, „5 porażek z rzędu, bilans 7-23”, „4 wygrane z rzędu”. Bez zlepków polsko-angielskich.
 - Game Score, TS% i +/- tylko do oceny i wyboru zawodników — nie pokazuj ich.
 - Nie zmieniaj wyglądu ani CSS — robi to build.py. Pól, które espn.night wylicza sam (`wp`, `sim`, `net`, `l2m`, `df`, `iso`,
-  `tonight`, `arena`), nie zmieniaj i nic do nich nie dopisuj.
+  `tonight`, `arena`, `reel`), nie zmieniaj i nic do nich nie dopisuj.
 
 ## Kroki
 0. Zawsze zbuduj i opublikuj stronę oraz wyślij maila — także przy ponownym przebiegu tej samej nocy. Nigdy nie kończ z powodu „nic nowego”.
@@ -105,7 +105,17 @@ Pliki w `src/`:
   na parkiecie gospodarzy (własne wzory 30 hal w `build.ICONIC`, nazwa hali z ESPN zwykłym tekstem, na górnym pasie znak
   MorningBall zamiast logo ligi), odtwarzanie (`l2m.js`), link do końcówki na YouTube, „kto bierze ostatnie rzuty” z data/pbp.
   Animacji ruchu zawodników w końcówce nie robimy (decyzja użytkownika).
-- 🎬 Asysty na boisku (`sim`): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
+- 🎬 Akcje nocy (`reel`, od 28.12; sekcja tuż pod nagłówkiem): pięć najbardziej efektownych akcji nocy w animacji 3D, każda w swojej
+  hali (parkiet gospodarzy, telebim z wynikiem), w kolejności odliczania 5 → 1: przelot nad halą z planszą tytułową, akcja jak w
+  transmisji, powtórka w zwolnionym tempie z drugiego ujęcia; przycisk 🎥 (Auto / jak w TV / zza kosza), lista akcji pod animacją
+  (bez WebGL zostaje sama lista). Wybór (`src/topplays.py`): każdy celny rzut z gry dostaje punkty za efektowność (wsad, alley-oop,
+  kontra po przechwycie lub zbiórce, trójka z daleka, step-back, końcówka, rzut równo z syreną, and-one, zmiana szansy na wygraną),
+  najwyżej jedna akcja z meczu, różne rodzaje zagrań (najwyżej 2 alley-oopy i 3 wsady). Prawdziwe: kto trafił, podał, przechwycił
+  albo zebrał i kto stracił piłkę (miejsce i rodzaj straty z ESPN), rzut, czas, wynik, piątki. Umowne: tory, tempo, zwody, krycie.
+  Silnik: `src/sim3d/plan2.js` (akcje solo i kontry), `main.js` (rolka: wiele hal, powtórki, kamery). Wygląd zawodników z pamięci
+  `data/people.json` (wzrost, skóra, włosy, typ fryzury `hs`: s/c/a/l/b — liczone tutaj ze zdjęć ESPN, bo w chmurze zdjęcia są
+  niedostępne; nowi zawodnicy bez wpisu dostają krótkie włosy). Buty: kolor umowny, stały dla zawodnika.
+- 🎬 Asysty na boisku (`sim`, wyłączone 28.12 — `ASIM_ON = False` w build.py; archiwum bez zmian): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
   strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
   Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.webp` (build.floor_jpeg_uri;
   gdy wzór lub nazwa hali się zmieni, powstaje nowy przez playwright) jako tekstura WebGL pod płótnem animacji; bez WebGL prosty parkiet.

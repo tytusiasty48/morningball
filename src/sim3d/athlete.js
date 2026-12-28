@@ -120,7 +120,17 @@ export function makeAthlete(opts) {
   // głowa, uszy, nos, włosy
   const hc = W("head").add(new Vector3(0, 0.13, 0.0));
   ellipsoid(B, hc, 0.29, 0.37, 0.335, [["head", 1]], skin, 22, 14, -Math.PI / 2, Math.PI / 2, 0);
-  ellipsoid(B, hc.clone().add(new Vector3(0, 0.07, -0.025)), 0.305, 0.36, 0.35, [["head", 1]], hair, 22, 7, 0.15, Math.PI / 2, -0.38);
+  // fryzura (typ z barw oficjalnego zdjęcia, bez kształtu twarzy): s krótkie, b łysy / ogolony, a duża objętość (afro),
+  // l długie / dredy (opadają na kark), t związane (kok); hb: opaska na czole w swoim kolorze
+  const hs = opts.hs || "s", HW = [["head", 1]];
+  ellipsoid(B, hc.clone().add(new Vector3(0, 0.07, -0.025)), 0.305, 0.36, 0.35, HW, hair, 22, 7, 0.15, Math.PI / 2, -0.38);
+  if (hs === "a") ellipsoid(B, hc.clone().add(new Vector3(0, 0.15, -0.05)), 0.37, 0.4, 0.405, HW, hair, 22, 9, -0.05, Math.PI / 2, -0.25);
+  if (hs === "l") {
+    ellipsoid(B, hc.clone().add(new Vector3(0, 0.1, -0.04)), 0.33, 0.37, 0.37, HW, hair, 22, 8, -0.2, Math.PI / 2, -0.3);
+    ellipsoid(B, hc.clone().add(new Vector3(0, -0.2, -0.16)), 0.32, 0.46, 0.22, [["head", 0.75], ["neck", 0.25]], hair, 18, 8, -Math.PI / 2, Math.PI / 2, 0.2);
+  }
+  if (hs === "t") ellipsoid(B, hc.clone().add(new Vector3(0, 0.27, -0.27)), 0.13, 0.12, 0.13, HW, hair, 12, 6, -Math.PI / 2, Math.PI / 2, 0);
+  if (opts.hb) { const hbC = C(opts.hb); hbC.rough = 0.8; ellipsoid(B, hc.clone().add(new Vector3(0, 0.11, -0.01)), 0.318, 0.37, 0.362, HW, hbC, 22, 2, 0.02, 0.3, -0.32); }
   for (const s of [1, -1]) ellipsoid(B, hc.clone().add(new Vector3(0.285 * s, -0.02, -0.02)), 0.05, 0.1, 0.075, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0);
   ellipsoid(B, hc.clone().add(new Vector3(0, -0.04, 0.325)), 0.055, 0.085, 0.06, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0.35);
   // twarz umowna (nie rysy konkretnej osoby): oczy, brwi w kolorze włosów, usta ciemniejsze od skóry
