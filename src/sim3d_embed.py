@@ -163,8 +163,8 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
              "miejsce zbiórki przed szybkim atakiem, tory i tempo biegu, kozioł i zwody przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie, ławki, "
              "kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach "
              "drużyn, bez dokładnych wzorów; parkiety to nasze własne wzory hal gospodarzy. Ruchy (kozioł, crossover, bieg, podanie, rzut, "
-             "lay-up, wsad, krok obronny, przechwyt) to nagrania motion capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; "
-             "przy wsadzie wysokość wyskoku i ruch rąk przy obręczy są umowne. Po każdej akcji powtórka w zwolnionym tempie z innego "
+             "lay-up, wsad, krok obronny) to nagrania motion capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; "
+             "sięgnięcie po piłkę przy przechwycie oraz wysokość wyskoku i ruch rąk przy wsadzie są umowne. Po każdej akcji powtórka w zwolnionym tempie z innego "
              "ujęcia. Kamera: przycisk 🎥 (Auto z powtórkami, jak w TV, zza kosza). Dotknij akcji na liście, żeby do niej przejść.")
 
 
