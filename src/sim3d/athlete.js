@@ -12,15 +12,19 @@ const BONES = ["pelvis", "spine", "neck", "head", "shL", "elL", "hdL", "shR", "e
 const BI = Object.fromEntries(BONES.map((n, i) => [n, i]));
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-function textTex(txt, fill, edge, w, h, size, weight) {
+function textTex(txt, fill, edge, w, h, size, weight, squeeze) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d");
   x.font = (weight || 900) + " " + size + "px Figtree, Arial Black, Arial, sans-serif";
   x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
-  let s = size; while (x.measureText(txt).width > w * 0.94 && s > 8) { s -= 2; x.font = (weight || 900) + " " + s + "px Figtree, Arial Black, Arial, sans-serif"; }
-  if (edge) { x.lineWidth = Math.max(4, s * 0.1); x.strokeStyle = edge; x.strokeText(txt, w / 2, h / 2 + s * 0.05); }
+  let s = size;
+  if (squeeze) { // nazwisko: litery zostają wysokie, długie nazwisko zwężamy w poziomie (jak na koszulkach NBA)
+    const tw = x.measureText(txt).width + (edge ? s * 0.16 : 0), k = Math.min(1, w * 0.95 / tw);
+    x.translate(w / 2, 0); x.scale(k, 1); x.translate(-w / 2, 0);
+  } else while (x.measureText(txt).width > w * 0.94 && s > 8) { s -= 2; x.font = (weight || 900) + " " + s + "px Figtree, Arial Black, Arial, sans-serif"; }
+  if (edge) { x.lineWidth = Math.max(4, s * (squeeze ? 0.16 : 0.1)); x.strokeStyle = edge; x.strokeText(txt, w / 2, h / 2 + s * 0.05); }
   x.fillStyle = fill; x.fillText(txt, w / 2, h / 2 + s * 0.05);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 
@@ -242,10 +246,10 @@ export function makeAthlete(opts) {
         transparent: true, alphaTest: 0.4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2});
       const w = new Mesh(new PlaneGeometry(0.62, 0.155), tm); w.position.set(0, 1.37, 0.425); w.rotation.x = -0.12; spine.add(w);
     }
-    if (opts.name) {
-      const t = new MeshStandardMaterial({map: textTex(String(opts.name).toUpperCase(), opts.numFill || "#fff", null, 256, 64, 44, 800),
-        transparent: true, alphaTest: 0.4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2});
-      const n = new Mesh(new PlaneGeometry(0.74, 0.185), t); n.position.set(0, 1.42, -0.415); n.rotation.y = Math.PI; n.rotation.x = 0.1; spine.add(n);
+    if (opts.name) { // 28.12: większe i grubsze nazwisko z obwódką (widoczne także z daleka i na tle parkietu)
+      const t = new MeshStandardMaterial({map: textTex(String(opts.name).toUpperCase(), opts.numFill || "#fff", opts.numEdge || "#111", 512, 128, 110, 900, true),
+        transparent: true, alphaTest: 0.35, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2});
+      const n = new Mesh(new PlaneGeometry(1.0, 0.27), t); n.position.set(0, 1.45, -0.412); n.rotation.y = Math.PI; n.rotation.x = 0.1; spine.add(n);
     }
   }
   if (opts.scale) root.scale.setScalar(opts.scale);

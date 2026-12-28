@@ -3,7 +3,7 @@
    Prawdziwe (ESPN): podający, strzelec, numery, miejsce i rodzaj akcji, czas, wynik. Umowne: tor ruchu, obrońcy, kibice. */
 import {WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, SpotLight, DirectionalLight, Mesh, SphereGeometry,
   MeshStandardMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
-  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide, Group, Float32BufferAttribute, Quaternion} from "three";
+  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide, Group, Float32BufferAttribute, Quaternion, Euler} from "three";
 import {Reflector} from "three/examples/jsm/objects/Reflector.js";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as P from "./plan.js";
@@ -316,9 +316,16 @@ export function init(box, D0, opts) {
     function loco(f, v, ball, cross) { // cross: crossovery także w ruchu (otwarcie akcji: kozioł w bok, zwód)
       const m = f.mo || (f.mo = {});
       if (ball) { // osobna faza dla każdego klipu kozła (marsz z piłką / crossovery w miejscu); piłka czyta m.drc i m.drt
+        // 28.12: szybko (kontra, wjazd) kozioł w biegu: nogi, biodra i tułów z nagrania biegu, prawa ręka kozłuje w rytmie kroków
+        const rd = cross ? 0 : P.sm((v - 7) / 3);
+        m.rd = rd;
+        if (rd > 0) { m.rn = (m.rn || 0) + curDt * Math.min(1.6, v / CLIPS.run.speed); m.rcyc = ((m.rn % CLIPS.run.dur) + CLIPS.run.dur) % CLIPS.run.dur / CLIPS.run.dur; }
+        if (rd >= 1) { m.drc = null; return sample(CLIPS.run, m.rn, MC.b); }
         const c = v > 1.6 && !cross ? CLIPS.dribble : CLIPS.cross, k = "dr_" + c.name;
-        m[k] = (m[k] || 0) + curDt * (c === CLIPS.dribble ? Math.min(2.2, v / c.speed) : 1); m.drc = c; m.drt = m[k];
-        return sample(c, m[k], MC.a);
+        m[k] = (m[k] || 0) + curDt * (c === CLIPS.dribble ? Math.min(2.2, v / c.speed) : 1); m.drc = rd >= 0.5 ? null : c; m.drt = m[k];
+        sample(c, m[k], MC.a);
+        if (rd > 0) { sample(CLIPS.run, m.rn, MC.b); mix(MC.a, MC.b, rd); }
+        return MC.a;
       }
       if (v < 1.2) return null;
       m.wk = (m.wk || 0) + curDt * v / CLIPS.walk.speed; m.rn = (m.rn || 0) + curDt * Math.min(1.6, v / CLIPS.run.speed);
@@ -353,6 +360,19 @@ export function init(box, D0, opts) {
       const yr = Math.max(0, pA.y - drop - 0.4), yc = Math.max(0, pB.y - drop - 0.4), ub = yr / Math.max(0.01, yr + yc);
       const y = u < ub ? 0.4 + yr * (1 - u / Math.max(0.01, ub)) : 0.4 + yc * ((u - ub) / Math.max(0.01, 1 - ub));
       return out.set(pA.x + (pB.x - pA.x) * u + fx_, y, pA.z + (pB.z - pA.z) * u + fz_);
+    }
+    /* kozioł w biegu: prawa ręka (bark, łokieć) w rytmie kroków z nagrania biegu, piłka wypychana przed zawodnika */
+    const qA = new Quaternion(), eA = new Euler();
+    function runArm(f, w) {
+      const m = f.mo; if (!m || !(m.rd > 0) || !(w > 0)) return;
+      const bp = Math.pow(Math.sin(Math.PI * m.rcyc), 2), k = m.rd * w; m.rbp = bp;
+      eA.set(-0.68 + 0.36 * bp, 0, -0.3); qA.setFromEuler(eA); f.arms.R.sh.quaternion.slerp(qA, k);
+      eA.set(-1.0 + 0.62 * bp, 0, 0); qA.setFromEuler(eA); f.arms.R.el.quaternion.slerp(qA, k);
+    }
+    function dribBallRun(f, out) {
+      f.root.updateMatrixWorld(true); palm(f, "R", v2);
+      const bp = f.mo.rbp || 0, lead = 0.2 + 1.15 * bp;
+      return out.set(v2.x + Math.sin(f.yaw) * lead, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * lead);
     }
     function dribBallBp(f, bp, out) { // kozioł z rytmem z planu, ale zawsze pod prawą dłonią (bp 0: piłka w dłoni, 1: przy parkiecie)
       f.root.updateMatrixWorld(true); palm(f, "R", v2);
@@ -408,11 +428,11 @@ export function init(box, D0, opts) {
         const to = pl.SC && P2.trk(pl, pl.H0).at(pl.tSt), d = P.sub(to, q); face(f, sgn * d.x, sgn * d.z, 0.35);
         const pw = P.sm((t - (tp - 0.5)) / 0.16) * (1 - P.sm((t - (tp + 0.3)) / 0.25));
         apply(f, blend([[POSE.stand, 1 - pw], [POSE.pass, pw * 1.6]]), {a: g.a, ph: t * 2 * Math.PI * 1.55}, t < tp - 0.05 ? {bp: 0.5} : null);
-        if (t < tp - 0.05) put(f, loco(f, g.v, true), 1 - pw);
+        if (t < tp - 0.05) { put(f, loco(f, g.v, true), 1 - pw); runArm(f, 1 - pw); }
         if (pw > 0) put(f, sample(CLIPS.pass, t - tp + CLIPS.pass.ev.release, MC.b), pw, pw, pw * (1 - P.sm((g.v - 2) / 3)));
       } else if (t < (tp != null ? tp : pl.tSt)) {
         if (g.v > 1.2) face(f, sgn * g.dx, sgn * g.dz, 0.3);
-        apply(f, POSE.stand, {a: g.a, ph: t * 2 * Math.PI * 1.55}, {bp: 0.5}); put(f, loco(f, g.v, true), 1);
+        apply(f, POSE.stand, {a: g.a, ph: t * 2 * Math.PI * 1.55}, {bp: 0.5}); put(f, loco(f, g.v, true), 1); runArm(f, 1);
       } else {
         if (g.v > 2) face(f, sgn * g.dx, sgn * g.dz, 0.25); else face(f, ball.position.x - f.root.position.x, ball.position.z - f.root.position.z, 0.3);
         apply(f, POSE.stand, {a: g.a, ph: t * 2 * Math.PI * 1.6});
@@ -440,7 +460,7 @@ export function init(box, D0, opts) {
         else if (t < pl.tP - 0.18 && gpa.v > 1.5) face(fpa, (pl.left ? -1 : 1) * gpa.dx, (pl.left ? -1 : 1) * gpa.dz, 0.25);
         else face(fpa, (pl.left ? -1 : 1) * toS.x, (pl.left ? -1 : 1) * toS.z, 0.3);
         apply(fpa, blend([[POSE.stand, 1 - passW], [POSE.pass, passW * 1.6]]), {a: gpa.a, ph: t * 2 * Math.PI * 1.55}, dribbling ? {bp} : null);
-        if (dribW > 0) put(fpa, loco(fpa, gpa.v, true, t < pl.tD && !TR), dribW);
+        if (dribW > 0) { put(fpa, loco(fpa, gpa.v, true, t < pl.tD && !TR), dribW); runArm(fpa, dribW); }
         else if (t > pl.tP + 0.3) { const lz = loco(fpa, gpa.v, false); if (lz) put(fpa, lz, P.sm((gpa.v - 1.2) / 1.5)); }
         // podanie z nagrania (CMU 15_12, oburącz sprzed klatki): tułów i ręce zawsze, nogi tylko gdy podający stoi (w biegu zostaje krok)
         const pw = P.sm((t - (pl.tP - 0.5)) / 0.16) * (1 - P.sm((t - (pl.tP + 0.3)) / 0.25));
@@ -485,7 +505,7 @@ export function init(box, D0, opts) {
       const scDrib = pl.B.some((s) => s.k === "drib" && s.w === "S" && t >= s.a && t < s.b);
       apply(fsc, blend(ws), {a: airborne ? 0 : gsc.a, ph: t * 2 * Math.PI * 1.6}, scDrib ? {bp} : null);
       if (shotW < 1 && !preS) {
-        if (scDrib) put(fsc, loco(fsc, gsc.v, true, pl.solo && pl.tAt != null && t < pl.tAt), 1 - shotW); // solo: zmiany ręki w miejscu
+        if (scDrib) { put(fsc, loco(fsc, gsc.v, true, pl.solo && pl.tAt != null && t < pl.tAt), 1 - shotW); runArm(fsc, 1 - shotW); } // solo: zmiany ręki w miejscu
         else if (t < pl.tC - 0.1) { const lz = loco(fsc, gsc.v, false); if (lz) put(fsc, lz, (1 - shotW) * P.sm((gsc.v - 1.2) / 1.5)); }
       }
       if (shotW > 0) put(fsc, sample(shotClip, t - pl.tR + shotClip.ev.release, MC.b), shotW, dunk ? shotW * (1 - armW) : shotW);
@@ -532,7 +552,8 @@ export function init(box, D0, opts) {
       if (sg.k === "drib") { // kozioł zawsze od dłoni; przed podaniem i przed rzutem piłka przechodzi w obie dłonie
         const isP = sg.w === "P", isO = sg.w === "O", f = FIG[sg.w] || fsc, dw = isP ? dribW : (isO ? 1 : (scDrib ? 1 - shotW : 0));
         const gather = isO ? 0 : (isP ? P.sm((t - (pl.tP - 0.3)) / 0.18) : Math.max(shotW, P.sm((t - (sg.b - 0.25)) / 0.2)));
-        if (dw > 0.5 && f.mo && f.mo.drc) dribBall(f, f.mo.drc, f.mo.drt, ball.position);
+        if (dw > 0.5 && f.mo && f.mo.rd >= 0.5) dribBallRun(f, ball.position);
+        else if (dw > 0.5 && f.mo && f.mo.drc) dribBall(f, f.mo.drc, f.mo.drt, ball.position);
         else dribBallBp(f, Math.abs(Math.sin(Math.PI * (t - sg.a) / 0.34)), ball.position);
         if (gather > 0) ball.position.lerp(handBall(f, v3), gather);
       } else if (sg.k === "hold" && FIG[sg.w]) handBall(FIG[sg.w], ball.position);
@@ -669,13 +690,22 @@ export function init(box, D0, opts) {
       }
       return {pos: pos.clone(), look: F.clone()};
     }
-    /* ujęcie otwierające: start wysoko za przeciwległym koszem (telebim i cała hala w kadrze), zjazd do kamery za akcją */
-    function introCam(pl, u, b) {
-      u = Math.max(0, (u - 0.14) / 0.86); // chwila bez ruchu na początku: telebim z wynikiem w kadrze
-      const e = u * u * u * (u * (u * 6 - 15) + 10), end = camTV(pl, pl.t0 != null ? pl.t0 + 0.1 : 0, b);
-      const sp = new Vector3(-38, 55, 25), sl = new Vector3(50, 32, 25);
-      if (pl.left) { sp.set(132, 55, 25); sl.set(44, 32, 25); }
-      const pos = new Vector3().lerpVectors(sp, end.pos, e); pos.y = sp.y + (end.pos.y - sp.y) * Math.pow(e, 1.5);
+    /* ujęcie otwierające (akcje nocy: różne, żeby nie zaczynać każdej akcji tak samo):
+       top — wysoko za przeciwległym koszem (telebim i cała hala), zjazd do kamery za akcją; base — wysoko za atakowanym koszem,
+       wzdłuż całego boiska na akcję; side — nisko przy linii bocznej naprzeciw akcji, wznosi się do kamery TV;
+       corner — z narożnika za linią końcową, łukiem do kamery TV */
+    function introCam(pl, u, b, ik) {
+      ik = ik || "top";
+      const hold = ik === "top" ? 0.14 : 0.06, d = pl.left ? -1 : 1, t0 = pl.t0 != null ? pl.t0 + 0.1 : 0;
+      u = Math.max(0, (u - hold) / (1 - hold)); // chwila bez ruchu na początku (przy „top”: telebim z wynikiem w kadrze)
+      const e = u * u * u * (u * (u * 6 - 15) + 10), end = camTV(pl, t0, b);
+      const bw = P.ballAt(pl, t0), ax = fx(pl, bw[0]), az = fz(pl, bw[2]);
+      let sp, sl, py = 1.5;
+      if (ik === "base") { sp = new Vector3(47 + d * 60, 27, 25 + 5 * d); sl = new Vector3(ax, 3, az); py = 1.0; }
+      else if (ik === "side") { sp = new Vector3(ax - d * 6, 4.6, 57); sl = new Vector3(ax + d * 4, 4.2, Math.min(30, az)); py = 0.7; }
+      else if (ik === "corner") { sp = new Vector3(47 + d * 55, 9, 54); sl = new Vector3(ax, 3.5, az); py = 1.2; }
+      else { sp = new Vector3(-38, 55, 25); sl = new Vector3(50, 32, 25); if (pl.left) { sp.set(132, 55, 25); sl.set(44, 32, 25); } }
+      const pos = new Vector3().lerpVectors(sp, end.pos, e); pos.y = sp.y + (end.pos.y - sp.y) * Math.pow(e, py);
       return {pos, look: new Vector3().lerpVectors(sl, end.look, e)};
     }
     /* powtórka: niżej i bliżej niż transmisja — przy koszu spod linii końcowej (z drugiej strony niż nadbiega zawodnik),
@@ -720,12 +750,13 @@ export function init(box, D0, opts) {
   }
   // kolejność: akcje nocy (rolka) — każda akcja: wstęp nowej hali, akcja na żywo, powtórka z innego ujęcia w zwolnionym tempie;
   // dawny tryb (asysty jednego meczu): przelot na początku, potem akcje po kolei
-  const INTRO_R = 3.0, RSPD = 0.42;
+  const INTRO_R = 3.0, RSPD = 0.42, IK = ["base", "cut", "side", "corner"]; // pierwsza akcja: przelot spod dachu, dalej różne ujęcia (albo od razu akcja)
   const ORDER = REEL ? D0.order : GAMES[0].plays.map((_, i) => [0, i]);
   const SEG = [];
   ORDER.forEach(([g, i], k) => {
     const pg = k ? ORDER[k - 1][0] : -1;
-    if (REEL ? (g !== pg || k === 0) && !RM : k === 0 && opts.intro !== false && !RM) SEG.push({k: "intro", g, i, r: k, dur: REEL ? INTRO_R : INTRO});
+    const ik = REEL ? (k === 0 ? "top" : IK[(k - 1) % IK.length]) : "top";
+    if ((REEL ? (g !== pg || k === 0) && !RM : k === 0 && opts.intro !== false && !RM) && ik !== "cut") SEG.push({k: "intro", g, i, r: k, ik, dur: !REEL ? INTRO : (ik === "top" ? INTRO_R : 2.4)});
     SEG.push({k: "live", g, i, r: k});
     if (REEL) SEG.push({k: "replay", g, i, r: k});
   });
@@ -756,7 +787,7 @@ export function init(box, D0, opts) {
     const w = world(s.g), pl = w.PL[s.i], tq = pl.t0 != null ? pl.t0 - 0.05 : -0.3, b = w.pose(pl, Math.max(tq, t));
     let c;
     if (dbg) c = {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])};
-    else if (s.k === "intro") c = w.introCam(pl, Math.min(1, st / s.dur), b);
+    else if (s.k === "intro") c = w.introCam(pl, Math.min(1, st / s.dur), b, s.ik);
     else if (s.k === "replay") c = w.replayCam(pl, t, b);
     else if (CAM === "base") c = w.baseCam(pl, Math.max(tq, t), b);
     else c = w.camTV(pl, Math.max(tq, t), b);

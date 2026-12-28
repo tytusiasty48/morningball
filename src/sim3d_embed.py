@@ -138,6 +138,7 @@ REEL_CSS = """
 .bug3 span{display:flex;align-items:center;gap:5px}.bug3 .lgo{width:18px;height:18px;flex:none}
 .ttl3{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:12px;padding:14px 14px;background:linear-gradient(100deg,rgba(8,10,15,.92),rgba(8,10,15,.6));border-left:5px solid var(--tc,#fbbf24);z-index:3;pointer-events:none;opacity:0}
 .ttl3 .rk{font:900 54px/1 Figtree,sans-serif;color:#fbbf24;min-width:38px;text-align:center}
+.ttl3.tp{top:44px;padding:9px 12px;gap:10px}.ttl3.tp .rk{font-size:38px;min-width:28px}.ttl3.tp strong{font-size:16px}
 .ttl3 strong{display:block;font:900 19px/1.15 Figtree,sans-serif;color:#fff}.ttl3 small{display:block;font:600 12.5px/1.35 Figtree,sans-serif;color:#c5ccd8;margin-top:4px}
 .ttl3 em{display:block;font:800 11px Figtree,sans-serif;color:#fbbf24;letter-spacing:.6px;text-transform:uppercase;margin-bottom:3px;font-style:normal}
 .rp3{position:absolute;left:8px;top:40px;font:900 11px Figtree,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#0b0d12;background:#fbbf24;padding:3px 8px;z-index:2;pointer-events:none;display:none}
@@ -230,14 +231,14 @@ function seg(o){var p=o.p,g=o.D;CUR=p;
  var T=q(".ttl3");
  if(o.k==="intro"||(o.k==="live"&&!o.after)){T.style.setProperty("--tc",g.c);T.querySelector(".rk").textContent=p.rank;
   T.querySelector("em").textContent=(p.why||[]).join(" · ");T.querySelector("strong").textContent=p.d;
-  T.querySelector("small").textContent=g.away+" @ "+g.home+" · "+p.w+(g.arena?" · "+g.arena:"");CARD=o.k==="intro"?2.6:1.8}
+  T.querySelector("small").textContent=g.away+" @ "+g.home+" · "+p.w+(g.arena?" · "+g.arena:"");CARD=o.k==="intro"?2.6:2.2;T.classList.toggle("tp",o.k!=="intro")}
  else CARD=0}
 // plansza tytułowa i przejścia liczone czasem animacji (tak samo w zwykłej pętli i przy nagrywaniu filmu)
 var FX=null,CARD=0;
 function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
 function tick(o){var T=q(".ttl3"),f=q(".fx3"),s=o.st;
  if(o.clk!=null&&CUR){var tx=qq(CUR.q)+" 0:"+(o.clk<10?"0":"")+o.clk.toFixed(1).replace(".",","),e3=q(".q3");if(e3.textContent!==tx)e3.textContent=tx}
- var a=CARD?sm(s/0.35)*(1-sm((s-(CARD-0.45))/0.45)):0;T.style.opacity=a.toFixed(3);T.style.transform="translateY(-50%) translateX("+((1-a)*-14).toFixed(1)+"px)";
+ var a=CARD?sm(s/0.35)*(1-sm((s-(CARD-0.45))/0.45)):0;T.style.opacity=a.toFixed(3);T.style.transform=(T.classList.contains("tp")?"":"translateY(-50%) ")+"translateX("+((1-a)*-14).toFixed(1)+"px)";
  if(FX==="cut")f.style.opacity=Math.max(0,0.9*(1-s/0.45)).toFixed(3);
  else if(FX==="wipe"){var u=Math.min(1,s/0.55);f.style.opacity=u<1?"1":"0";f.style.backgroundPosition=(100-100*u).toFixed(1)+"% 0"}
  else f.style.opacity="0"}
