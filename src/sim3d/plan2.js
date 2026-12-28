@@ -133,7 +133,7 @@ export function plan2(p, i, side) {
     const Ppre0 = inF(steal ? V(G.x + 7 + 5 * R_(), RZ - sG * (8 + 6 * R_())) : V(LX + 15 + 4 * R_(), RZ - sG * (9 + 5 * R_())));
     const Spre0 = inF(steal ? V(G.x + 4 + 6 * R_(), RZ + sL * (9 + 7 * R_())) : V(LX + 10 + 6 * R_(), RZ + sL * (10 + 6 * R_())));
     const [Ppre, Spre] = spread([Ppre0, Spre0], [[G, 10], [LR, 6]], 10); // z dala od piłki i od siebie
-    const react = tSt + 0.22;
+    const react = tSt + 0.22, vDt = vD + 2; // w kontrze kozioł pełnym biegiem (18–20,5 stopy/s)
     // rywal z piłką (przechwyt): kozioł w stronę swojego kosza, przed nim nasz obrońca
     let Go = null;
     if (steal) Go = ic ? inF(V(Math.min(46, G.x + 9), lerp(G.z, RZ, 0.6) + (R_() - 0.5) * 6)) : inF(add(G, V(7.5, -sG * 2)));
@@ -174,7 +174,7 @@ export function plan2(p, i, side) {
       const sStart = H0 === "S" ? Gc : Spre, sGo = H0 === "S" ? tThrow + 0.12 : react;
       const Ln = inF(V(Math.max(sStart.x + 6, C.x - (lob ? 20 : 16)), RZ + sL * (lob ? 13 : 15)));
       const L1 = len(sub(Ln, sStart)), L2 = len(sub(C, Ln)), runT = (L1 + L2) / vR;
-      let drive = len(sub(DP, hP)) / vD;
+      let drive = len(sub(DP, hP)) / vDt;
       if (sGo + runT > tH + drive + pass) drive = Math.min(len(sub(DP, hP)) / 9, sGo + runT - pass - tH); // podający zwalnia, czeka na biegnącego
       tP = tH + drive; tC = tP + pass;
       const rS = Math.max(sGo, tC - runT); // start biegu: gdy jest czas, później i pełnym sprintem
@@ -193,7 +193,7 @@ export function plan2(p, i, side) {
       SC = H0 === "S" ? stealTr() : new Tr(Spre);
       if (H0 !== "S") { SC.k[0].t = tA - 0.1; SC.to(react, Spre, "io").to(tH, hP, "io"); }
       const M = inF(V(lerp(hP.x, C.x, 0.5), lerp(hP.z, C.z, 0.8)));
-      tC = tH + (len(sub(M, hP)) + len(sub(C, M))) / vD;
+      tC = tH + (len(sub(M, hP)) + len(sub(C, M))) / vDt;
       SC.to(lerp(tH, tC, len(sub(M, hP)) / Math.max(0.1, len(sub(M, hP)) + len(sub(C, M)))), M, "l").to(tC, C, "l");
       tP = tC; PA = SC; tS = tH;
     }
