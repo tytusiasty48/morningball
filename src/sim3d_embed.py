@@ -136,17 +136,14 @@ REEL_CSS = """
 .reel .m3d{margin:0 -16px}@media (min-width:560px){.reel .m3d{margin:0}}
 .reel .s3w{max-height:78vh}
 .bug3 span{display:flex;align-items:center;gap:5px}.bug3 .lgo{width:18px;height:18px;flex:none}
-.ttl3{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:12px;padding:14px 14px;background:linear-gradient(100deg,rgba(8,10,15,.92),rgba(8,10,15,.6));border-left:5px solid var(--tc,#fbbf24);z-index:3;pointer-events:none;opacity:0}
-.ttl3 .rk{font:900 54px/1 Figtree,sans-serif;color:#fbbf24;min-width:38px;text-align:center}
-.ttl3.tp{top:44px;padding:9px 12px;gap:10px}.ttl3.tp .rk{font-size:38px;min-width:28px}.ttl3.tp strong{font-size:16px}
-.ttl3 strong{display:block;font:900 19px/1.15 Figtree,sans-serif;color:#fff}.ttl3 small{display:block;font:600 12.5px/1.35 Figtree,sans-serif;color:#c5ccd8;margin-top:4px}
-.ttl3 em{display:block;font:800 11px Figtree,sans-serif;color:#fbbf24;letter-spacing:.6px;text-transform:uppercase;margin-bottom:3px;font-style:normal}
 .rp3{position:absolute;left:8px;top:40px;font:900 11px Figtree,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#0b0d12;background:#fbbf24;padding:3px 8px;z-index:2;pointer-events:none;display:none}
 .rp3.on{display:block}
 .fx3{position:absolute;inset:0;z-index:2;pointer-events:none;background:#000;opacity:0}
 .fx3.wipe{background:linear-gradient(105deg,rgba(251,191,36,0) 30%,rgba(251,191,36,.92) 45%,rgba(251,191,36,.92) 55%,rgba(251,191,36,0) 70%);background-size:300% 100%}
 .cam3{position:absolute;right:8px;bottom:8px;font:700 11.5px Figtree,sans-serif;color:#eef1f6;background:rgba(8,10,15,.78);border:1px solid rgba(255,255,255,.22);padding:5px 9px;cursor:pointer;z-index:3}
-.reel .cap3{padding-right:110px}
+.reel .cap3{padding:26px 112px 9px 11px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.66))}
+.reel .cap3 b{font:700 13.5px Figtree,sans-serif;color:#f3f5f9}.reel .cap3 b i{font-style:normal;color:#fbbf24;margin-right:6px}
+.reel .cap3 small{font-size:11.5px;color:#b9c1ce;margin-top:2px}
 .rll{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:6px}
 .rll li{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--tc);padding:8px 10px;cursor:pointer}
 .rll li.on{border-color:#fbbf24;border-left-color:#fbbf24;background:#1a1f2b}
@@ -159,8 +156,8 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
              "rzuty z daleka, końcówki i rzuty równo z syreną, najwyżej jedna akcja z meczu i różne rodzaje zagrań. Z ESPN: kto trafił, kto podał, "
              "kto przechwycił albo zebrał piłkę i kto ją stracił, numery koszulek i nazwiska, miejsce i rodzaj rzutu, czas i wynik (także na "
              "telebimie), hala, miejsce straty przy przechwycie, wzrost zawodników i dziesięciu zawodników na parkiecie (piątki ze zmian w zapisie "
-             "meczu). Kolor skóry i włosów oraz typ fryzury (krótkie, kręcone, afro, długie, ogolona głowa) odczytane automatycznie z oficjalnego "
-             "zdjęcia ESPN (samego zdjęcia nie pokazujemy ani nie zapisujemy; możliwe pomyłki). Umowne: twarze, kolor butów, "
+             "meczu). Kolor skóry i włosów, objętość i długość fryzury oraz zarost (wąsy, broda, żuchwa, policzki) odczytane automatycznie z sylwetki "
+             "na oficjalnym zdjęciu ESPN i pokazane w uproszczeniu (samego zdjęcia nie pokazujemy ani nie zapisujemy; możliwe pomyłki). Umowne: twarze, kolor butów, "
              "miejsce zbiórki przed szybkim atakiem, tory i tempo biegu, kozioł i zwody przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie, ławki, "
              "kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach "
              "drużyn, bez dokładnych wzorów; parkiety to nasze własne wzory hal gospodarzy. Ruchy (kozioł, crossover, bieg, podanie, rzut, "
@@ -201,7 +198,6 @@ def reel_widget(D, floors, logos_html, logo, e):
             '<div class="ld"><i></i>Ładuję hale 3D…</div>'
             '<div class="bug3"><span class="ta"><i class="la"></i><em class="na"></em> <b class="sa"></b></span>'
             '<span class="th"><i class="lh"></i><em class="nh"></em> <b class="sh"></b></span><span class="q3"></span></div>'
-            '<div class="ttl3" aria-hidden="true"><b class="rk"></b><div><em></em><strong></strong><small></small></div></div>'
             '<div class="fx3"></div><div class="rp3">Powtórka</div><div class="wm3">animacja poglądowa</div>'
             '<div class="ctl3"><button type="button" class="pp" aria-label="Pauza">❚❚</button>'
             '<button type="button" class="nx" aria-label="Następna akcja">⏭</button>'
@@ -241,21 +237,17 @@ function seg(o){var p=o.p,g=o.D;CUR=p;
  li.forEach(function(x,k){x.classList.toggle("on",k===o.r)});
  q(".rp3").classList.toggle("on",o.k==="replay");
  FX=o.after?null:(o.k==="replay"?"wipe":"cut");q(".fx3").className="fx3"+(FX==="wipe"?" wipe":"");
- var T=q(".ttl3");
- if(o.k==="intro"||(o.k==="live"&&!o.after)){T.style.setProperty("--tc",g.c);T.querySelector(".rk").textContent=p.rank;
-  T.querySelector("em").textContent=(p.why||[]).join(" · ");T.querySelector("strong").textContent=p.d;
-  T.querySelector("small").textContent=g.away+" @ "+g.home+" · "+p.w+(g.arena?" · "+g.arena:"");CARD=o.k==="intro"?2.6:2.2;T.classList.toggle("tp",o.k!=="intro")}
- else CARD=0}
+}
 // plansza tytułowa i przejścia liczone czasem animacji (tak samo w zwykłej pętli i przy nagrywaniu filmu)
-var FX=null,CARD=0;
+var FX=null;
 function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-function tick(o){var T=q(".ttl3"),f=q(".fx3"),s=o.st;
+function tick(o){var f=q(".fx3"),s=o.st;
  if(o.clk!=null&&CUR){var tx=qq(CUR.q)+" 0:"+(o.clk<10?"0":"")+o.clk.toFixed(1).replace(".",","),e3=q(".q3");if(e3.textContent!==tx)e3.textContent=tx}
- var a=CARD?sm(s/0.35)*(1-sm((s-(CARD-0.45))/0.45)):0;T.style.opacity=a.toFixed(3);T.style.transform=(T.classList.contains("tp")?"":"translateY(-50%) ")+"translateX("+((1-a)*-14).toFixed(1)+"px)";
  if(FX==="cut")f.style.opacity=Math.max(0,0.9*(1-s/0.45)).toFixed(3);
  else if(FX==="wipe"){var u=Math.min(1,s/0.55);f.style.opacity=u<1?"1":"0";f.style.backgroundPosition=(100-100*u).toFixed(1)+"% 0"}
  else f.style.opacity="0"}
-function cap(o){var p=o.p;q(".cap3 b").textContent=p.d;q(".cap3 small").textContent=(p.pa?p.pa[1]+" podaje · ":"")+p.w+(p.l?" · "+p.l:"")}
+function cap(o){var p=o.p,g=o.D,b=q(".cap3 b");b.innerHTML="";var i=document.createElement("i");i.textContent=p.rank+".";b.appendChild(i);b.appendChild(document.createTextNode(p.d));
+ q(".cap3 small").textContent=[(p.why||[]).join(", "),g?g.away+" @ "+g.home:"",p.w,p.pa?"asysta: "+p.pa[1]:""].filter(Boolean).join(" · ")}
 function score(o){var p=o.p,k=o.made?0:(p.p||0),a=q(".sa"),h=q(".sh"),sd=o.side;
  a.textContent=p.a-(sd==="a"?k:0);h.textContent=p.h-(sd==="h"?k:0);
  var el=sd==="a"?a:h;el.classList.remove("hit");if(o.made){void el.offsetWidth;el.classList.add("hit")}}

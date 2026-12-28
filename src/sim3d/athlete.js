@@ -126,14 +126,103 @@ export function makeAthlete(opts) {
   ellipsoid(B, hc, 0.29, 0.37, 0.335, [["head", 1]], skin, 22, 14, -Math.PI / 2, Math.PI / 2, 0);
   // fryzura (typ z barw oficjalnego zdjęcia, bez kształtu twarzy): s krótkie, b łysy / ogolony, a duża objętość (afro),
   // l długie / dredy (opadają na kark), t związane (kok); hb: opaska na czole w swoim kolorze
-  const hs = opts.hs || "s", HW = [["head", 1]];
-  ellipsoid(B, hc.clone().add(new Vector3(0, 0.07, -0.025)), 0.305, 0.36, 0.35, HW, hair, 22, 7, 0.15, Math.PI / 2, -0.38);
-  if (hs === "a") ellipsoid(B, hc.clone().add(new Vector3(0, 0.15, -0.05)), 0.37, 0.4, 0.405, HW, hair, 22, 9, -0.05, Math.PI / 2, -0.25);
-  if (hs === "l") {
-    ellipsoid(B, hc.clone().add(new Vector3(0, 0.1, -0.04)), 0.33, 0.37, 0.37, HW, hair, 22, 8, -0.2, Math.PI / 2, -0.3);
-    ellipsoid(B, hc.clone().add(new Vector3(0, -0.2, -0.16)), 0.32, 0.46, 0.22, [["head", 0.75], ["neck", 0.25]], hair, 18, 8, -Math.PI / 2, Math.PI / 2, 0.2);
+  const hs = opts.hs || "s", HW = [["head", 1]], hp = opts.hp, bd = opts.bd, FW = 0.58; // FW: szerokość twarzy w stopach (jednostka z people.hairprof)
+  let rs = 0; for (const ch of String(opts.name || "") + String(opts.num || "")) rs = (rs * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 4294967296; };
+  const tex = (n0, amp) => { for (let k = n0; k < B.n; k++) { const f = 1 + (rnd() - 0.5) * amp; B.col[k * 3] *= f; B.col[k * 3 + 1] *= f; B.col[k * 3 + 2] *= f; } };
+  if (hp && hs !== "b") {
+    /* 28.12 wieczór: fryzura z sylwetki na oficjalnym zdjęciu ESPN (same liczby, nie obraz): warstwa włosów przylegająca do głowy,
+       grubsza tam, gdzie na zdjęciu jest objętość (góra, boki, tył), z linią włosów nad czołem i uszami; długie włosy jako pasma */
+    const hh = Math.min(0.5, hp[0] * FW), hw = Math.min(0.3, hp[1] * FW / 2), hg = (hp[2] || 0) * FW;
+    const curly = hs === "c" || hs === "a" || hh > 0.14 || hw > 0.1, RX = 0.29, RY = 0.37, RZ = 0.335, D2R = Math.PI / 180;
+    const big = Math.min(1, hw / 0.2); // duża objętość schodzi niżej na boki i zakrywa uszy (jak afro)
+    const HL = [[0, 31], [45, 25], [75, 14 - 22 * big], [95, 12 - 26 * big], [120, -7 - 16 * big], [150, -22 - 8 * big], [180, -29 - 4 * big]];
+    const hl = (ph) => { const a = Math.min(180, Math.abs(ph) / D2R);
+      for (let i = 1; i < HL.length; i++) if (a <= HL[i][0]) { const u = (a - HL[i - 1][0]) / (HL[i][0] - HL[i - 1][0]); return (HL[i - 1][1] + (HL[i][1] - HL[i - 1][1]) * u * u * (3 - 2 * u)) * D2R; }
+      return HL[HL.length - 1][1] * D2R; };
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const t0 = curly ? 0.03 : 0.02, q1 = rnd() * 6.28, q2 = rnd() * 6.28, q3 = rnd() * 6.28;
+    const camp = curly ? Math.min(0.03, 0.01 + 0.07 * (hh + hw)) : 0.004;
+    const off = (th, ph) => { // grubość włosów nad skórą (ujemna = pod skórą, czyli brak włosów)
+      const h0 = hl(ph), gb = ss(h0 - 0.05, h0 + 0.05, th), gv = ss(h0 - 0.02, h0 + 0.3, th), pole = 1 - ss(0.95, 1.45, th);
+      const top = hh * ss(-0.15, 1.3, th);
+      const side = hw * Math.pow(Math.abs(Math.sin(ph)), 0.8) * Math.max(0, Math.cos(th - 0.3)) * pole;
+      const back = hw * 0.85 * Math.max(0, -Math.cos(ph)) * Math.max(0, Math.cos(th - 0.2)) * pole;
+      const curl = camp * Math.cos(th) * (Math.sin(9 * th + q1) * Math.sin(7 * ph + q2) + 0.5 * Math.sin(17 * th + 13 * ph + q3));
+      return -0.012 * (1 - gb) + gb * t0 + gv * (top + Math.max(side, back) + curl);
+    };
+    const sp = (th, ph) => new Vector3(RX * Math.cos(th) * Math.sin(ph), RY * Math.sin(th), RZ * Math.cos(th) * Math.cos(ph));
+    const nr = (th, ph) => new Vector3(Math.cos(th) * Math.sin(ph) / RX, Math.sin(th) / RY, Math.cos(th) * Math.cos(ph) / RZ).normalize();
+    { const base = B.n, NL = 24, NM = 48, th0 = -0.75, amp = curly ? 0.3 : 0.14;
+      for (let i = 0; i <= NL; i++) for (let j = 0; j <= NM; j++) {
+        const th = th0 + (Math.PI / 2 - th0) * i / NL, ph = -Math.PI + 2 * Math.PI * j / NM, P = sp(th, ph).addScaledVector(nr(th, ph), off(th, ph));
+        B.pos.push(hc.x + P.x, hc.y + P.y, hc.z + P.z);
+        const f = 1 + (rnd() - 0.5) * amp; B.col.push(hair.r * f, hair.g * f, hair.b * f); B.rg.push(hair.rough);
+        B.si.push(BI.head, 0, 0, 0); B.sw.push(1, 0, 0, 0);
+      }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < NM; j++) { const a = base + i * (NM + 1) + j, b2 = a + 1, c2 = a + NM + 1, d2 = c2 + 1; B.idx.push(a, b2, c2, b2, d2, c2); }
+      B.n = base + (NL + 1) * (NM + 1); }
+    if (hg > 0.3) { // długie włosy / dredy: pasma od czubka i tyłu głowy, opadają po masie włosów i dalej pionowo do zmierzonej długości
+      const T = [[5.3, 0.37, 0.255], [5.22, 0.56, 0.315], [5.08, 0.67, 0.37], [4.85, 0.71, 0.41]].map(([y, a, b]) => [y - hc.y, a, b]);
+      const ell = (a, b, d) => 1 / Math.sqrt((d.x / a) ** 2 + (d.z / b) ** 2);
+      const clear = (y, d) => { // poziomy promień przeszkody (głowa z włosami, szyja, barki) na wysokości y (względem środka głowy)
+        let r = 0.2; // szyja
+        if (y > -RY && y < RY) { const th = Math.asin(y / RY), ph = Math.atan2(d.x, d.z); r = Math.max(r, ell(RX, RZ, d) * Math.cos(th) + Math.max(0, off(th, ph)) * Math.cos(th)); }
+        if (y < T[0][0]) for (let i = 1; i < T.length; i++) if (y >= T[i][0] || i === T.length - 1) { const u = Math.min(1, (T[i - 1][0] - y) / (T[i - 1][0] - T[i][0]));
+          r = Math.max(r, ell(T[i - 1][1] + (T[i][1] - T[i - 1][1]) * u, T[i - 1][2] + (T[i][2] - T[i - 1][2]) * u, d)); break; }
+        return r; };
+      const yEnd = 0.045 - hg, nL = 40;
+      for (let k = 0; k < nL; k++) {
+        const sg = k % 2 ? 1 : -1, ph = sg * (55 + 125 * (((k >> 1) + 0.15 + rnd() * 0.7) / (nL / 2))) * D2R;
+        const h0 = hl(ph), th = h0 + 0.1 + (1.2 - h0) * Math.pow(rnd(), 1.4) * 0.85, P = sp(th, ph).addScaledVector(nr(th, ph), Math.max(0, off(th, ph)) * 0.5);
+        const d = new Vector3(P.x, 0, P.z).normalize(), rr = 0.024 + rnd() * 0.014, lay = (k % 3) * 0.022;
+        const len = Math.max(0.15, P.y - (yEnd + (rnd() - 0.5) * 0.14)), M = 9, rings = [];
+        let R = Math.hypot(P.x, P.z); const sw = (rnd() - 0.5) * 0.05;
+        for (let j = 0; j <= M; j++) {
+          const u = j / M, y = P.y - u * len;
+          if (j) R = Math.max(R, clear(y, d) + rr + 0.012 + lay);
+          const rad = R + 0.03 * u * u, tw = sw * u;
+          rings.push({c: hc.clone().add(new Vector3(d.x * rad + d.z * tw, y, d.z * rad - d.x * tw)), a: rr * (1 - 0.3 * u), b: rr * (1 - 0.3 * u), w: HW});
+        }
+        const f = 0.86 + rnd() * 0.28, lc = hair.clone().multiplyScalar(f); lc.rough = hair.rough;
+        loft(B, rings, 5, lc);
+      }
+    }
+  } else if (!(hp && hs === "b")) { // bez profilu ze zdjęcia: dawna czapka włosów (łysi z profilem nie mają żadnej)
+    ellipsoid(B, hc.clone().add(new Vector3(0, 0.07, -0.025)), 0.305, 0.36, 0.35, HW, hair, 22, 7, 0.15, Math.PI / 2, -0.38);
+    if (hs === "a") ellipsoid(B, hc.clone().add(new Vector3(0, 0.15, -0.05)), 0.37, 0.4, 0.405, HW, hair, 22, 9, -0.05, Math.PI / 2, -0.25);
+    if (hs === "l") {
+      ellipsoid(B, hc.clone().add(new Vector3(0, 0.1, -0.04)), 0.33, 0.37, 0.37, HW, hair, 22, 8, -0.2, Math.PI / 2, -0.3);
+      ellipsoid(B, hc.clone().add(new Vector3(0, -0.2, -0.16)), 0.32, 0.46, 0.22, [["head", 0.75], ["neck", 0.25]], hair, 18, 8, -Math.PI / 2, Math.PI / 2, 0.2);
+    }
+    if (hs === "t") ellipsoid(B, hc.clone().add(new Vector3(0, 0.27, -0.27)), 0.13, 0.12, 0.13, HW, hair, 12, 6, -Math.PI / 2, Math.PI / 2, 0);
   }
-  if (hs === "t") ellipsoid(B, hc.clone().add(new Vector3(0, 0.27, -0.27)), 0.13, 0.12, 0.13, HW, hair, 12, 6, -Math.PI / 2, Math.PI / 2, 0);
+  if (bd) { /* zarost ze stref na zdjęciu: wąsy, broda, żuchwa, policzki — gęsty (gruba warstwa w kolorze włosów) albo krótki (cień) */
+    const bc = opts.hair ? C(opts.hair) : C("#1d1611"), stub = skin.clone().lerp(bc, 0.5); bc.rough = 0.95; stub.rough = 0.8;
+    const D2R = Math.PI / 180;
+    const shell = (la0, la1, lo0, lo1, off, col, top) => { // top(lo): górny brzeg zależny od długości (skos policzka)
+      const base = B.n, nl = 6, nm = 8;
+      for (let i = 0; i <= nl; i++) for (let j = 0; j <= nm; j++) {
+        const lj = lo0 + (lo1 - lo0) * j / nm, l1 = top ? top(Math.abs(lj)) : la1, la = (la0 + (l1 - la0) * i / nl) * D2R, lo = lj * D2R;
+        const e0 = Math.min(i, nl - i, j, nm - j), ed = e0 === 0 ? 0.35 : 1; // brzegi cieńsze (łagodne przejście)
+        B.pos.push(hc.x + (0.29 + off * ed) * Math.cos(la) * Math.sin(lo), hc.y + (0.37 + off * ed) * Math.sin(la), hc.z + (0.335 + off * ed) * Math.cos(la) * Math.cos(lo));
+        const f = 1 + (rnd() - 0.5) * 0.25, cc = e0 === 0 ? col.clone().lerp(skin, off < 0.01 ? 1 : 0.55) : col; // brzeg przechodzi w skórę
+        B.col.push(cc.r * f, cc.g * f, cc.b * f); B.rg.push(col.rough);
+        B.si.push(BI.head, 0, 0, 0); B.sw.push(1, 0, 0, 0);
+      }
+      for (let i = 0; i < nl; i++) for (let j = 0; j < nm; j++) {
+        const a = base + i * (nm + 1) + j, b2 = a + 1, c2 = a + nm + 1, d2 = c2 + 1;
+        B.idx.push(a, b2, c2, b2, d2, c2);
+      }
+      B.n = base + (nl + 1) * (nm + 1);
+    };
+    const lvl = (v) => v >= 0.3 ? 2 : (v >= 0.14 ? 1 : 0), Z = (v, f) => { const k = lvl(v); if (k) f(k === 2 ? 0.032 : 0.007, k === 2 ? bc : stub); };
+    Z(bd[0], (o, c) => shell(-24, -17, -21, 21, o * 0.7, c));                      // wąsy
+    Z(bd[1], (o, c) => shell(-74, -31, -24, 24, o, c));                            // broda
+    Z(bd[2], (o, c) => { shell(-70, -24, 16, 82, o, c); shell(-70, -24, -82, -16, o, c); }); // żuchwa
+    const ck = (a) => -22 + 16 * Math.max(0, Math.min(1, (a - 50) / 34)); // górny brzeg policzka: niżej przy ustach, wyżej przy uchu (baczki)
+    Z(bd[3], (o, c) => { shell(-44, 0, 50, 84, o * 0.8, c, ck); shell(-44, 0, -84, -50, o * 0.8, c, ck); }); // policzki / baczki
+  }
   if (opts.hb) { const hbC = C(opts.hb); hbC.rough = 0.8; ellipsoid(B, hc.clone().add(new Vector3(0, 0.11, -0.01)), 0.318, 0.37, 0.362, HW, hbC, 22, 2, 0.02, 0.3, -0.32); }
   for (const s of [1, -1]) ellipsoid(B, hc.clone().add(new Vector3(0.285 * s, -0.02, -0.02)), 0.05, 0.1, 0.075, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0);
   ellipsoid(B, hc.clone().add(new Vector3(0, -0.04, 0.325)), 0.055, 0.085, 0.06, [["head", 1]], skin, 8, 5, -Math.PI / 2, Math.PI / 2, 0.35);
@@ -253,5 +342,5 @@ export function makeAthlete(opts) {
     }
   }
   if (opts.scale) root.scale.setScalar(opts.scale);
-  return {root, pelvis, spine, neck, head, arms, legs, yaw: 0, mats: {body: mat}, body};
+  return {root, pelvis, spine, neck, head, arms, legs, yaw: 0, mats: {body: mat}, body, nm: opts.name || ""};
 }

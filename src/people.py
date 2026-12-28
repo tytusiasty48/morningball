@@ -228,6 +228,163 @@ def _hfeat(png):
     return {"shaved": shaved, "hh": round((y_s - top) / fw, 3), "dark": round(dark_rows / fw, 3), "hw": round(hw / fw, 3), "hang": round(hang / max(1, tot), 3), "band": band, "hb": hb, "fw": fw}
 
 
+def hairprof(png):
+    """Fryzura i zarost z sylwetki na oficjalnym zdjęciu ESPN (28.12 wieczór): liczby, nie obraz — zdjęcia nie zapisujemy.
+    Punkt odniesienia: oczy (ciemne plamki po obu stronach twarzy, pod skórą czoła), jednostka: szerokość twarzy (fw).
+    hp = [wysokość włosów nad czaszką, nadmiar szerokości włosów ponad głowę, długość opadających włosów pod oczami (0: brak)];
+    bd = udział zarostu w strefach [wąsy, broda, żuchwa, policzki] (0–1). Kalibracja na 527 zawodnikach: łysi mają czubek
+    0,68 fw nad oczami i szerokość 1,12 fw; krótkie +0,09, kręcone +0,33, afro +0,45 nad czaszką. Gdy oczu nie da się pewnie wskazać,
+    przyjmujemy wzorcowy kadr ESPN (oczy w wierszu 112 z 304); None tylko bez twarzy na zdjęciu."""
+    f = _hprof(png)
+    if not f:
+        return None, None
+    hp = [round(max(0.0, f["te"] - 0.68), 2), round(max(0.0, f["vw"] - 1.12), 2), round(f["hg"], 2) if f["hgf"] >= 0.4 else 0.0]
+    return hp, [round(v, 2) for v in f["bd"]]
+
+
+def _hprof(png, dbg=False):
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert("RGBA").resize((416, 304))
+    W, H = im.size; px = im.load()
+    op = lambda x, y: px[x, y][3] > 200
+    skm = {}
+    def sk(x, y):
+        k = (x, y)
+        if k not in skm: skm[k] = _skinlike(*px[x, y][:3])
+        return skm[k]
+    xs = range(int(W * 0.42), int(W * 0.58))
+    top = next((y for y in range(H) if sum(1 for x in xs if op(x, y)) >= len(xs) * 0.5), None)
+    if top is None: return None
+    cen = range(int(W * 0.44), int(W * 0.56))
+    def skf(y):
+        c = [x for x in cen if op(x, y)]
+        return sum(1 for x in c if sk(x, y)) / max(1, len(c))
+    y_s = next((y for y in range(top + 2, min(H, top + 120)) if skf(y) > 0.55), None)
+    def ext(y, pred):
+        q = [x for x in range(W) if op(x, y) and pred(x, y)]
+        return (min(q), max(q)) if q else None
+    fws, cs = [], []
+    for y in range(y_s + 6, min(H, y_s + 44)) if y_s is not None else ():
+        e = ext(y, sk)
+        if e: fws.append(e[1] - e[0] + 1); cs.append((e[0] + e[1]) / 2)
+    fw = sorted(fws)[len(fws) // 2] if fws else 0; fc = sorted(cs)[len(cs) // 2] if cs else 0
+    # zdjęcia ESPN są kadrowane jednakowo: oczy w wierszu 112 z 304, środek twarzy w 205,5 z 416, twarz ok. 96 px (mediana 452 zdjęć,
+    # rozstęp ćwiartkowy oczu ±1 px). Gdy barwa skóry nie daje pewnej twarzy (bardzo jasna, bardzo ciemna, prześwietlona), bierzemy te wartości,
+    # a skórę rozpoznajemy po barwie policzków w tym miejscu (a nie po stałych progach)
+    YE = 112.0 * H / 304
+    adapt = y_s is None or not (76 <= fw <= 124) or abs(fc - 205.5 * W / 416) > 15
+    if adapt:
+        fw, fc = 96.0 * W / 416, 205.5 * W / 416
+        pt = [_ycc(*px[x, y][:3]) for y in range(int(YE + 0.12 * fw), int(YE + 0.42 * fw)) for x in range(int(fc - 0.3 * fw), int(fc + 0.3 * fw)) if op(x, y)]
+        if len(pt) < 50: return None
+        Y0, B0, R0 = (sorted(q[k] for q in pt)[len(pt) // 2] for k in range(3))
+        skm.clear()
+        def sk(x, y):
+            k = (x, y)
+            if k not in skm:
+                yy, cb, cr = _ycc(*px[x, y][:3]); skm[k] = abs(cb - B0) <= 9 and abs(cr - R0) <= 9 and 0.5 * Y0 <= yy <= 1.6 * Y0
+            return skm[k]
+        if y_s is None: y_s = next((y for y in range(top + 2, int(YE)) if skf(y) > 0.55), int(YE - 0.4 * fw))
+    skin = [px[x, y][:3] for y in range(y_s + 6, min(H, y_s + 40)) for x in range(int(fc - fw * 0.2), int(fc + fw * 0.2)) if op(x, y) and sk(x, y)]
+    if adapt: skin = [px[x, y][:3] for y in range(int(YE + 0.12 * fw), int(YE + 0.42 * fw)) for x in range(int(fc - 0.3 * fw), int(fc + 0.3 * fw)) if op(x, y) and sk(x, y)] or skin
+    sl = sorted(L_(q) for q in skin)[int(len(skin) * 0.6)] if skin else 120
+    dark = lambda x, y: op(x, y) and not sk(x, y) and L_(px[x, y]) < min(125, 0.78 * sl)
+    # jasne włosy i zarost (blond, rude, jasnobrązowe) nie są ciemniejsze od jasnej skóry: rozpoznajemy je też po barwie włosów z czubka głowy
+    hq = [px[x, y][:3] for y in range(top + 2, int(top + 0.22 * fw)) for x in range(int(fc - 0.25 * fw), int(fc + 0.25 * fw)) if op(x, y) and not sk(x, y)]
+    hcol = tuple(sorted(q[k] for q in hq)[len(hq) // 2] for k in range(3)) if len(hq) > 40 else None
+    def hairish(x, y):
+        if dark(x, y): return True
+        if hcol is None or not op(x, y) or sk(x, y): return False
+        q = px[x, y]; return (q[0] - hcol[0]) ** 2 + (q[1] - hcol[1]) ** 2 + (q[2] - hcol[2]) ** 2 < 34 ** 2
+    # sylwetka: szerokość w każdym wierszu (najdłuższy odcinek wokół środka twarzy)
+    def span(y):
+        c = int(fc)
+        if not op(c, y):
+            q = [x for x in range(int(fc - fw), int(fc + fw)) if 0 <= x < W and op(x, y)]
+            if not q: return None
+            c = q[len(q) // 2]
+        l = c
+        while l > 0 and op(l - 1, y): l -= 1
+        r = c
+        while r < W - 1 and op(r + 1, y): r += 1
+        return (l, r)
+    # objętość nad linią włosów: wysokość i największa szerokość (w fw)
+    vw = 0
+    for y in range(top, y_s):
+        s = span(y)
+        if s: vw = max(vw, (s[1] - s[0] + 1) / fw)
+    vh = (y_s - top) / fw
+    # kok / spięte dredy na czubku: wąski wystający fragment nad główną masą włosów
+    widths = []
+    for y in range(top, y_s):
+        s = span(y); widths.append((s[1] - s[0] + 1) / fw if s else 0)
+    kn = 0.0
+    if widths and vh > 0.3:
+        # najwyżej położony wiersz, w którym szerokość przekracza 0.6 fw (główna masa); powyżej tylko wąski kok
+        main = next((k for k, w in enumerate(widths) if w > 0.6), None)
+        if main is not None and main > 0:
+            above = widths[:main]
+            if above and max(above) < 0.45: kn = main / fw
+    # oczy (punkt odniesienia, niezapisywany): wiersze z ciemnymi plamkami po obu stronach środka twarzy
+    dk2 = lambda x, y: op(x, y) and not sk(x, y) and L_(px[x, y]) < 0.62 * sl
+    rowsd = []
+    for y in range(int(y_s + 0.1 * fw), min(H, int(y_s + 1.0 * fw))):
+        a_ = sum(1 for x in range(int(fc - 0.32 * fw), int(fc - 0.1 * fw)) if 0 <= x < W and dk2(x, y))
+        b_ = sum(1 for x in range(int(fc + 0.1 * fw), int(fc + 0.32 * fw)) if 0 <= x < W and dk2(x, y))
+        # nad plamką musi być skóra (czoło / powieka), inaczej to brzeg włosów przy skroniach
+        rowsd.append((y, min(a_, b_)))
+    cl, cur = [], []
+    for y, v in rowsd:
+        if v >= max(2, 0.03 * fw): cur.append((y, v))
+        elif cur: cl.append(cur); cur = []
+    if cur: cl.append(cur)
+    cl = [c for c in cl if len(c) >= 2]
+    def skin_above(c):
+        y0 = c[0][0]; n = t = 0
+        for y in range(max(0, int(y0 - 0.08 * fw)), y0):
+            for x in list(range(int(fc - 0.3 * fw), int(fc - 0.12 * fw))) + list(range(int(fc + 0.12 * fw), int(fc + 0.3 * fw))):
+                if 0 <= x < W and op(x, y): n += 1; t += sk(x, y)
+        return t / max(1, n)
+    cl = [c for c in cl if skin_above(c) > 0.5]
+    # brwi i oczy: pierwsze dwie grupy ze skórą nad sobą; oczy to druga (gdy blisko) albo dół pierwszej
+    if not cl or adapt: y_eye = YE
+    elif len(cl) >= 2 and cl[1][0][0] - cl[0][-1][0] < 0.22 * fw: y_eye = (cl[1][0][0] + cl[1][-1][0]) / 2
+    else: y_eye = cl[0][-1][0] - 0.02 * fw
+    if abs(y_eye - YE) > 9 * H / 304: y_eye = YE  # wykrycie dalej niż 9 px od wzorca ESPN to pomyłka (brwi, brzeg włosów)
+    # opadające włosy: od poziomu ust w dół do 1,2 fw pod oczami, ciemne piksele daleko od środka (poza twarzą i szyją)
+    hang, hl = 0, 0.0
+    rows_h = range(int(y_eye + 0.45 * fw), min(H, int(y_eye + 1.25 * fw)))
+    for y in rows_h:
+        cl_ = sum(1 for x in range(int(fc - 0.9 * fw), int(fc - 0.5 * fw)) if 0 <= x < W and hairish(x, y))
+        cr_ = sum(1 for x in range(int(fc + 0.5 * fw), int(fc + 0.9 * fw)) if 0 <= x < W and hairish(x, y))
+        if cl_ > 0.06 * fw and cr_ > 0.06 * fw: hang += 1; hl = (y - y_eye) / fw
+    hangf = hang / max(1, len(rows_h))
+    # długie włosy muszą też być obok uszu (ciągną się od głowy); sama ciemna koszulka na barkach to nie włosy
+    ear = 0
+    for y in range(int(y_eye), int(y_eye + 0.3 * fw)):
+        e_l = sum(1 for x in range(int(fc - 0.8 * fw), int(fc - 0.48 * fw)) if 0 <= x < W and hairish(x, y))
+        e_r = sum(1 for x in range(int(fc + 0.48 * fw), int(fc + 0.8 * fw)) if 0 <= x < W and hairish(x, y))
+        if min(e_l, e_r) > 0.08 * fw: ear += 1
+    if ear < 0.12 * fw: hangf, hl = 0.0, 0.0
+    y_jaw = y_eye  # do rysowania stref
+    def zone(dy0, dy1, ax0, ax1):
+        n = d = 0
+        for y in range(int(y_eye + dy0 * fw), int(y_eye + dy1 * fw)):
+            for x in range(int(fc - ax1 * fw), int(fc + ax1 * fw) + 1):
+                if not (0 <= x < W and 0 <= y < H) or abs(x - fc) < ax0 * fw or not op(x, y): continue
+                n += 1; d += hairish(x, y)
+        return round(d / max(1, n), 2)
+    bd = [zone(0.33, 0.43, 0, 0.15), zone(0.6, 0.88, 0, 0.17), zone(0.5, 0.82, 0.15, 0.42), zone(0.2, 0.5, 0.31, 0.47)]
+    top_eye = (y_eye - top) / fw
+    vw = 0
+    for y in range(top, int(y_eye - 0.25 * fw)):
+        s_ = span(y)
+        if s_: vw = max(vw, (s_[1] - s_[0] + 1) / fw)
+    out = {"te": round(top_eye, 3), "vh": round(vh, 3), "vw": round(vw, 3), "kn": round(kn, 3), "hg": round(hl, 3), "hgf": round(hangf, 3), "bd": bd, "fw": fw}
+    if dbg: out["_"] = dict(top=top, y_s=y_s, fc=fc, y_eye=y_eye, sl=sl, adapt=adapt)
+    return out
+
+
 def enrich(sim):
     """Dopisuje sim["ppl"] = {id: {sk, hr, ht}} dla podającego, strzelców, obrońców i pozostałych zawodników na parkiecie
     (akcje nocy: także asystujący „pa” i w kontrze zawodnicy z „tr”: „o” stracił piłkę, „x” przechwycił / zebrał)."""
@@ -261,6 +418,9 @@ def enrich(sim):
                     png_ = _get((info.get(i) or {}).get("hs") or HS % i)
                     e["sk"], e["hr"] = looks(png_)
                     e["hs"], hb_ = hairstyle(png_)
+                    hp_, bd_ = hairprof(png_)
+                    if hp_:
+                        e["hp"], e["bd"] = hp_, bd_
                     if hb_:
                         e["hb"] = hb_
                     if e["hr"] == "":
@@ -278,7 +438,7 @@ def enrich(sim):
     for i in ids:
         e = dict(cache.get(i, {}))
         e.update({k: v for k, v in ovr.get(i, {}).items() if not k.startswith("_")})
-        e = {k: e[k] for k in ("sk", "hr", "ht", "hs", "hb") if k in e and e[k] is not None}
+        e = {k: e[k] for k in ("sk", "hr", "ht", "hs", "hb", "hp", "bd") if k in e and e[k] is not None}
         if e:
             ppl[i] = e
     sim["ppl"] = ppl

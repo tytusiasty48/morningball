@@ -140,7 +140,7 @@ export function init(box, D0, opts) {
     const tc = D.c, nf = D.jt || (lum(tc) > 0.6 ? "#0b0d12" : "#ffffff"), oc = D.co, onf = lum(oc) > 0.6 ? "#0b0d12" : "#ffffff";
     // etap 3: ciągłe ciała ze skórą na kościach (athlete.js); numer i nazwisko z danych ESPN
     // wygląd z danych (people.py): sk kolor skóry, hr włosy ("" = łysy), ht wzrost w calach → skala postaci
-    const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, hs: e.hs, hb: e.hb, id, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1}; };
+    const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, hs: e.hs, hb: e.hb, hp: e.hp, bd: e.bd, id, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1}; };
     // buty (akcje nocy): kolor umowny, stały dla zawodnika (ESPN go nie podaje) — biel, czerń, barwa drużyny i kilka popularnych
     const SHOES = [["#f4f4f4", "#f4f4f4"], ["#151515", "#151515"], ["#151515", "#f2f2f2"], ["#f4f4f4", "#151515"], [null, "#f2f2f2"], ["#c8102e", "#f2f2f2"],
       ["#8f959c", "#f2f2f2"], ["#f4f4f4", "#a8754a"], ["#1d428a", "#f2f2f2"], ["#e8e1cf", "#f2f2f2"], [null, "#151515"], ["#f4f4f4", "#f4f4f4"]];
@@ -151,7 +151,7 @@ export function init(box, D0, opts) {
       TOR: "Raptors", UTA: "Jazz", WAS: "Wizards"};
     const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
     const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col); return makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
-      name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, scale: lk.sc, shoe, sole}); };
+      name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, shoe, sole}); };
     const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
     for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
     /* akcje nocy (28.12): podający zmienia się z akcją (asystujący z ESPN), w kontrze dochodzą rywal, który stracił piłkę,
@@ -733,13 +733,18 @@ export function init(box, D0, opts) {
       return {pos: new Vector3(fx(pl, P.RX + 22), 24, fz(pl, P.RZ) * 0.65 + bw.z * 0.35), look: new Vector3(bw.x, 4, bw.z * 0.8 + fz(pl, P.RZ) * 0.2)};
     }
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
+    const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
     function figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
       o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); if (F.sc) o.scS = +F.sc.root.scale.x.toFixed(3);
       o.x = [...XT, ...XO].filter((f) => f.root.visible).map((f) => f.root.position.toArray().map((v) => +v.toFixed(2)));
       if (F.sc) { const q = new Quaternion(); F.sc.pelvis.getWorldQuaternion(q); const up = new Vector3(0, 1, 0).applyQuaternion(q), fw = new Vector3(0, 0, 1).applyQuaternion(F.sc.root.quaternion);
         o.lean = +up.dot(fw).toFixed(3); o.fw = fw.toArray().map((v) => +v.toFixed(2)); }
+      const hv = new Vector3(); // testy: głowy wszystkich widocznych postaci (pozycja, kierunek twarzy, nazwisko)
+      o.hd = figList().filter((f) => f.root.visible).map((f) => {
+        f.head.getWorldPosition(hv); const hq = new Quaternion(); f.head.getWorldQuaternion(hq); const fw = new Vector3(0, 0, 1).applyQuaternion(hq);
+        return [...hv.toArray().map((v) => +v.toFixed(2)), +fw.x.toFixed(2), +fw.z.toFixed(2), f.nm, +f.root.scale.x.toFixed(3)]; });
       return o; }
-    return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs};
+    return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs, figList};
   }
   /* — wspólne: rozmiar, kolejka ujęć (wstęp hali, akcja, powtórka), pętla, sterowanie — */
   function sizeRefl(w) {
@@ -765,7 +770,7 @@ export function init(box, D0, opts) {
     SEG.push({k: "live", g, i, r: k});
     if (REEL) SEG.push({k: "replay", g, i, r: k});
   });
-  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, pend = -1, curClk = null;
+  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, solo = null, pend = -1, curClk = null;
   const segPl = (s) => world(s.g).PL[s.i];
   const plT0 = (s) => { const t0 = segPl(s).t0; return t0 != null ? t0 : -0.25; };
   const segT0 = (s) => s.k === "replay" ? segPl(s).tR - 1.15 : (s.k === "live" ? plT0(s) - (si > 0 && SEG[si - 1].k === "intro" && SEG[si - 1].i === s.i ? 0.1 : 0) : plT0(s) - 0.1);
@@ -813,7 +818,10 @@ export function init(box, D0, opts) {
     const dm = t - pl.ev.make;
     CROWD.time.value = clock; CROWD.home.value = w.D.side === "h" ? 1 : 0;
     CROWD.cheer.value = dm > 0 ? Math.min(1, 0.35 + pl.I) * P.sm(dm / 0.25) * (1 - P.sm((dm - 1.3) / 0.9)) : 0;
+    const hid = []; // testy: zbliżenie jednej postaci (pozostałe chwilowo ukryte)
+    if (solo != null) for (const f of w.figList()) if (f.root.visible && f.nm !== solo) { f.root.visible = false; hid.push(f); }
     renderer.render(w.scene, camera);
+    for (const f of hid) f.root.visible = true;
   }
   function step(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
@@ -854,7 +862,7 @@ export function init(box, D0, opts) {
     get segs() { return SEG.map((s) => ({k: s.k, r: s.r, dur: segEnd(s)})); },
     go(r) { const j = SEG.findIndex((s) => s.r === r && !skip(s)); if (j >= 0) { enter(j); if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } },
     camera(m) { if (m) { CAM = m; if (skip(SEG[si])) enter(si + 1); camState.init = false; if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } return CAM; },
-    debugCam(pos, look) { dbg = pos ? [pos, look] : null; },
+    debugCam(pos, look, only) { dbg = pos ? [pos, look] : null; solo = pos && only != null ? only : null; },
     renderAt(i, t, dt) { si = liveSeg(i); const s = SEG[si]; st = 0; clock = i * 10 + t; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     renderReplay(i, t, dt) { const j = SEG.findIndex((s) => s.k === "replay" && s.r === i); if (j < 0) return; si = j; const s = SEG[si]; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     figs() { return world(SEG[si].g).figs(); }, // testy

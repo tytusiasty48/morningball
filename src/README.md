@@ -114,7 +114,9 @@ Pliki w `src/`:
   albo zebrał i kto stracił piłkę (miejsce i rodzaj straty z ESPN), rzut, czas, wynik, piątki. Umowne: tory, tempo, zwody, krycie.
   Silnik: `src/sim3d/plan2.js` (akcje solo i kontry), `main.js` (rolka: wiele hal, powtórki, kamery). Wygląd zawodników z pamięci
   `data/people.json` (wzrost, skóra, włosy, typ fryzury `hs`: s/c/a/l/b — liczone tutaj ze zdjęć ESPN, bo w chmurze zdjęcia są
-  niedostępne; nowi zawodnicy bez wpisu dostają krótkie włosy). Buty: kolor umowny, stały dla zawodnika.
+  niedostępne; nowi zawodnicy bez wpisu dostają krótkie włosy). Od 28.12 także `hp` (objętość fryzury nad czaszką, nadmiar szerokości,
+  długość opadających włosów pod oczami — w szerokościach twarzy) i `bd` (zarost w strefach: wąsy, broda, żuchwa, policzki, 0–1),
+  z sylwetki na zdjęciu (`people.hairprof`; same liczby, zdjęć nie zapisujemy). Twarz zostaje umowna. Buty: kolor umowny, stały dla zawodnika.
 - 🎬 Asysty na boisku (`sim`, wyłączone 28.12 — `ASIM_ON = False` w build.py; archiwum bez zmian): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
   strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
   Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.webp` (build.floor_jpeg_uri;
