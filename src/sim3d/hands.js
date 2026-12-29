@@ -1,0 +1,89 @@
+/* Dłonie nowego zawodnika (29.12): nadgarstek i skręt przedramienia w stronę piłki, dłoń na powierzchni piłki (dwustawowa kinematyka
+   odwrotna ręki, mała korekta pozy z nagrania), palce: luźno, na piłce, do rzutu, otwarte w obronie; obojczyk unosi się z ręką.
+   Wszystko umowne: nagrania ruchu nie mają palców. Kąty w układzie dłoni: skręt wokół przedramienia, zgięcie w stronę wnętrza dłoni. */
+import {Quaternion, Vector3} from "three";
+const Y = new Vector3(0, -1, 0), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), qS = new Quaternion(), qE = new Quaternion(), qP = new Quaternion();
+const S = new Vector3(), E = new Vector3(), W = new Vector3(), T = new Vector3(), a1 = new Vector3(), b1 = new Vector3(), c1 = new Vector3(), n1 = new Vector3(), ax = new Vector3(), pol = new Vector3(), u = new Vector3();
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+/* przejścia między ruchami bez przeskoków: gdy ręka albo tułów zmienia kąt szybciej niż ~600°/s (nagła zmiana pozy), różnica zostaje
+   dodana jako poprawka i łagodnie wygasa w 0,2–0,4 s; przy zwykłym ruchu nic nie zmienia (bez opóźnienia) */
+const SOFT = [["spine", 5.2], ["shL", 10.5], ["elL", 10.5], ["shR", 10.5], ["elR", 10.5]];
+export function soften(f, cont, dt, quiet) { // quiet: nagranie rzutu, bez nowych poprawek (trwające wygasają)
+  const st = f.sf || (f.sf = {}), bn = {spine: f.spine, shL: f.arms.L.sh, elL: f.arms.L.el, shR: f.arms.R.sh, elR: f.arms.R.el};
+  for (const [k, v] of SOFT) {
+    const q = bn[k].quaternion, e = st[k] || (st[k] = {t: new Quaternion(), o: new Quaternion(), d: new Quaternion(), on: false, u: 0, T: 0.3});
+    if (!cont) { e.t.copy(q); e.o.copy(q); e.d.identity(); e.on = false; continue; }
+    if (!quiet && e.t.angleTo(q) > v * dt + 0.03) { e.d.copy(e.o).multiply(q3.copy(q).invert()); e.on = true; e.u = 0; e.T = 0.2 + 0.07 * e.d.angleTo(q1.identity()); } // skok celu: zapamiętaj różnicę
+    e.t.copy(q);
+    if (e.on) { e.u += dt / e.T; if (e.u >= 1) e.on = false; else q.premultiply(q1.identity().slerp(e.d, 1 - sm(e.u))); }
+    e.o.copy(q);
+  }
+}
+
+export function reset(f) { for (const L of ["L", "R"]) { const h = f.hand[L]; h.hd.quaternion.identity(); h.tw.quaternion.identity(); } }
+/* punkt wnętrza dłoni w świecie (po updateMatrixWorld) */
+export const palm = (f, L, out) => out.copy(f.hand[L].pc).applyMatrix4(f.hand[L].hd.matrixWorld);
+
+function setWrist(h, al, be) { // al: skręt przedramienia (rad), be: zgięcie nadgarstka (+ do wnętrza dłoni)
+  q1.setFromAxisAngle(Y, al); n1.copy(h.n0).applyQuaternion(q1); ax.crossVectors(Y, n1).normalize(); q2.setFromAxisAngle(ax, be);
+  h.hd.quaternion.copy(q2).multiply(q1); h.tw.quaternion.setFromAxisAngle(Y, al * 0.5);
+}
+/* kąty, przy których wnętrze dłoni patrzy w kierunku nd (świat); qe: orientacja przedramienia w świecie */
+function angles(h, qe, nd, prev) {
+  c1.copy(nd).applyQuaternion(qP.copy(qe).invert()); // kierunek w układzie przedramienia
+  const yy = c1.dot(Y); a1.copy(c1).addScaledVector(Y, -yy); const m = a1.length();
+  let al = prev;
+  if (m > 0.12) { a1.multiplyScalar(1 / m); al = Math.atan2(b1.crossVectors(h.n0, a1).dot(Y), h.n0.dot(a1)); while (al - prev > Math.PI) al -= 2 * Math.PI; while (al - prev < -Math.PI) al += 2 * Math.PI; if (m < 0.35) al = prev + (al - prev) * (m - 0.12) / 0.23; }
+  // zakres jak u człowieka (z udziałem barku): nawracanie do ~130°, odwracanie do ~115° od pozycji „kciuk do przodu”
+  const pr = h.s, lo = pr > 0 ? -2.0 : -2.3, hi = pr > 0 ? 2.3 : 2.0;
+  while (al > Math.PI) al -= 2 * Math.PI; while (al < -Math.PI) al += 2 * Math.PI; if (Math.abs(al) > 2.55 && prev * al < 0) al += al > 0 ? -2 * Math.PI : 2 * Math.PI; al = clamp(al, lo, hi);
+  q3.setFromAxisAngle(Y, al); n1.copy(h.n0).applyQuaternion(q3);
+  return [al, clamp(Math.atan2(-yy, c1.dot(n1)), -1.25, 1.35)];
+}
+/* ręka: o = {nd: kierunek wnętrza dłoni (świat), w: waga 0–1, flex: dodatkowe zgięcie, P: dłoń teraz, T: cel dłoni (świat), wt: waga celu, cont, dt} */
+export function solve(f, L, o) {
+  const h = f.hand[L], s = f.root.scale.x; if (!h.n0) h.n0 = h.n.clone();
+  const w = o.nd ? o.w : 0, kk = o.cont ? 1 - Math.exp(-o.dt / (o.fast ? 0.05 : 0.13)) : 1;
+  h.el.getWorldQuaternion(qE); let A = [0, 0]; if (w > 0) A = angles(h, qE, o.nd, h.al || 0);
+  const al0 = A[0] * w, be0 = A[1] * w + (o.flex || 0); const lim = o.cont ? 12 * o.dt : 9; // nadgarstek najwyżej ~700°/s
+  h.al = (h.al || 0) + clamp((al0 - (h.al || 0)) * kk, -lim, lim); h.be = (h.be || 0) + clamp((be0 - (h.be || 0)) * kk, -lim, lim);
+  setWrist(h, h.al, h.be);
+  // sięgnięcie i puszczenie piłki trwa ~0,15 s: waga i przesunięcie dłoni (o.P: dłoń z nagrania) zmieniają się z ograniczoną szybkością
+  const wT = o.T ? o.wt : 0, wt = h.wr = o.cont ? (h.wr || 0) + clamp(wT - (h.wr || 0), -o.dt / 0.18, o.dt / 0.13) : wT, dv = h.dv || (h.dv = new Vector3());
+  if (wT > 0) u.subVectors(o.T, o.P); else u.set(0, 0, 0);
+  u.sub(dv); const mx = (wT > 0.5 ? 18 : 11) * o.dt, ul = u.length(); if (o.cont && ul > mx) u.multiplyScalar(mx / ul); dv.add(u);
+  if (!(wt > 0.001)) return;
+  h.sh.getWorldQuaternion(qS); S.setFromMatrixPosition(h.sh.matrixWorld); E.setFromMatrixPosition(h.el.matrixWorld); W.setFromMatrixPosition(h.hd.matrixWorld); h.sp.getWorldQuaternion(qP);
+  const qSp = q3.copy(qP).invert().clone(), la = a1.subVectors(E, S).length(), lb = b1.subVectors(W, E).length();
+  for (let it = 0; it < 2; it++) {
+    T.copy(h.pc).multiplyScalar(s).applyQuaternion(h.hd.quaternion).applyQuaternion(qE); T.negate().add(o.P).add(dv); if (wt < 1) T.lerpVectors(W, T, sm(wt)); // cel nadgarstka
+    u.subVectors(T, S); let d = u.length(); u.multiplyScalar(1 / Math.max(1e-6, d)); d = clamp(d, Math.abs(la - lb) + 0.02, la + lb - 0.004);
+    a1.subVectors(E, S); pol.copy(a1).addScaledVector(u, -a1.dot(u)); if (pol.length() < 0.03) pol.set(0, -1, 0).addScaledVector(u, u.y); pol.normalize();
+    const ca = clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    b1.copy(S).addScaledVector(u, la * ca).addScaledVector(pol, la * sa); // nowy łokieć
+    c1.subVectors(b1, S).normalize(); a1.normalize(); q1.setFromUnitVectors(a1, c1); n1.subVectors(W, E).applyQuaternion(q1).normalize(); qS.premultiply(q1);
+    c1.copy(S).addScaledVector(u, d).sub(b1).normalize(); q2.setFromUnitVectors(n1, c1); qE.premultiply(q1).premultiply(q2);
+    E.copy(b1); W.copy(S).addScaledVector(u, d);
+    if (w > 0 && it === 0 && !o.cont) { A = angles(h, qE, o.nd, h.al); h.al = A[0] * w; h.be = A[1] * w + (o.flex || 0); }
+    setWrist(h, h.al, h.be);
+  }
+  h.sh.quaternion.copy(qSp).multiply(qS); h.el.quaternion.copy(qP.copy(qS).invert()).multiply(qE);
+}
+/* palce: c zgięcie (0 wyprostowane, 1 pięść), sp rozstaw, th kciuk (0 luźno, 1 odwiedziony na piłce) */
+const EXT = [-0.10, -0.16, -0.10], FL = [1.25, 1.55, 0.95], SPR = [0, 0.17, 0.04, -0.09, -0.24], XA = new Vector3(1, 0, 0), ZA = new Vector3(0, 0, 1);
+export function fingers(f, L, c, sp, th, cont, dt) {
+  const h = f.hand[L], k = cont && h.fc ? 1 - Math.exp(-dt / 0.07) : 1, g = h.fc || (h.fc = [c, sp, th]);
+  g[0] += (c - g[0]) * k; g[1] += (sp - g[1]) * k; g[2] += (th - g[2]) * k;
+  if (h.fl && Math.abs(h.fl[0] - g[0]) + Math.abs(h.fl[1] - g[1]) + Math.abs(h.fl[2] - g[2]) < 0.004) return; h.fl = [g[0], g[1], g[2]];
+  h.f.forEach((F, i) => F.forEach((j, m) => {
+    let x, z = 0;
+    if (i === 0) { x = m === 0 ? 0.25 * g[0] - 0.18 * g[2] : m === 1 ? 0.55 * g[0] - 0.05 * g[2] : 0.8 * g[0] - 0.1 * g[2]; if (m === 0) z = -h.s * 0.38 * g[2]; }
+    else { x = EXT[m] + FL[m] * g[0] * (0.92 + 0.05 * i); if (m === 0) z = -h.s * SPR[i] * g[1]; }
+    q1.setFromAxisAngle(ZA, z); q2.setFromAxisAngle(XA, x); j.b.quaternion.copy(j.q0).multiply(q1).multiply(q2);
+  }));
+}
+/* obojczyk (tylko skóra barku, stawy bez zmian): unosi się, gdy ręka idzie powyżej barku */
+export function clavicle(f) {
+  for (const L of ["L", "R"]) { const h = f.hand[L]; a1.copy(Y).applyQuaternion(h.sh.quaternion); const e = Math.acos(clamp(-a1.y, -1, 1)); h.cl.quaternion.setFromAxisAngle(ZA, h.s * 0.36 * sm((e - 0.9) / 1.9)); }
+}

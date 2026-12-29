@@ -10,6 +10,8 @@ import * as P from "./plan.js";
 import * as P2 from "./plan2.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeAthlete} from "./athlete.js";
+import {makePlayer, build} from "./athlete2.js";
+import * as H from "./hands.js";
 import {CLIPS, sample, mix, put, pose0, mirror, copyPose} from "./mocap.js";
 const DUNK_H0 = 9.1; // wysokość piłki w dłoniach przy wsadzie (skala 1, bez dodatkowego skoku), zmierzona w teście 26.12
 import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
@@ -140,7 +142,7 @@ export function init(box, D0, opts) {
     const tc = D.c, nf = D.jt || (lum(tc) > 0.6 ? "#0b0d12" : "#ffffff"), oc = D.co, onf = lum(oc) > 0.6 ? "#0b0d12" : "#ffffff";
     // etap 3: ciągłe ciała ze skórą na kościach (athlete.js); numer i nazwisko z danych ESPN
     // wygląd z danych (people.py): sk kolor skóry, hr włosy ("" = łysy), ht wzrost w calach → skala postaci
-    const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, hs: e.hs, hb: e.hb, hp: e.hp, bd: e.bd, id, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1}; };
+    const PP = D.ppl || {}, look = (id, dsk) => { const e = PP[id] || {}; return {sk: e.sk || dsk, hr: e.hr, hs: e.hs, hb: e.hb, hp: e.hp, bd: e.bd, id, sc: e.ht ? Math.min(1.14, Math.max(0.92, e.ht / 76.5)) : 1, b: build(e.ht, e.wt)}; };
     // buty (akcje nocy): kolor umowny, stały dla zawodnika (ESPN go nie podaje) — biel, czerń, barwa drużyny i kilka popularnych
     const SHOES = [["#f4f4f4", "#f4f4f4"], ["#151515", "#151515"], ["#151515", "#f2f2f2"], ["#f4f4f4", "#151515"], [null, "#f2f2f2"], ["#c8102e", "#f2f2f2"],
       ["#8f959c", "#f2f2f2"], ["#f4f4f4", "#a8754a"], ["#1d428a", "#f2f2f2"], ["#e8e1cf", "#f2f2f2"], [null, "#151515"], ["#f4f4f4", "#f4f4f4"]];
@@ -150,8 +152,8 @@ export function init(box, D0, opts) {
       NOP: "Pelicans", NYK: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Trail Blazers", SAC: "Kings", SAS: "Spurs",
       TOR: "Raptors", UTA: "Jazz", WAS: "Wizards"};
     const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
-    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col); return makeAthlete({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
-      name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, shoe, sole}); };
+    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col); return makePlayer({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+      name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, build: lk.b, shoe, sole}); };
     const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
     for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
     /* akcje nocy (28.12): podający zmienia się z akcją (asystujący z ESPN), w kontrze dochodzą rywal, który stracił piłkę,
@@ -370,7 +372,7 @@ export function init(box, D0, opts) {
     const fx = (pl, x) => (pl.left ? 94 - x : x), fz = (pl, z) => (pl.left ? 50 - z : z);
     let faceMax = 1e9, pl0 = null, lastT = 0; // 29.12: obrót najwyżej ~9 rad/s (wcześniej obrońca potrafił obrócić się o 180° w kilka klatek, stopy wirowały)
     function face(f, dx, dz, k) { if (Math.hypot(dx, dz) < 1e-4) return; const y = Math.atan2(dx, dz); let d = y - f.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      f.yaw += Math.max(-faceMax, Math.min(faceMax, d * (k == null ? 1 : k))); f.root.rotation.y = f.yaw; }
+      f.yaw += Math.max(-faceMax, Math.min(faceMax, d * (k == null || faceMax > 1e8 ? 1 : k))); f.root.rotation.y = f.yaw; }
     function place(f, pl, q, y) { f.root.position.set(fx(pl, q.x), y || 0, fz(pl, q.z)); }
     function gait(tr, t) { const a = tr.at(t - 0.05), b = tr.at(t + 0.05), v = Math.hypot(b.x - a.x, b.z - a.z) / 0.1; return {a: Math.min(1, v / 14), v, dx: b.x - a.x, dz: b.z - a.z}; }
     function setNum(n, name, id) {
@@ -433,7 +435,7 @@ export function init(box, D0, opts) {
         const cwT = cross ? 1 : 0; m.cw = m.cw == null ? cwT : m.cw + Math.max(-curDt / 0.25, Math.min(curDt / 0.25, cwT - m.cw)); // crossovery ↔ kozioł w marszu: 0,25 s przejścia
         const cw = P.sm(m.cw), c = cw >= 0.5 ? CLIPS.cross : CLIPS.dribble;
         m.dr_cross = (m.dr_cross || 0) + curDt; m.dr_dribble = (m.dr_dribble || 0) + curDt * Math.max(1, Math.min(2.0, v / CLIPS.dribble.speed));
-        m.drc = rd >= 0.5 ? null : c; m.drt = m["dr_" + c.name];
+        m.drn = c.name;
         const one = (out, h) => { // klatka górnej części ciała: kozioł albo crossover (płynne przejście), lewą ręką w lustrze
           sample(CLIPS.dribble, m.dr_dribble, out); if (cw > 0) mix(out, sample(CLIPS.cross, m.dr_cross, MC.e), cw); if (h === "L") mirror(out); return out; };
         const up = one(MC.a, m.hand);
@@ -452,17 +454,28 @@ export function init(box, D0, opts) {
     const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), vH = new Vector3(), vT = new Vector3(), vT2 = new Vector3(), vS = new Vector3(), PALM = new Vector3(0, -0.32, 0.07);
     const qLean = new Quaternion(), XAX = new Vector3(1, 0, 0);
     const bPrev = new Vector3(), bVel = new Vector3(), bAx = new Vector3();
-    const palm = (f, side, out) => out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
+    const palm = (f, side, out) => f.hand ? H.palm(f, side, out) : out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
+    const drp = (f) => f.hand ? 0.415 : 0.42 * f.root.scale.x; // środek piłki pod dłonią (nowy zawodnik: promień piłki, dłoń na jej powierzchni)
+    /* środek piłki w dłoniach: między dłońmi; gdy ręce z nagrania są jeszcze rozrzucone przy ciele (ostatni kozioł przed wejściem), piłka czeka przed
+       biodrami, a dłonie do niej sięgają; w końcówce lay-upu i rzutu (oneW) leży na prawej dłoni, bo lewa już ją puściła */
+    let oneW = 0; const spW = new Vector3(), vA = new Vector3(), cpt = new Vector3(); // cpt: punkt złapania podania
     function handBall(f, out) {
       f.root.updateMatrixWorld(true); palm(f, "L", v1); palm(f, "R", v2);
-      out.addVectors(v1, v2).multiplyScalar(0.5); out.x += Math.sin(f.yaw) * 0.12; out.z += Math.cos(f.yaw) * 0.12;
+      const sy = Math.sin(f.yaw), cy = Math.cos(f.yaw), sep = v1.distanceTo(v2);
+      out.addVectors(v1, v2).multiplyScalar(0.5); out.x += sy * 0.12; out.z += cy * 0.12;
+      if (sep > 1.2) {
+        f.spine.getWorldPosition(spW); const s_ = f.root.scale.x, fw = (out.x - spW.x) * sy + (out.z - spW.z) * cy, k = P.sm((sep - 1.2) / 0.8) * (1 - P.sm((fw - 1.2) / 0.5)) * (1 - P.sm((out.y - spW.y - 0.7 * s_) / (0.8 * s_))) * (f === F.sc ? 1 - oneW : 1); // tylko ręce nisko
+        if (k > 0) { const sd = (f.mo && f.mo.hand === "L" ? 0.2 : -0.2) * s_; vA.set(spW.x + sy * 1.4 * s_ + cy * sd, spW.y - 0.05 * s_, spW.z + cy * 1.4 * s_ - sy * sd); out.lerp(vA, k); }
+      }
+      if (f === F.sc && oneW > 0) out.lerp(vA.set(v2.x + sy * 0.2, v2.y + 0.36, v2.z + cy * 0.2), oneW);
+      if (window.__hb) window.__hb.push([sep, out.toArray().map((x) => +x.toFixed(2)), [+f.yaw.toFixed(2), ...f.root.position.toArray().map((x) => +x.toFixed(2)), +oneW.toFixed(2)], f.nm]);
       return out;
     }
     /* kozioł z nagrania: zdarzenia [złapanie, ręka 0 L / 1 P, wypuszczenie]; w dłoni piłka pod dłonią, w locie od dłoni,
        która puściła, przez parkiet do dłoni, która łapie (przy crossoverze do drugiej ręki) */
     function dribBall(f, clip, ct, out) {
       f.root.updateMatrixWorld(true);
-      const E = clip.ev.drib, d = clip.dur, x = ((ct % d) + d) % d, n = E.length, s = f.root.scale.x, drop = 0.42 * s;
+      const E = clip.ev.drib, d = clip.dur, x = ((ct % d) + d) % d, n = E.length, drop = drp(f);
       const fx_ = Math.sin(f.yaw) * 0.12, fz_ = Math.cos(f.yaw) * 0.12;
       let i = -1; for (let k = 0; k < n; k++) if (x >= E[k][0]) i = k;
       let r0, h0, c1, h1;
@@ -480,7 +493,7 @@ export function init(box, D0, opts) {
     const qA = new Quaternion(), eA = new Euler();
     function runArm(f, w) {
       const m = f.mo; if (!m || !(m.rd > 0) || !(w > 0)) return;
-      const bp = Math.pow(Math.sin(Math.PI * (m.rcyc || 0)), 2); m.rbp = bp;
+      const ph = Math.PI * ((m.rcyc || 0) - (m.rc0 || 0)), bp = Math.pow(Math.sin(ph), 2); m.rbp = 1 - Math.abs(Math.cos(ph)); // ręka płynnie, piłka z ostrym odbiciem od parkietu
       const arm = (hd, k) => { if (k <= 0) return; const sg = hd === "L" ? -1 : 1; eA.set(-0.68 + 0.36 * bp, 0, -0.3 * sg); qA.setFromEuler(eA); f.arms[hd].sh.quaternion.slerp(qA, k);
         eA.set(-1.0 + 0.62 * bp, 0, 0); qA.setFromEuler(eA); f.arms[hd].el.quaternion.slerp(qA, k); };
       const hu = m.hu != null ? P.sm(m.hu) : 1, h = m.hand || "R";
@@ -489,12 +502,60 @@ export function init(box, D0, opts) {
     function dribBallRun(f, out) {
       f.root.updateMatrixWorld(true); palm(f, f.mo.hand || "R", v2);
       const bp = f.mo.rbp || 0, lead = 0.2 + 1.15 * bp;
-      return out.set(v2.x + Math.sin(f.yaw) * lead, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * lead);
+      return out.set(v2.x + Math.sin(f.yaw) * lead, 0.4 + Math.max(0, v2.y - drp(f) - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * lead);
+    }
+    /* skąd piłka bierze rytm kozła: nagranie w marszu, nagranie crossoverów w miejscu albo krok w biegu. Zmiana rytmu (i początek kozła)
+       tylko z piłką w dłoni, a nowy rytm zaczyna się od piłki w dłoni; bez tego piłka przeskakiwała z ręki na parkiet */
+    const IN_HAND = {dribble: 0.2, cross: 0.6};
+    function dribSrc(f, sg, cont) {
+      const m = f.mo || (f.mo = {}), want = m.rd >= 0.5 ? "run" : (m.drn || "dribble"), hand0 = () => { if (m.ds === "run") { m.rc0 = m.rcyc || 0; m.rbp = 0; } else m["dr_" + m.ds] = IN_HAND[m.ds]; };
+      if (m.dsg !== sg || !cont || !m.ds) { const st = cont && m.dsg !== sg; m.dsg = sg; m.ds = want; m.dw = 0; if (st) hand0(); }
+      else if (want !== m.ds) { m.dw = (m.dw || 0) + curDt; if (m.bn || m.dw > 0.6) { m.ds = want; m.dw = 0; hand0(); } }
+      else m.dw = 0;
+      if (m.he) { m.he = false; hand0(); } // po zmianie ręki piłka jest w nowej dłoni
+      return m.ds;
     }
     function dribBallBp(f, bp, out) { // kozioł z rytmem z planu pod dłonią kozłującą (bp 0: piłka w dłoni, 1: przy parkiecie)
       f.root.updateMatrixWorld(true); palm(f, (f.mo && f.mo.hand) || "R", v2);
-      out.set(v2.x + Math.sin(f.yaw) * 0.12, 0.4 + Math.max(0, v2.y - 0.42 * f.root.scale.x - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * 0.12);
+      out.set(v2.x + Math.sin(f.yaw) * 0.12, 0.4 + Math.max(0, v2.y - drp(f) - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * 0.12);
       return out;
+    }
+    /* dłonie nowego zawodnika (29.12): kto trzyma albo kozłuje, ma dłonie na powierzchni piłki; podający i odbierający prowadzą ją dłońmi,
+       po rzucie nadgarstek opada; w obronie dłonie otwarte, w biegu luźno zaciśnięte. Umowne (nagrania ruchu nie mają palców). */
+    const hN = new Vector3(), hT = new Vector3(), hP = new Vector3(), hD = new Vector3(), BR = 0.41;
+    function dlonie(pl, t, c) {
+      const sg = c.sg, B = ball.position, dt = curDt, sm_ = P.sm;
+      for (const f of figList()) {
+        if (!f.hand || !f.root.visible) continue;
+        f.root.updateMatrixWorld(true);
+        const m = f.mo || (f.mo = {}), v = m.vw ? Math.hypot(m.vw[0], m.vw[1]) : 0, sy = Math.sin(f.yaw), cy = Math.cos(f.yaw), shot = f === c.fsc;
+        const slam = shot && c.dunk && pl.dkT && t > pl.tR - 0.45 && t <= pl.tR + 0.06, hold = (sg.k === "hold" && c.FIG[sg.w] === f) || slam, drib = sg.k === "drib" && c.FIG[sg.w] === f;
+        const gives = (sg.pass || sg.poke) && (c.FIG[sg.p.w] || F.pa) === f, takes = (sg.pass || sg.poke) && (c.FIG[(sg.q && sg.q.w) || "S"] || c.fsc) === f && !slam;
+        for (const L of ["L", "R"]) {
+          palm(f, L, hP); hN.subVectors(B, hP); const D = Math.max(1e-4, hN.length()); hN.multiplyScalar(1 / D);
+          const o = {nd: hN, w: 0, flex: 0, P: hP, T: null, wt: 0, cont: c.cont, dt, fast: false}, near = 1 - sm_((D - 0.5) / 0.4); o.fast = near > 0.2;
+          let cu = 0.2 + 0.34 * sm_((v - 7) / 7), sp = 0.1, th = 0.15;
+          const grab = (k) => { hT.copy(B).addScaledVector(hN, -BR); o.T = hT; o.wt = k; }; // dłoń na powierzchni piłki po swojej stronie
+          const reach = (1 - sm_((D - 2.2) / 0.8)) * (shot && L === "L" ? 1 - oneW : 1); // dłoń w zasięgu piłki trzymanej albo zbieranej
+          if (hold && reach > 0) { o.w = reach; grab(reach); o.fast = near > 0.2; cu += (0.24 - cu) * reach; sp = 0.9 * reach; th = reach; }
+          else if (drib) { // dłoń nad piłką patrzy w dół także wtedy, gdy piłka jest przy parkiecie
+            const over = (1 - sm_((Math.hypot(B.x - hP.x, B.z - hP.z) - 0.45) / 0.6)) * (B.y < hP.y + 0.05 ? 1 : 0), gk = c.gw * reach, k = Math.max(near, over, gk);
+            if (k > 0) { o.w = k; hT.copy(B).addScaledVector(hN, -BR).lerp(hP, 1 - Math.max(near, gk)); o.T = hT; o.wt = k; cu += (0.12 + 0.1 * Math.max(near, gk) - cu) * k; sp = 0.8 * k; th = 0.8 * k; }
+          } else if (gives && t - sg.a < 0.4) { const k = 1 - sm_((t - sg.a - 0.14) / 0.24); if (D > 0.6 && c.cont && bVel.lengthSq() > 1e-4) hN.copy(bVel).normalize(); o.fast = true; // po wypuszczeniu dłonie w stronę podania
+            o.w = k; if (near > 0) grab(near * k); cu += (0.1 - cu) * k; sp = 0.7 * k; th = 0.6 * k; }
+          else if (takes && sg.b - t < 0.5) { const k = sm_((0.5 - (sg.b - t)) / 0.28), kc = cpt.on ? sm_((0.34 - (sg.b - t)) / 0.24) : 0; o.w = k;
+            if (kc > 0) { hD.subVectors(cpt, hP); const dc = hD.length(); if (dc > 0.05) hD.multiplyScalar(1 / dc); hT.copy(cpt).addScaledVector(hD, -BR); o.T = hT; o.wt = kc; } else if (reach > 0) grab(reach * k); // dłonie schodzą się tam, gdzie doleci piłka
+            cu += (0.1 - cu) * k; sp = 0.8 * k; th = 0.8 * k; }
+          else if (shot && t >= pl.tR - 0.02 && t < pl.ev.make + 0.8) {
+            if (c.rimF || L === "L") { const k = (1 - sm_((t - pl.tR - 0.12) / 0.25)) * (L === "R" || D < 1.2 ? 1 : 0); o.w = k; if (near > 0) grab(near * k); cu += (0.14 - cu) * k; sp = 0.5 * k; }
+            else { const k = 1 - sm_((t - pl.ev.make - 0.2) / 0.45), k0 = sm_((t - pl.tR) / 0.09); hD.set(sy * 0.5, -0.86, cy * 0.5); hN.lerp(hD, k0).normalize(); o.w = k; o.fast = t < pl.tR + 0.2; cu += (0.16 - cu) * k; sp = 0.35 * k; } // „łabędzia szyja”
+          } else if (m.df === frameNo) { // obrona: dłonie przodem do rywala, palce szeroko
+            const k = 0.65; hD.set(sy, 0.12, cy); hN.lerp(hD, sm_((D - 0.8) / 1.0)).normalize(); o.w = k; cu = 0.05; sp = 0.75; th = 0.5;
+          } else if (D < 1.4) { o.w = 0.7 * (1 - sm_((D - 0.8) / 0.6)); cu = 0.15; sp = 0.5; }
+          H.solve(f, L, o); H.fingers(f, L, cu, sp, th, c.cont, dt);
+        }
+        H.clavicle(f);
+      }
     }
     function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
       let r = Math.atan2(tp.x - f.root.position.x, tp.z - f.root.position.z) - f.yaw;
@@ -506,6 +567,7 @@ export function init(box, D0, opts) {
        z piłką obrót w stronę ataku i podanie otwierające, potem bieg do przodu bez piłki */
     const setV = (f, pl, g) => { const sg = pl.left ? -1 : 1; (f.mo || (f.mo = {})).vw = [sg * g.dx * 10, sg * g.dz * 10]; }; // gait: przesunięcie w 0,1 s (plan)
     function defLegs(f, g, ck, pl) { // obrońca: w bok krok odstawno-dostawny, w przód/tył marsz i bieg (nogi z ruchu); tułów z postawy, w biegu z biegu
+      if (g.v < 8) f.mo ? (f.mo.df = frameNo) : (f.mo = {df: frameNo}); // postawa obronna: otwarte dłonie
       setV(f, pl, g); const lz = loco(f, g.v, false); if (!lz) return;
       const wl = P.sm((g.v - 0.9) / 1.2), wu = P.sm((g.v - 7) / 3);
       put(f, lz, wu * (1 - ck), wu * (1 - ck), wl);
@@ -530,8 +592,8 @@ export function init(box, D0, opts) {
         if (want == null && Math.abs(m.tr || 0) > 0.9) want = m.tr > 0 ? "L" : "R";
       } else { m.hd0 = null; m.tr = 0; }
       if (want == null) want = m.hand;
-      if (want !== m.hand && !(m.hu < 1)) { m.wt = (m.wt || 0) + curDt; if (m.wt > 0.22) { m.hx = m.hand; m.hand = want; m.hu = 0; m.wt = 0; } } else m.wt = 0;
-      if (m.hu != null && m.hu < 1) m.hu = Math.min(1, m.hu + curDt / 0.32);
+      if (want !== m.hand && !(m.hu < 1)) { m.wt = (m.wt || 0) + curDt; if (m.wt > 0.22 && (m.bn || m.wt > 0.9)) { m.hx = m.hand; m.hand = want; m.hu = 0; m.wt = 0; } } else m.wt = 0;
+      if (m.hu != null && m.hu < 1) { m.hu = Math.min(1, m.hu + curDt / 0.32); if (m.hu >= 1) m.he = true; }
     }
     const qL = new Quaternion(), eL = new Euler();
     function leanTo(f, c) { // kontakt (przepychanie): bark w stronę rywala, lekko do przodu
@@ -594,6 +656,7 @@ export function init(box, D0, opts) {
       const cont = pl._lt != null && t > pl._lt && t - pl._lt < 0.25; pl._lt = t; faceMax = cont ? curDt * 9 : 1e9; pl0 = pl; lastT = t; // ciągłe odtwarzanie: obrót z limitem
       setNum(p.j || "", p.n, p.id); setDef(p.dd); setExtra(p); setRole(p, pl);
       if (pl.solo) F.dp.root.visible = false;
+      for (const f of figList()) if (f.hand) H.reset(f); // dłonie od pozycji neutralnej (ustawia je dlonie() na końcu)
       const S_ = simSec(pl), sgW = pl.left ? -1 : 1, wq = (q) => q && {x: fx(pl, q.x), z: fz(pl, q.z)};
       const cW = (c) => c && {s: c.s, x: sgW * c.x, z: sgW * c.z};
       // kontra: zanim podający / strzelec przejmie piłkę albo ruszy do przodu (pozy z preT)
@@ -631,6 +694,7 @@ export function init(box, D0, opts) {
         // wsad: rozbieg, wybicie, lot i lądowanie z nagrania (nogi, biodra, tułów); ręce przy obręczy z pozy wsadu
         if (dunk) armW = P.sm((t - (pl.tR - (pl.lob && pl.dkT ? 0.38 : 0.22))) / 0.16) * (1 - P.sm((t - (pl.tR + 0.2)) / 0.25));
       }
+      oneW = shotClip && !dunk ? P.sm((t - (pl.tR - (p.f === "j" ? 0.1 : 0.2))) / 0.1) : 0; // lewa dłoń schodzi z piłki tuż przed wypuszczeniem
       // wsad: plan daje kształt skoku (1 = szczyt), wysokość tak, by piłka w dłoniach była nad obręczą (niżsi skaczą wyżej)
       let jy = dunk ? jy0 * Math.max(0.3, Math.min(3, (pl.dkT ? 11.0 : 10.55) - fsc.root.scale.x * DUNK_H0)) : jy0 * (1 - shotW);
       if (p.m === "step") { const u = (t - (pl.tC + 0.31)) / 0.22; if (u > 0 && u < 1) jy += 0.5 * 4 * u * (1 - u); } // step-back: odskok od obrońcy
@@ -649,7 +713,7 @@ export function init(box, D0, opts) {
       } else face(fsc, (pl.left ? -1 : 1) * toR.x, (pl.left ? -1 : 1) * toR.z, 0.3);
       let ws;
       const lobD = dunk && pl.lob && pl.dkT && t > pl.tR - 0.42 && t < pl.tR; // alley-oop wsadem: w locie ręce w górę po podanie
-      if (lobD) { const u = P.sm((t - (pl.tR - 0.42)) / 0.2); ws = [[POSE.hold, 1 - u], [POSE.dunk, u]]; }
+      if (lobD) { const u = P.sm((t - (pl.tR - 0.42)) / 0.2); ws = [[POSE.stand, 1 - u], [POSE.dunk, u]]; }
       else if (t < pl.tC - 0.15) ws = [[POSE.stand, 1]];
       else if (t < pl.tR) ws = dunk && t > pl.tR - 0.24 ? [[POSE.dunk, 1]] : [[POSE.hold, 1]];
       else if (rimF) { const u = P.sm((t - pl.tR - 0.02) / 0.14); ws = dunk ? [[POSE.dunk, 1 - u], [POSE.slam, u]] : [[POSE.layup, 1]]; }
@@ -665,7 +729,7 @@ export function init(box, D0, opts) {
         if (scDrib) { handCtl(fsc, wq(simAt(S_, 0, t))); put(fsc, loco(fsc, gsc.v, true, pl.solo && pl.tAt != null && t < pl.tAt), 1 - shotW); runArm(fsc, 1 - shotW); } // solo: zmiany ręki w miejscu
         else if (!airborne) { const lz = loco(fsc, gsc.v, false); if (lz) put(fsc, lz, (1 - shotW) * P.sm((gsc.v - 1.2) / 1.5), (1 - shotW) * P.sm((gsc.v - 1.2) / 1.5) * (t < pl.tC - 0.1 ? 1 : 0), (1 - shotW) * P.sm((gsc.v - 1.2) / 1.5)); } // z piłką w dłoniach: nogi z biegu, ręce trzymają
       }
-      if (shotW > 0) put(fsc, sample(shotClip, t - pl.tR + shotClip.ev.release, MC.b), shotW, dunk ? shotW * (1 - armW) : shotW);
+      if (shotW > 0) put(fsc, sample(shotClip, t - pl.tR + shotClip.ev.release, MC.b), shotW, dunk ? shotW * (1 - armW) * (pl.lob && pl.dkT ? 0.3 : 1) : shotW); // alley-oop: piłki jeszcze nie ma, więc dłonie nie składają się przy pasie
       if (p.f === "j" && (p.fl || "").indexOf("f") >= 0) { // rzut z odchylenia: w locie tułów odchylony od kosza, nogi wysunięte do przodu
         const lw = P.sm((t - (pl.tR - 0.3)) / 0.24) * (1 - P.sm((t - (pl.tR + 0.22)) / 0.26));
         if (lw > 0) fsc.pelvis.quaternion.premultiply(qLean.setFromAxisAngle(XAX, -0.32 * lw));
@@ -696,6 +760,7 @@ export function init(box, D0, opts) {
       }
       if (!atk) { leanTo(F.ds, cW(simCon(S_, 0, t))); if (!pl.solo) leanTo(F.dp, cW(simCon(S_, 1, t))); } // kontakt: przepychanie barkiem
       if (!airborne) leanTo(fsc, cW(simCon(S_, S_.nA, t)));
+      for (const f of [fpa, fsc, F.ds, F.dp, F.ob, F.xa]) if (f && f.hand && f.root.visible) H.soften(f, cont, curDt, f === fsc && shotW > 0.6 && t < pl.ev.make + 0.3); // przejścia rąk i tułowia bez przeskoków
       // piłka: z planu, z przesunięciem do ręki zależnym od kierunku zawodnika
       const FIG = {P: fpa, S: fsc, O: F.ob || fsc, X: F.xa || fsc};
       const hold = pl.B.find((s) => t >= s.a && t < s.b) || pl.B[pl.B.length - 1], who = FIG[hold.w] || fsc;
@@ -704,26 +769,31 @@ export function init(box, D0, opts) {
       const b = P.ballAt(pl, t, ho);
       ball.position.set(fx(pl, b[0]), b[1], fz(pl, b[2]));
       // piłka z dłoni (etap 3): kozioł z nagrania, złapanie i rzut między dłońmi, podanie i rzut płynnie od dłoni do toru z planu
-      const sg = hold;
+      const sg = hold; cpt.on = false; let gw = 0; // gw: ile z zebrania piłki po koźle w obie dłonie (0–1)
       if (sg.k === "drib") { // kozioł zawsze od dłoni; przed podaniem i przed rzutem piłka przechodzi w obie dłonie
         const isP = sg.w === "P", isO = sg.w === "O", f = FIG[sg.w] || fsc, dw = isP ? dribW : (isO ? 1 : (scDrib ? 1 - shotW : 0));
-        const gather = isO ? 0 : (isP ? P.sm((t - (pl.tP - 0.3)) / 0.18) : Math.max(shotW, P.sm((t - (sg.b - 0.25)) / 0.2)));
-        if (dw > 0.5 && f.mo && f.mo.rd >= 0.5) dribBallRun(f, ball.position);
-        else if (dw > 0.5 && f.mo && f.mo.drc) dribBall(f, f.mo.drc, f.mo.drt, ball.position);
-        else dribBallBp(f, Math.abs(Math.sin(Math.PI * (t - sg.a) / 0.34)), ball.position);
-        const hm = f.mo; // zmiana ręki (crossover): od dłoni przez parkiet między stopami do drugiej dłoni
-        if (hm && hm.hu != null && hm.hu < 1 && dw > 0.5) {
+        const gather = isO ? (pl.X && pl.X.ic ? P.sm((t - (sg.b - 0.32)) / 0.22) : 0) : (isP ? P.sm((t - (pl.tP - 0.3)) / 0.18) : Math.max(shotW, P.sm((t - (sg.b - 0.25)) / 0.2)));
+        const src = dribSrc(f, sg, cont), hm = f.mo, L_ = sg.b - sg.a;
+        if (L_ < 0.8) dribBallBp(f, 1 - Math.abs(Math.cos(Math.PI * P.cl((t - sg.a - 0.02) / Math.max(0.2, L_ - 0.12)))), ball.position); // krótki odcinek: dokładnie jeden kozioł
+        else if (src === "run") dribBallRun(f, ball.position); else dribBall(f, CLIPS[src], hm["dr_" + src] || 0, ball.position);
+        if (hm.hu != null && hm.hu < 1 && dw > 0.5) { // zmiana ręki (crossover): od dłoni przez parkiet między stopami do drugiej dłoni
           f.root.updateMatrixWorld(true); const u = hm.hu, s_ = f.root.scale.x, lead = 0.75 * s_ + (hm.rd > 0.5 ? 1.0 : 0);
           const flx = f.root.position.x + Math.sin(f.yaw) * lead, flz = f.root.position.z + Math.cos(f.yaw) * lead;
-          if (u < 0.5) { const pa_ = palm(f, hm.hx || "R", v1), k = P.sm(u / 0.5); ball.position.set(pa_.x + (flx - pa_.x) * k, (pa_.y - 0.42 * s_) * (1 - k) + 0.4 * k, pa_.z + (flz - pa_.z) * k); }
-          else { const pb_ = palm(f, hm.hand, v2), k = P.sm((u - 0.5) / 0.5); ball.position.set(flx + (pb_.x - flx) * k, 0.4 * (1 - k) + (pb_.y - 0.42 * s_) * k, flz + (pb_.z - flz) * k); }
+          if (u < 0.5) { const pa_ = palm(f, hm.hx || "R", v1), k = 1 - Math.cos(Math.PI * u); ball.position.set(pa_.x + (flx - pa_.x) * k, (pa_.y - drp(f)) * (1 - k) + 0.4 * k, pa_.z + (flz - pa_.z) * k); }
+          else { const pb_ = palm(f, hm.hand, v2), k = Math.sin(Math.PI * (u - 0.5)); ball.position.set(flx + (pb_.x - flx) * k, 0.4 * (1 - k) + (pb_.y - drp(f)) * k, flz + (pb_.z - flz) * k); }
         }
-        if (gather > 0) ball.position.lerp(handBall(f, v3), gather);
+        f.root.updateMatrixWorld(true); palm(f, hm.hand || "R", v1); hm.bn = Math.hypot(ball.position.x - v1.x, ball.position.y - v1.y + drp(f), ball.position.z - v1.z) < 0.5; // piłka w dłoni: wolno zmienić rękę albo rytm
+        if (gather > 0) ball.position.lerp(handBall(f, v3), gather); gw = gather;
       } else if (sg.k === "hold" && FIG[sg.w]) handBall(FIG[sg.w], ball.position);
       else if (sg.pass || sg.poke) { // podanie (też otwierające w kontrze) i wybicie piłki przy przechwycie: od dłoni do dłoni
-        const u0 = P.sm((t - sg.a) / (sg.poke ? 0.06 : 0.14)), u1 = P.sm((sg.b - t) / 0.16);
+        const u0 = P.sm((t - sg.a) / (sg.poke ? 0.06 : 0.14)), u1 = P.sm((sg.b - t) / Math.min(0.5, (sg.b - sg.a) * 0.7)), rl = (sg.q && sg.q.w) || "S", rc = FIG[rl] || fsc;
+        if (u1 < 1 && !(dunk && pl.lob && pl.dkT && sg.b > pl.tR - 0.1)) { // alley-oop wsadem: podanie wprost nad obręcz, tam czekają ręce
+          // tor z planu przesuwa się łagodnie tak, by skończył się w dłoniach odbierającego (tam, gdzie będą w chwili złapania)
+          const e = P.ballAt(pl, sg.b - 1e-3, ho), q1 = P2.trk(pl, rl).at(sg.b); handBall(rc, v3); cpt.copy(v3); cpt.on = true;
+          v3.x += fx(pl, q1.x) - rc.root.position.x - fx(pl, e[0]); v3.y -= e[1]; v3.z += fz(pl, q1.z) - rc.root.position.z - fz(pl, e[2]);
+          ball.position.addScaledVector(v3, 1 - u1);
+        }
         if (u0 < 1) ball.position.lerpVectors(handBall(FIG[sg.p.w] || fpa, v3), ball.position, u0);
-        if (u1 < 1 && !(dunk && pl.lob && pl.dkT)) ball.position.lerpVectors(handBall(FIG[(sg.q && sg.q.w) || "S"] || fsc, v3), ball.position, u1); // alley-oop wsadem: podanie wprost nad obręcz, tam czekają ręce
       } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3 && !(dunk && pl.dkT)) { // lay-up: od dłoni do toru z planu
         ball.position.lerpVectors(handBall(fsc, v3), ball.position, dunk ? P.sm((t - (pl.tR + 0.03)) / 0.09) : P.sm((t - pl.tR) / 0.28));
       }
@@ -745,6 +815,16 @@ export function init(box, D0, opts) {
           if (t <= tE && (!pl.lob || t >= pl.tR)) handBall(fsc, ball.position);
         }
       }
+      // piłka bez przeskoków: gdy zmienia się rodzaj kozła, chwyt albo odcinek toru, różnica położenia wygasa w 0,1–0,22 s
+      const bs = pl._bs || (pl._bs = {o: new Vector3(), q: new Vector3(), v: new Vector3(), d: new Vector3(), u: 1, T: 0.2, sk: 1, sg: null});
+      if (cont) {
+        vT.subVectors(ball.position, bs.q); const chg = sg !== bs.sg, lim = (sg.k === "drib" || sg.k === "hold" || chg ? 42 : 95) * curDt + 0.08;
+        const sk = bs.sk; bs.sk = 0; // sk: pierwsza klatka po skoku (prędkość jeszcze nieznana)
+        if (sk ? vT.length() > lim + 0.6 : vT.length() > lim && vT2.subVectors(vT, bs.v).length() > (chg && sg.k === "hold" ? 75 : 50) * curDt + 0.1) { bs.d.subVectors(bs.o, ball.position); if (!chg && !sk) bs.d.add(bs.v); bs.u = 0; bs.T = Math.max(0.1, Math.min(0.22, bs.d.length() / 16)); bs.sk = 1; }
+        bs.q.copy(ball.position); if (!bs.sk) bs.v.copy(vT);
+        if (bs.u < 1) { bs.u = Math.min(1, bs.u + curDt / bs.T); ball.position.addScaledVector(bs.d, 1 - P.sm(bs.u)); if (ball.position.y < 0.4) ball.position.y = 0.4; }
+      } else { bs.u = 1; bs.sk = 1; bs.q.copy(ball.position); }
+      bs.o.copy(ball.position); bs.sg = sg;
       // obrót piłki: w locie (rzut, podanie) rotacja wsteczna ~2,5 obrotu/s wokół osi poziomej prostopadłej do lotu,
       // w dłoniach bez obrotu, przy koźle lekko do przodu, po koszu wolniej
       bVel.subVectors(ball.position, bPrev); bPrev.copy(ball.position);
@@ -796,6 +876,7 @@ export function init(box, D0, opts) {
           lookAt(f, ballW0, 0.9);
         });
       }
+      for (const f of [...XT, ...XO]) if (f.hand && f.root.visible) H.soften(f, cont, curDt);
       const BL = [fpa, fsc, F.ds, F.dp, ...REFS, ...XT, ...XO, F.ob, F.xa].filter(Boolean);
       BL.forEach((f, k) => {
         const bl = blobs[k]; if (!bl) return;
@@ -810,8 +891,9 @@ export function init(box, D0, opts) {
       lookAt(F.ds, ballW, 0.9); lookAt(F.dp, ballW, 0.9);
       // nadgarstek ręki rzucającej: odchylony po złapaniu, przy wypuszczeniu „łabędzia szyja”, potem rozluźnienie
       const s2 = (a0, a1, x) => P.sm((x - a0) / (a1 - a0));
-      fsc.arms.R.hd.rotation.x = rimF ? 0.5 * s2(pl.tR, pl.tR + 0.15, t) - 0.5 * s2(pl.ev.make + 0.2, pl.ev.make + 0.5, t)
+      if (!fsc.hand) fsc.arms.R.hd.rotation.x = rimF ? 0.5 * s2(pl.tR, pl.tR + 0.15, t) - 0.5 * s2(pl.ev.make + 0.2, pl.ev.make + 0.5, t)
         : -0.75 * s2(pl.tC, pl.tC + 0.25, t) + 1.75 * s2(pl.tR - 0.1, pl.tR + 0.06, t) - 1.0 * s2(pl.ev.make + 0.25, pl.ev.make + 0.7, t);
+      dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont});
       // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
       const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
       const tt = t - pl.ev.make + 0.12;
@@ -942,7 +1024,9 @@ export function init(box, D0, opts) {
         f.head.getWorldPosition(hv); const hq = new Quaternion(); f.head.getWorldQuaternion(hq); const fw = new Vector3(0, 0, 1).applyQuaternion(hq);
         return [...hv.toArray().map((v) => +v.toFixed(2)), +fw.x.toFixed(2), +fw.z.toFixed(2), f.nm, +f.root.scale.x.toFixed(3)]; });
       const w3 = (b) => { b.getWorldPosition(hv); return hv.toArray().map((v) => +v.toFixed(2)); }; // testy: stopy, klatka, miednica
-      o.lim = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.legs.L.an), w3(f.legs.R.an), w3(f.spine), w3(f.pelvis), w3(f.root)]);
+      o.lim = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.legs.L.an), w3(f.legs.R.an), w3(f.spine), w3(f.pelvis), w3(f.root), +f.yaw.toFixed(2)]);
+      o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
+      o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
       return o; }
     return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs, figList};
   }
@@ -993,7 +1077,7 @@ export function init(box, D0, opts) {
     onSeg({k: s.k, r: s.r, n: ORDER.length, p: w.PL[s.i].p, D: w.D, after: !!(prev && prev.k === "intro" && prev.r === s.r)});
   }
   function frameAt(s, t, dt) {
-    curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt)); frameNo++;
+    curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt)) * (s.k === "replay" ? RSPD : SPD); frameNo++; // krok w czasie akcji: w zwolnionej powtórce nogi, ręce i kozioł też zwalniają
     const w = world(s.g), pl = w.PL[s.i], tq = pl.t0 != null ? pl.t0 - 0.05 : -0.3, b = w.pose(pl, Math.max(tq, t));
     let c;
     if (dbg) c = {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])};
@@ -1068,7 +1152,7 @@ export function init(box, D0, opts) {
     figs() { return world(SEG[si].g).figs(); }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
-    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo}; }); },
+    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
     quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
     resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready,
   };
