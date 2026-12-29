@@ -280,11 +280,11 @@ export function makeArena(D, floorTex, maxAniso) {
   for (const [z, lift] of [[57.4, 0], [60.4, 1.4]]) for (let x = 1.2; x <= 93; x += 2.3) { if (r() > 0.1) cs.push(person(x, lift, z, Math.PI, 0, 1, r, pal)); csCh.push({x, y: lift, z, yaw: Math.PI}); }
   for (const sd of [-1, 1]) for (let z = 3; z <= 47; z += 2.3) { if (Math.abs(z - 25) < 4.5) continue; const x = 47 + sd * 58, yaw = sd > 0 ? -Math.PI / 2 : Math.PI / 2; if (r() > 0.18) cs.push(person(x, 0, z, yaw, 0, 1, r, pal)); csCh.push({x, y: 0, z, yaw}); }
   grp.add(makeFans(cs, {chairs: csCh, chairCol: "#10141d", shadow: true}));
-  // fotoreporterzy na parkiecie za linią końcową, po obu stronach kosza: siedzą nisko, aparat z obiektywem przy twarzy (neutralni)
+  // fotoreporterzy na parkiecie za linią końcową, po obu stronach kosza: siedzą nisko, aparat z obiektywem przy twarzy (neutralni); 4–5 stóp za linią, przed nimi przechodzi sędzia
   const ph = [], camM = [];
   for (const sd of [-1, 1]) for (const z of [9.6, 12.4, 15.2, 34.8, 37.6, 40.4]) {
     if (r() < 0.2) continue;
-    const x = 47 + sd * (49.4 + r() * 0.8), yaw = (sd > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() - 0.5) * 0.6;
+    const x = 47 + sd * (51.6 + r() * 0.8), yaw = (sd > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() - 0.5) * 0.6;
     const s = person(x, -1.05, z, yaw, 0, 0.9, r, pal);
     ph.push(Object.assign(s, {shirt: r() < 0.7 ? "#15171c" : "#3a3f4a", pants: "#15171c", sleeve: true, fan: 2}));
     camM.push(new Matrix4().compose(new Vector3(x, -1.05, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(1, 1, 1)));

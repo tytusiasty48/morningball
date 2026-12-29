@@ -105,6 +105,11 @@ export function plate(num, name, ft) {
   if (name) item(PLATE.name[1], (y, w, h) => word(y, String(name).toUpperCase(), w / 2, h * 0.53, h * 0.98, w - 12, "#0f0"), 0);
   const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 8; return t;
 }
+function bump(x, S) { // szara wysokość → nachylenie (R, G) i zagłębienie (B)
+  const d = x.getImageData(0, 0, S, S), a = d.data, h = new Float32Array(S * S); for (let i = 0; i < S * S; i++) h[i] = a[i * 4] / 255;
+  const g = new Float32Array(S * S); for (let y = 1; y < S - 1; y++) for (let i = y * S + 1; i < y * S + S - 1; i++) g[i] = (h[i] * 4 + (h[i - 1] + h[i + 1] + h[i - S] + h[i + S]) * 2 + h[i - S - 1] + h[i - S + 1] + h[i + S - 1] + h[i + S + 1]) / 16;
+  for (let y = 0; y < S; y++) for (let i = y * S, e = i + S; i < e; i++) { const X = i % S, l = X ? g[i - 1] : g[i], r = X < S - 1 ? g[i + 1] : g[i], u = y ? g[i - S] : g[i], v = y < S - 1 ? g[i + S] : g[i]; a[i * 4] = 128 + Math.max(-1, Math.min(1, (r - l) * 4)) * 127; a[i * 4 + 1] = 128 + Math.max(-1, Math.min(1, (u - v) * 4)) * 127; a[i * 4 + 2] = Math.min(255, 255 * (0.5 + g[i])); a[i * 4 + 3] = 255; } x.putImageData(d, 0, 0);
+}
 /* rzeźba wspólna dla wszystkich: lamówki, szwy, ściągacz w pasie, dziurki tkaniny (R, G nachylenie, B zagłębienia) */
 let RELIEF = null;
 export function relief(cut) {
@@ -114,8 +119,31 @@ export function relief(cut) {
     q.clip(b, true, () => { for (const s of ["L", "R"]) q.line(J, b, cut.j[k]["side" + s], "#6a6a6a", 0.028); for (const [col, w] of [["#5e5e5e", 0.155], ["#b4b4b4", 0.13], ["#a2a2a2", 0.05]]) for (const e of ["neckL", "neckR", "armL", "armR"]) q.line(J, b, cut.j[k][e], col, w, "round"); });
     q.clip(b, false, () => { for (const s of ["L", "R"]) { q.line(H, b, cut.s[k]["out" + s], "#6a6a6a", 0.03); q.line(H, b, cut.s[k]["hem" + s], "#5c5c5c", 0.155); q.line(H, b, cut.s[k]["hem" + s], "#949494", 0.14); q.line(H, b, cut.s[k]["hem" + s], "#707070", 0.09); q.line(H, b, cut.s[k]["hem" + s], "#909090", 0.075); }
       const y0 = H.y(3.93), y1 = H.y(3.705); x.fillStyle = "#4e4e4e"; x.fillRect(b ? S / 2 : 0, y1, S / 2, 3); let u = b ? S / 2 : 0, i = 0; while (u < (b ? S : S / 2)) { const w = 4 + ((i * 7919) % 5); x.fillStyle = i % 2 ? "#8f8f8f" : "#7a7a7a"; x.fillRect(u, y0, w, y1 - y0); u += w; i++; } }); }
-  x.filter = "none"; const d = x.getImageData(0, 0, S, S), a = d.data, h = new Float32Array(S * S); for (let i = 0; i < S * S; i++) h[i] = a[i * 4] / 255;
-  const g = new Float32Array(S * S); for (let y = 1; y < S - 1; y++) for (let i = y * S + 1; i < y * S + S - 1; i++) g[i] = (h[i] * 4 + (h[i - 1] + h[i + 1] + h[i - S] + h[i + S]) * 2 + h[i - S - 1] + h[i - S + 1] + h[i + S - 1] + h[i + S + 1]) / 16;
-  for (let y = 0; y < S; y++) for (let i = y * S, e = i + S; i < e; i++) { const X = i % S, l = X ? g[i - 1] : g[i], r = X < S - 1 ? g[i + 1] : g[i], u = y ? g[i - S] : g[i], v = y < S - 1 ? g[i + S] : g[i]; a[i * 4] = 128 + Math.max(-1, Math.min(1, (r - l) * 4)) * 127; a[i * 4 + 1] = 128 + Math.max(-1, Math.min(1, (u - v) * 4)) * 127; a[i * 4 + 2] = Math.min(255, 255 * (0.5 + g[i])); a[i * 4 + 3] = 255; }
-  x.putImageData(d, 0, 0); const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 4; return (RELIEF = t);
+  bump(x, S); const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 4; return (RELIEF = t);
+}
+/* strój sędziego (etap 3): szara koszulka z krótkim rękawem i czarnymi wstawkami, czarne spodnie z paskiem; wygląd umowny, bez numeru, nazwiska
+   i znaków ligi. Układ jak w model/sedzia.py: u góry rękawy, w środku koszulka (przód, tył), na dole spodnie (przód, tył). */
+const YR = {f: 5.6, b: 5.54}, NKR = {f: [[0.30, 5.6], [0.255, 5.40], [0.12, 5.21], [0, 5.10]], b: [[0.30, 5.54], [0.17, 5.465], [0, 5.44]]}, SDR = [[0.93, 3.30], [0.97, 3.9], [0.985, 4.50]], AHR = (k) => [[0.985, 4.50], [0.86, 4.58], [0.775, 4.78], [0.765, 5.05], [0.80, YR[k] - 0.20]];
+const OUTR = [[0.88, 0.34], [0.97, 1.2], [1.06, 1.75], [1.20, 2.35], [1.17, 3.0], [0.95, 3.5], [0.72, 3.86]];
+const maps = (Z) => ({J: {x: (x, b) => (b ? 0.75 - x / 0.985 * 0.24 : 0.25 + x / 0.985 * 0.24) * Z, y: (y) => (1 - (0.47 + (y - 3.45) / 2.15 * 0.335)) * Z, w: 0.2 * Z}, A: {x: (x, l) => (l ? 0.375 + x / 0.72 * 0.115 : 0.125 - x / 0.72 * 0.115) * Z, y: (y) => (1 - (0.815 + (y + 0.44) / 0.94 * 0.18)) * Z, w: 0.175 * Z}, T: {x: (x, b) => (b ? 0.75 - x / 1.22 * 0.24 : 0.25 + x / 1.22 * 0.24) * Z, y: (y) => (1 - (0.005 + (y - 0.34) / 3.52 * 0.455)) * Z, w: 0.16 * Z}});
+let RK = null, RR = null;
+const part = (x, b, y0, y1, Z, f) => { x.save(); x.beginPath(); x.rect(b ? Z / 2 : 0, (1 - y1) * Z, Z / 2, (y1 - y0) * Z); x.clip(); f(); x.restore(); };
+export function refKit() {
+  if (RK) return RK; const Z = 1024, c = document.createElement("canvas"); c.width = c.height = Z; const x = c.getContext("2d"), q = tools(x), {J: j, A: a, T: t_} = maps(Z), G = "#969ba2", D = "#1a1b1f", TR = "#15161a";
+  x.fillStyle = G; x.fillRect(0, 0, Z, Z); x.fillStyle = TR; x.fillRect(0, Z * (1 - 0.4645), Z, Z);
+  for (const b of [false, true]) { const k = b ? "b" : "f";
+    part(x, b, 0.4645, 0.81, Z, () => { const s = q.smooth(SDR.concat([[0.93, 4.56]]), 10), i = q.smooth([[0.80, 3.3], [0.79, 3.9], [0.80, 4.3], [0.90, 4.56]], 10); both(s.concat(i.slice().reverse()), (P) => q.fill(j, b, P, D)); both(q.smooth(NKR[k], 10), (P) => q.line(j, b, P, D, 0.15, "round")); });
+    part(x, b, 0, 0.4645, Z, () => { both(q.smooth(OUTR, 10), (P) => q.line(t_, b, P, "#24262b", 0.09)); q.fill(t_, b, [[-1.3, 3.715], [1.3, 3.715], [1.3, 3.9], [-1.3, 3.9]], "#0b0b0d"); if (!b) { q.fill(t_, b, [[-0.075, 3.735], [0.075, 3.735], [0.075, 3.845], [-0.075, 3.845]], "#8f9296"); q.fill(t_, b, [[-0.048, 3.757], [0.048, 3.757], [0.048, 3.823], [-0.048, 3.823]], "#0b0b0d"); } }); }
+  for (const l of [true, false]) { x.save(); x.beginPath(); x.rect(l ? Z / 4 : 0, 0, Z / 4, Z * 0.19); x.clip(); q.fill(a, l, [[-0.8, -0.6], [0.8, -0.6], [0.8, -0.372], [-0.8, -0.372]], D); x.restore(); }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return (RK = t);
+}
+export function refRelief() {
+  if (RR) return RR; const Z = 1024, c = document.createElement("canvas"); c.width = c.height = Z; const x = c.getContext("2d", {willReadFrequently: true}), q = tools(x), {J: j, A: a, T: t_} = maps(Z); x.fillStyle = "#808080"; x.fillRect(0, 0, Z, Z);
+  for (const b of [false, true]) { const k = b ? "b" : "f";
+    part(x, b, 0.4645, 0.81, Z, () => { both(q.smooth(SDR, 10), (P) => q.line(j, b, P, "#686868", 0.03)); both(q.smooth(AHR(k), 10), (P) => q.line(j, b, P, "#686868", 0.045)); both([[0.80, YR[k] - 0.20], [0.30, YR[k]]], (P) => q.line(j, b, P, "#686868", 0.035)); for (const [col, w] of [["#5e5e5e", 0.18], ["#b0b0b0", 0.15], ["#a0a0a0", 0.05]]) both(q.smooth(NKR[k], 10), (P) => q.line(j, b, P, col, w, "round")); });
+    part(x, b, 0, 0.4645, Z, () => { both(q.smooth(OUTR, 10), (P) => q.line(t_, b, P, "#666666", 0.03)); both(b ? [[0.42, 3.5], [0.45, 2.4], [0.5, 0.34]] : [[0.46, 3.6], [0.50, 2.4], [0.505, 0.34]], (P) => q.line(t_, b, P, "#8c8c8c", 0.02)); // kant, kieszenie, pasek, podwinięcie
+      both(b ? [[0.22, 3.42], [0.66, 3.40]] : [[0.58, 3.70], [0.98, 3.26]], (P) => q.line(t_, b, P, "#5a5a5a", 0.03)); if (!b) q.line(t_, b, [[0.0, 3.7], [0.0, 3.05]], "#666666", 0.028); q.line(t_, b, [[-1.3, 3.715], [1.3, 3.715]], "#4c4c4c", 0.035); q.fill(t_, b, [[-1.3, 3.735], [1.3, 3.735], [1.3, 3.9], [-1.3, 3.9]], "#a4a4a4");
+      if (!b) { q.fill(t_, b, [[-0.085, 3.725], [0.085, 3.725], [0.085, 3.855], [-0.085, 3.855]], "#d8d8d8"); } q.line(t_, b, [[-1.3, 0.45], [1.3, 0.45]], "#6c6c6c", 0.025); }); }
+  for (const l of [true, false]) { x.save(); x.beginPath(); x.rect(l ? Z / 4 : 0, 0, Z / 4, Z * 0.19); x.clip(); q.line(a, l, [[-0.8, -0.372], [0.8, -0.372]], "#5c5c5c", 0.03); q.fill(a, l, [[-0.8, -0.6], [0.8, -0.6], [0.8, -0.385], [-0.8, -0.385]], "#989898"); x.restore(); }
+  bump(x, Z); const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 4; return (RR = t);
 }

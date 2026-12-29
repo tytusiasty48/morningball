@@ -175,9 +175,9 @@ export function init(box, D0, opts) {
       pa0.root.visible = pa === pa0; if (pl.solo) pa.root.visible = false;
       F.pa = pa; F.ob = ob; F.xa = xa;
     }
-    // sędziowie (jak w transmisji): szare koszulki z krótkim rękawem, czarne spodnie; chodzą za akcją
-    const REFS = [["#c98f66", "#2a1c13"], ["#6e452d", "#121010"], ["#e8bc96", ""]].map(([sk, hr]) => {
-      const f = makeAthlete({jersey: "#8f949b", trim: "#202126", pants: "#141519", sock: "#101012", shoe: "#0d0d0f", sole: "#1d1d20", sleeve: true, skin: sk, hair: hr, num: ""});
+    // sędziowie (jak w transmisji): szare koszulki z krótkim rękawem, czarne spodnie; chodzą za akcją. Postacie umowne: bez nazwisk, numerów i znaków
+    const REFS = [["#c98f66", "#77736e", 0.95], ["#6e452d", "#121010", 0.97], ["#dcae88", "", 0.93]].map(([sk, hr, sc]) => {
+      const f = makePlayer({ref: true, jersey: "#8f949b", trim: "#202126", pants: "#141519", sock: "#101012", shoe: "#0d0d0f", sole: "#1d1d20", sleeve: true, skin: sk, hair: hr, num: "", scale: sc});
       scene.add(f.root); return f;
     });
     // miękkie cienie kontaktowe pod zawodnikami i sędziami (jak okluzja w grach); słabną, gdy postać jest w powietrzu
@@ -188,7 +188,7 @@ export function init(box, D0, opts) {
     // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
     for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
       const f = makeFigure({jersey: col, num: "", numFill: "#ffffff", numEdge: "#000000", skin: sk, shoe: "#0c0c0e", suit: true});
-      f.root.position.set(x, 0, -2.4); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f));
+      f.root.position.set(x, 0, -3.0); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f));
     }
     const scBy = {};  // strzelcy według numeru (każdy tworzony raz)
     /* pełne piątki (28.12): pozostali zawodnicy, którzy w tej chwili byli na parkiecie (ESPN: piątki ze zmian w play-by-play) —
@@ -586,6 +586,34 @@ export function init(box, D0, opts) {
         H.clavicle(f); moveCloth(f, dt, c.cont, t);
       }
     }
+    /* tory sędziów (30.12), liczone raz na akcję: idą za zawodnikiem z piłką (nie za lotem piłki), ruszają, gdy akcja się oddali, hamują i biegną
+       jak ludzie (najwyżej 17 stóp/s, przyspieszenie do 13 stóp/s²); wcześniej powtarzali każdy ruch piłki i zawracali w miejscu */
+    function refPath(pl, t) {
+      const h = 0.05, tS = (pl.t0 != null ? pl.t0 : -0.25) - 2.5, dd = pl.left ? -1 : 1, base = pl.left ? 0 : 94;
+      if (!pl.rfp) {
+        const at = (tt) => { // miejsce akcji: kto ma piłkę, przy podaniu między podającym a odbierającym, po rzucie między strzelcem a koszem
+          const u = Math.max(pl.B[0].a, tt); let q;
+          if (u >= pl.tR) { const a = pl.SC.at(Math.min(u, pl.tR + 1)), k = 0.35 * P.sm((u - pl.tR) / 0.8); q = P.V(a.x + (P.RX - a.x) * k, a.z + (P.RZ - a.z) * k); }
+          else { const s = pl.B.find((x) => u >= x.a && u < x.b) || pl.B[pl.B.length - 1], w = s.w && s.k !== "air" ? P2.trk(pl, s.w).at(u) : null; if (w) q = w; else { const b = P.ballAt(pl, u); q = P.V(b[0], b[2]); } }
+          return [fx(pl, q.x), fz(pl, q.z)]; };
+        const goal = ([bx, bz]) => [Math.min(44, Math.max(6, 25 + (bz - 25) * 0.45 - 5)), Math.min(90, Math.max(4, bx - dd * 13)), Math.min(90, Math.max(4, bx - dd * 3))];
+        const n = Math.ceil((pl.dur + 5 - tS) / h), o = [], g0 = goal(at(tS)), S = g0.map((x, i) => ({x, v: 0, mv: 0, V: i ? 17 : 11}));
+        for (let i = 0; i <= n; i++) { const g = goal(at(tS + i * h)); o.push(S.map((q) => q.x)); S.forEach((q, k) => { const e = g[k] - q.x; if (Math.abs(e) > 2.6) q.mv = 1; else if (Math.abs(e) < 0.7 && Math.abs(q.v) < 1) q.mv = 0;
+          const a = Math.max(-13, Math.min(13, q.mv ? 3.4 * e - 3.1 * q.v : -5 * q.v)); q.v = Math.max(-q.V, Math.min(q.V, q.v + a * h)); q.x += q.v * h; }); }
+        pl.rfp = o;
+      }
+      const u = Math.max(0, Math.min(pl.rfp.length - 1.001, (t - tS) / h)), i = Math.floor(u), A = pl.rfp[i], B = pl.rfp[i + 1], m = (k) => A[k] + (B[k] - A[k]) * (u - i);
+      return [[base + dd * 1.7, m(0)], [m(1), 52.6], [m(2), -0.6]]; // przed fotoreporterami i trenerami
+    }
+    /* sędzia (30.12): przy rzucie za trzy najbliższy strzelca podnosi rękę z trzema palcami, po trafieniu obie (zwykła mechanika sędziowska,
+       wybór sędziego umowny); stopy na parkiecie, luźne dłonie i strój liczone jak u zawodników */
+    const qUp = {L: new Quaternion(), R: new Quaternion()}, qEl = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.14); for (const L of ["L", "R"]) qUp[L].setFromEuler(new Euler(-2.9, 0, L === "L" ? 0.2 : -0.2));
+    function refSignal(f, w) { for (const L of ["L", "R"]) if (w[L] > 0) { f.arms[L].sh.quaternion.slerp(qUp[L], w[L]); f.arms[L].el.quaternion.slerp(qEl, w[L]); } f.sg3 = w; }
+    function refHands(f, cont, t) {
+      H.soften(f, cont, curDt); turnSteps(f, cont, false); ground(f, cont, curDt, false); H.raise(f); f.root.updateMatrixWorld(true); const v = Math.hypot(f.mo.vw[0], f.mo.vw[1]);
+      for (const L of ["L", "R"]) { const w = f.sg3 ? f.sg3[L] : 0; palm(f, L, hP); hN.set(Math.sin(f.yaw), 0.05, Math.cos(f.yaw)); H.solve(f, L, {nd: hN, w: w * 0.9, flex: 0, P: hP, T: null, wt: 0, cont, dt: curDt}); H.fingers(f, L, 0.24 + 0.34 * P.sm((v - 7) / 7), 0.1, 0.15, cont, curDt, w); }
+      H.clavicle(f); moveCloth(f, curDt, cont, t);
+    }
     function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
       let r = Math.atan2(tp.x - f.root.position.x, tp.z - f.root.position.z) - f.yaw;
       while (r > Math.PI) r -= 2 * Math.PI; while (r < -Math.PI) r += 2 * Math.PI;
@@ -872,17 +900,16 @@ export function init(box, D0, opts) {
       bsh.position.set(ball.position.x, 0.02, ball.position.z); bsh.material.opacity = Math.max(0.15, 1 - b[1] / 14);
       const ballW0 = {x: ball.position.x, z: ball.position.z};
       // sędziowie: prowadzący za linią końcową, główny przy bliższej linii bocznej za akcją, środkowy po stronie ławek; idą za piłką z opóźnieniem
-      const refAt = (tt) => {
-        const bb = P.ballAt(pl, Math.max(pl.t0 != null ? pl.t0 : 0, tt), ho), bx = fx(pl, bb[0]), bz = fz(pl, bb[2]), dd = pl.left ? -1 : 1, base = pl.left ? 0 : 94;
-        return [[base + dd * 2.6, Math.min(44, Math.max(6, 25 + (bz - 25) * 0.45 - 5))], [Math.min(90, Math.max(4, bx - dd * 13)), 52.6], [Math.min(90, Math.max(4, bx - dd * 3)), -2.6]];
-      };
-      const rNow = refAt(t - 0.7), rPrev = refAt(t - 0.8);
+      const rNow = refPath(pl, t), rPrev = refPath(pl, t - 0.1), tri = p.p === 3; if (tri && pl.rs3 == null) { const q = pl.SC.at(pl.tR), sx = fx(pl, q.x), sz = fz(pl, q.z), r = refPath(pl, pl.tR); pl.rs3 = [0, 1, 2].sort((a_, b_) => Math.hypot(r[a_][0] - sx, r[a_][1] - sz) - Math.hypot(r[b_][0] - sx, r[b_][1] - sz))[0]; }
       REFS.forEach((f, k) => {
+        if (f.hand) H.reset(f);
         const [x, z] = rNow[k], v = Math.hypot(x - rPrev[k][0], z - rPrev[k][1]) / 0.1;
-        f.root.position.set(x, 0, z); face(f, ball.position.x - x, ball.position.z - z, 0.2);
+        f.root.position.set(x, 0, z); { // stojąc przodem do piłki, w ruchu przodem do kierunku biegu, najwyżej ~26° w stronę akcji (głowa patrzy na piłkę)
+          const yb = Math.atan2(ball.position.x - x, ball.position.z - z), ym = v > 0.5 ? Math.atan2(x - rPrev[k][0], z - rPrev[k][1]) : yb, lim = Math.PI - (Math.PI - 0.45) * P.sm((v - 0.8) / 2.2); let d = yb - ym; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const y = ym + Math.max(-lim, Math.min(lim, d)); face(f, Math.sin(y), Math.cos(y), 0.2); }
         apply(f, POSE.stand, {a: 0, ph: 0});
         (f.mo || (f.mo = {})).vw = [(x - rPrev[k][0]) / 0.1, (z - rPrev[k][1]) / 0.1];
         const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
+        const end = tri && k === pl.rs3 ? 1 - P.sm((t - pl.ev.make - 1.5) / 0.5) : 0; refSignal(f, {R: P.sm((t - pl.tR + 0.15) / 0.38) * end, L: P.sm((t - pl.ev.make - 0.12) / 0.36) * end});
         lookAt(f, ballW0, 0.9);
       });
       if (XT.length || XO.length) { // pełne piątki: koledzy patrzą na piłkę i przesuwają się, rywale kryją swojego i pomagają
@@ -931,7 +958,7 @@ export function init(box, D0, opts) {
       sepH = sg.k === "drib" || sg.k === "hold" ? FIG[sg.w] : null; separate(cont, [fsc, FIG[sg.w] || fsc, (sg.p && FIG[sg.p.w]) || fsc, (sg.q && FIG[sg.q.w]) || fsc]);
       for (const f of figList()) if (f.root.visible) turnSteps(f, cont, f === fsc && (shotW > 0.05 || t > pl.tR - 0.3 && t < pl.ev.make + 0.6));
       for (const f of figList()) if (f.root.visible && f.hand) ground(f, cont, curDt, f === fsc && t > pl.tR - 0.25 && t < pl.ev.make + 0.35);
-      dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont});
+      dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont}); for (const f of REFS) if (f.hand) refHands(f, cont, t);
       // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
       const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
       const tt = t - pl.ev.make + 0.12;
@@ -1048,7 +1075,7 @@ export function init(box, D0, opts) {
     }
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
     const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
-    function figs() { const o = {}; o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
+    function figs() { const o = {}; o.refs = REFS.map((f) => [f.root.position.x, f.root.position.z, f.yaw, !!f.hand, f.sg3 && +f.sg3.R.toFixed(2), f.sg3 && +f.sg3.L.toFixed(2)]); o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
       o.ball = ball.position.toArray().map((v) => +v.toFixed(2));
       { const hs = pl0 && pl0.B.find((x) => x.k === "drib" && lastT >= x.a && lastT < x.b); o.drib = hs ? hs.w : null; } // testy: kto kozłuje i którą ręką
       o.hands = {S: F.sc && F.sc.mo && F.sc.mo.hand, P: F.pa && F.pa.mo && F.pa.mo.hand, O: F.ob && F.ob.mo && F.ob.mo.hand};
@@ -1192,7 +1219,7 @@ export function init(box, D0, opts) {
     figs() { return world(SEG[si].g).figs(); }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
-    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
+    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
     quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
     resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready,
   };

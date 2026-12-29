@@ -34,7 +34,7 @@ def finder(v, t): # barycentryczne położenie punktów płaskiego wykroju w gę
     tr = cKDTree(v[t].mean(1)); a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
     def f(q, K=14):
         _, ix = tr.query(q, K); w0 = ((b[ix, 1] - c[ix, 1]) * (q[:, None, 0] - c[ix, 0]) + (c[ix, 0] - b[ix, 0]) * (q[:, None, 1] - c[ix, 1])) / d[ix]; w1 = ((c[ix, 1] - a[ix, 1]) * (q[:, None, 0] - c[ix, 0]) + (a[ix, 0] - c[ix, 0]) * (q[:, None, 1] - c[ix, 1])) / d[ix]
-        w = np.stack([w0, w1, 1 - w0 - w1], -1); j = w.min(-1).argmax(1); r = np.arange(len(q)); w = np.clip(w[r, j], 0, None); return ix[r, j], w / w.sum(1, keepdims=True), np.abs(w0[r, j]) + 0
+        w = np.stack([w0, w1, 1 - w0 - w1], -1); j = w.min(-1).argmax(1); r = np.arange(len(q)); m = w[r, j].min(-1); w = np.clip(w[r, j], 0, None); return ix[r, j], w / w.sum(1, keepdims=True), m # m < 0: punkt poza wykrojem
     return f
 def weld(O): k = np.unique(np.round(O, 4), axis=0, return_inverse=True)[1].ravel(); return k, k.max() + 1
 class Dense: # gęsta siatka jednego stroju: płaskie współrzędne (niezależne od sylwetki), ściany, szwy

@@ -109,14 +109,14 @@ export function clearRim(f, L, P0, o, R) {
 }
 /* palce: c zgięcie (0 wyprostowane, 1 pięść), sp rozstaw, th kciuk (0 luźno, 1 odwiedziony na piłce) */
 const EXT = [-0.10, -0.16, -0.10], FL = [1.25, 1.55, 0.95], SPR = [0, 0.17, 0.04, -0.09, -0.24], XA = new Vector3(1, 0, 0), ZA = new Vector3(0, 0, 1);
-export function fingers(f, L, c, sp, th, cont, dt) {
-  const h = f.hand[L], k = cont && h.fc ? 1 - Math.exp(-dt / 0.07) : 1, g = h.fc || (h.fc = [c, sp, th]);
-  g[0] += (c - g[0]) * k; g[1] += (sp - g[1]) * k; g[2] += (th - g[2]) * k;
-  if (h.fl && Math.abs(h.fl[0] - g[0]) + Math.abs(h.fl[1] - g[1]) + Math.abs(h.fl[2] - g[2]) < 0.004) return; h.fl = [g[0], g[1], g[2]];
+export function fingers(f, L, c, sp, th, cont, dt, tri) { // tri: trzy palce w górze (sędzia przy rzucie za trzy), 0–1
+  const h = f.hand[L], k = cont && h.fc ? 1 - Math.exp(-dt / 0.07) : 1, g = h.fc || (h.fc = [c, sp, th, tri || 0]);
+  g[0] += (c - g[0]) * k; g[1] += (sp - g[1]) * k; g[2] += (th - g[2]) * k; g[3] += ((tri || 0) - g[3]) * k;
+  if (h.fl && Math.abs(h.fl[0] - g[0]) + Math.abs(h.fl[1] - g[1]) + Math.abs(h.fl[2] - g[2]) + Math.abs(h.fl[3] - g[3]) < 0.004) return; h.fl = g.slice();
   h.f.forEach((F, i) => F.forEach((j, m) => {
-    let x, z = 0;
-    if (i === 0) { x = m === 0 ? 0.25 * g[0] - 0.18 * g[2] : m === 1 ? 0.55 * g[0] - 0.05 * g[2] : 0.8 * g[0] - 0.1 * g[2]; if (m === 0) z = -h.s * 0.38 * g[2]; }
-    else { x = EXT[m] + FL[m] * g[0] * (0.92 + 0.05 * i); if (m === 0) z = -h.s * SPR[i] * g[1]; }
+    let x, z = 0; const c_ = g[0] + ((i === 0 ? 1.1 : i === 4 ? 1.05 : 0) - g[0]) * g[3];
+    if (i === 0) { x = m === 0 ? 0.25 * c_ - 0.18 * g[2] : m === 1 ? 0.55 * c_ - 0.05 * g[2] : 0.8 * c_ - 0.1 * g[2]; if (m === 0) z = -h.s * 0.38 * g[2]; }
+    else { x = EXT[m] + FL[m] * c_ * (0.92 + 0.05 * i); if (m === 0) z = -h.s * SPR[i] * (g[1] + (0.7 - g[1]) * g[3]); }
     q1.setFromAxisAngle(ZA, z); q2.setFromAxisAngle(XA, x); j.b.quaternion.copy(j.q0).multiply(q1).multiply(q2);
   }));
 }

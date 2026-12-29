@@ -5,10 +5,10 @@
 import {Group, Bone, Skeleton, SkinnedMesh, BufferGeometry, BufferAttribute, Float32BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute,
   MeshStandardMaterial, Vector2, Vector3, Vector4, Color, Matrix4, Quaternion, DoubleSide} from "three";
 import {makeAthlete} from "./athlete.js";
-import {kitSpec, teamKit, plate, relief} from "./kits.js";
+import {kitSpec, teamKit, plate, relief, refKit, refRelief} from "./kits.js";
 import {clothGeo, clothMat, depthMat, deltas, folds, uniforms} from "./cloth.js";
 import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS, SOCK_COLOR} from "./skin.js";
-import {shoeMat, shoeSet} from "./shoes.js";
+import {shoeMat, shoeSet, REF_SHOE} from "./shoes.js";
 
 const model = () => (typeof window !== "undefined" && window.MB3D_ATH) || null;
 let RAW = null, RAW_A = null;
@@ -48,6 +48,13 @@ function geo(name, i, k) {
   const b = new BufferGeometry(); b.setAttribute("position", new BufferAttribute(pos, 3)); b.setAttribute("normal", new BufferAttribute(nor, 4, true));
   for (const a in g.att) b.setAttribute(a, g.att[a]); b.setIndex(g.idx);
   return (GEO[key] = b);
+}
+/* ciało sędziego: bez części schowanych pod koszulką z rękawami i długimi spodniami (nic nie przebija tkaniny) */
+function refBody() {
+  if (GEO.sedzia) return GEO.sedzia; const b = geo("cialo", 0, 0), P = b.attributes.position.array, ix = b.index.array, o = [];
+  const hid = (i) => { const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2]; return y > 0.85 && y < 3.7 && x < 0.95 || x > 0.40 && y > 3.7 && (x - 0.74) * 0.667 - (y - 5.18) * 0.745 + z * 0.011 < 0.66; }; // kostka zostaje: w biegu widać skarpetę
+  for (let i = 0; i < ix.length; i += 3) if (!(hid(ix[i]) && hid(ix[i + 1]) && hid(ix[i + 2]))) o.push(ix[i], ix[i + 1], ix[i + 2]);
+  const g = new BufferGeometry(); for (const a in b.attributes) g.setAttribute(a, b.attributes[a]); g.setIndex(new Uint16BufferAttribute(o, 1)); return (GEO.sedzia = g);
 }
 const lum = (c) => 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
 /* brzeg sylwetki i światło odbite od parkietu (jasne, oświetlone z góry drewno doświetla od dołu; siła z natężenia świateł hali) */
@@ -110,11 +117,11 @@ function hairMat(nz) {
 
 /* opts jak w athlete.js oraz build: budowa ciała (−1…1); zwraca ten sam zestaw pól i dodatkowo hand (kości dłoni dla hands.js) */
 export function makePlayer(o) {
-  if (!model() || o.pants || o.sleeve) return makeAthlete(o);
+  if (!model() || (o.pants || o.sleeve) && !(o.ref && raw().sedzia_koszulka)) return makeAthlete(o); // stary model danych bez stroju sędziego: dotychczasowa postać
   try { return player(o); } catch (e) { if (typeof console !== "undefined") console.warn("nowy model:", e && e.message); return makeAthlete(o); }
 }
 function player(o) {
-  const A = model(), P = raw(), root = new Group(), bn = {}, k = o.build || 0;
+  const A = model(), P = raw(), root = new Group(), bn = {}, k = o.ref ? 0 : o.build || 0;
   const wq = (b) => new Quaternion().fromArray(A.jq[b]), wp = (b) => new Vector3().fromArray(A.jp[b]);
   const OFF = {pelvis: [0, 3.3, 0], spine: [0, 0.2, 0], neck: [0, 1.84, 0], head: [0, 0.5, 0.02]};
   for (const [s, L] of [[1, "L"], [-1, "R"]]) Object.assign(OFF, {["sh" + L]: [0.74 * s, 1.68, 0], ["s1" + L]: [0.74 * s, 1.68, 0], ["s2" + L]: [0.74 * s, 1.68, 0], ["el" + L]: [0, -1.12, 0], ["hd" + L]: [0, -1.08, 0], ["hp" + L]: [0.33 * s, -0.06, 0], ["kn" + L]: [0, -1.55, 0], ["an" + L]: [0, -1.43, 0]});
@@ -133,14 +140,18 @@ function player(o) {
   { let h = 7; for (const ch of String(o.name || "") + (o.num || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; bm.userData.sdd.value.set(5 + (h % 97) * 0.37, 9 + ((h >> 7) % 89) * 0.41, 2 + ((h >> 14) % 83) * 0.43); }
   const add = (g, mat) => { const m = new SkinnedMesh(g, mat); m.castShadow = true; m.frustumCulled = false; root.add(m); m.bind(skel, I4); return m; };
   const dbg = window.__ath2dbg || ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
-  const body = dbg === "stroj" ? new Group() : add(geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);
-  const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey || "#888888")) > 0.6, {c: o.jersey, s: o.trim}), sst = o.shoes || shoeSet(o.sid || (o.name || "") + (o.num || ""), sp);
+  const body = dbg === "stroj" ? new Group() : add(o.ref && dbg !== "cialo" ? refBody() : geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);
+  const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey || "#888888")) > 0.6, {c: o.jersey, s: o.trim}), sst = o.shoes || o.ref && REF_SHOE || shoeSet(o.sid || (o.name || "") + (o.num || ""), sp);
   if (dbg !== "stroj") P.buty.forEach((g, i) => add(geo("buty", i, 0), shoeMat(sst, NOISE, RIM)));
   { // skarpety: jeden kolor w drużynie, wysokość stała dla zawodnika (umowne)
     let h = 5; for (const ch of "skar" + (o.sid || o.name || "")) h = (h * 33 + ch.charCodeAt(0)) >>> 0; const q = (h >>> 3) % 10, wh = "#f2f2f0", dark = lum(C(sp.base)) < 0.02;
     bm.userData.pal[5].set(o.sock || (sp.light ? wh : dark ? "#17171a" : wh)); bm.userData.skh.value.set(q < 6 ? 1.03 : q < 8 ? 0.84 : 1.30, o.sock ? 0 : 1, 0, 0); bm.userData.skc.value.set(sp.light ? sp.main : sp.sec); }
   let cloth = null;
-  if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
+  if (dbg !== "cialo" && o.ref) { // sędzia: szara koszulka z rękawami i czarne spodnie z symulacji, bez numerów, nazwisk i znaków
+    const F = folds(A.fold2), com = {kit: refKit(), rel: {value: refRelief()}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C("#000000")}, cE: {value: C("#000000")}, swt: {value: 0}, sds: {value: 0}}; bm.userData.swt.value = 0.3; bm.userData.pal[5].set("#101012"); bm.userData.skh.value.set(1.03, 0, 0, 0);
+    const mk = (nm, rf) => { const g = P["sedzia_" + nm][0], u = Object.assign(uniforms(0), com, {dTex: {value: rf === 2 ? deltas(g) : null}, ov: {value: null}, par: {value: new Vector2(0, 1.15)}}), m = add(geo("sedzia_" + nm, 0, 0), clothMat(u, rf === 1, NOISE, RIM, rf)); m.customDepthMaterial = depthMat(u, rf); return u; };
+    cloth = {j: mk("koszulka", 1), s: mk("spodnie", 2), ref: true, ready: F.ready};
+  } else if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
     const F = folds(A.fold), num = o.num !== undefined && o.num !== "";
     const com = {kit: teamKit(A.cut, sp, o.team, o.club), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
     const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u); return u; };

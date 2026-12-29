@@ -1,6 +1,6 @@
 """Składa model zawodnika dla silnika: ciało, dłonie, oczy, buty i strój z trzech sylwetek (różnice do mieszania według wagi i wzrostu),
 upraszcza siatkę i zapisuje liczby upakowane (16 i 8 bitów). Strój z cloth.py (rzadka siatka, poprawki póz, mapa fałd).
-Uruchomienie: python export.py body4.npz h_%s.pkl wynik.json"""
+Uruchomienie: python export.py body4.npz h_%s.pkl wynik.json r_%s.pkl   (ostatni: strój sędziego z sedzia.py)"""
 import sys, os, io, pickle, json, base64, gzip
 import numpy as np, trimesh, pyfqmr, mh
 from scipy.spatial import cKDTree
@@ -124,4 +124,11 @@ for p in Gp: # strój: położenia i normalne trzech sylwetek, poprawki póz A, 
         if p["name"] == "spodenki" and k == "C": continue
         m = float(np.abs(p["dp"][k]).max()); e["ds"].append(round(m, 5)); e["p" + k] = b64(f8(p["dp"][k], m)); e["q" + k] = b64(f8(p["dn"][k], 2))
     out["parts"].append(e); print("%-12s wierzch. %5d  trójkąty %5d" % (p["name"], e["nv"], e["nt"])); tot += e["nt"]; raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
+if len(sys.argv) > 4: # strój sędziego (etap 3): jedna sylwetka, poprawka tylko dla spodni w biegu, osobna mała mapa fałd
+    import sedzia as se
+    Rp, RF = se.make(src, sys.argv[4]); b2 = io.BytesIO(); Image.fromarray(RF, "L").save(b2, "WEBP", quality=int(os.environ.get("FQ", 45)), method=6); print("mapa fałd sędziego %d×%d, %.0f KB" % (RF.shape[1], RF.shape[0], len(b2.getvalue()) / 1024)); Image.fromarray(RF, "L").save(outf + ".fald2.png"); out["fold2"] = "data:image/webp;base64," + base64.b64encode(b2.getvalue()).decode(); raw += b2.getvalue()
+    for p in Rp:
+        f8 = lambda x, sc: np.round(np.clip(x / sc, -1, 1) * 127).astype("i1"); e = dict(name="sedzia_" + p["name"], nv=len(p["v"]), nt=len(p["t"]), half=p["half"], v=b64(q16(p["v"])), n=b64(q8(p["n"])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(p["sw"].astype("u1")), uv=b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2")), gl=b64(np.round(np.c_[np.clip(p["gap"] / .5, 0, 1), np.clip(p["loose"], 0, 1)] * 255).astype("u1")), ds=[])
+        if p["dp"] is not None: m = float(np.abs(p["dp"]).max()); e["ds"].append(round(m, 5)); e["pA"] = b64(f8(p["dp"], m)); e["qA"] = b64(f8(p["dn"], 2))
+        out["parts"].append(e); print("%-16s wierzch. %5d  trójkąty %5d" % (e["name"], e["nv"], e["nt"])); raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
 raw += bf.getvalue(); print("razem trójkąty %d, plik %.0f KB, po kompresji %.0f KB" % (tot, len(raw) / 1024, len(gzip.compress(raw, 9)) / 1024)); json.dump(out, open(outf, "w"), separators=(",", ":"))
