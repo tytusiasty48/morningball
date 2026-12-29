@@ -290,6 +290,7 @@ export function init(box, D0, opts) {
 
     // akcje nocy: solo i kontry z plan2.js; akcje z asystą w ustawionym ataku (i całe archiwum) jak dotąd z plan.js
     const PL = D.plays.map((p, i) => (p.tr || p.k === "solo" || (D.reel && P.W(p.x, p.y).x < 46)) ? P2.plan2(p, i, D.side) : P.plan(p, i, D.side));
+    for (const pl of PL) { const b0 = pl.B[0]; if (b0 && (b0.k === "drib" || b0.k === "hold")) b0.a -= P2.LEAD; } // 30.12: piłka w rękach także w czasie przelotu nad halą (czas w nim płynie)
     // 29.12: tory z planu mają ostre załamania prędkości na styku odcinków (szarpnięcia); średnia ważona z ±0,1 s je wygładza
     const KW = [1, 2, 3, 2, 1];
     for (const pl of PL) for (const k of ["SC", "PA", "OB", "XA"]) { const tr = pl[k]; if (!tr || !tr.at || tr._sm) continue;
@@ -302,7 +303,7 @@ export function init(box, D0, opts) {
        ustępuje i jest kontakt (przepychanie barkiem). Liczone raz na akcję co 1/60 s, więc każde odtworzenie jest takie samo. */
     function simSec(pl) {
       if (pl._sim) return pl._sim;
-      const dt = 1 / 60, t0 = (pl.t0 != null ? pl.t0 : -0.25) - 0.4, t1 = pl.dur + 1.4, N = Math.ceil((t1 - t0) / dt) + 2;
+      const dt = 1 / 60, t0 = (pl.t0 != null ? pl.t0 : -0.25) - P2.LEAD - 0.1, t1 = pl.dur + 1.4, N = Math.ceil((t1 - t0) / dt) + 2;
       const X0 = xPos(pl, t0), nT = X0.T.length, nO = X0.O.length, nA = 2 + nT + nO;
       const tg = (X, k, t) => k === 0 ? dSf(pl, t) : (k === 1 ? (pl.solo ? null : dPf(pl, t)) : (k < 2 + nT ? X.T[k - 2] : X.O[k - 2 - nT]));
       const pos = new Float32Array(N * nA * 2), vis = new Uint8Array(N * nA), con = new Float32Array(N * (nA + 1) * 3);
@@ -375,7 +376,29 @@ export function init(box, D0, opts) {
     const fx = (pl, x) => (pl.left ? 94 - x : x), fz = (pl, z) => (pl.left ? 50 - z : z);
     let faceMax = 1e9, pl0 = null, lastT = 0; // 29.12: obrót najwyżej ~9 rad/s (wcześniej obrońca potrafił obrócić się o 180° w kilka klatek, stopy wirowały)
     function face(f, dx, dz, k) { if (Math.hypot(dx, dz) < 1e-4) return; const y = Math.atan2(dx, dz); let d = y - f.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      f.yaw += Math.max(-faceMax, Math.min(faceMax, d * (k == null || faceMax > 1e8 ? 1 : k))); f.root.rotation.y = f.yaw; }
+      const cn = faceMax < 1e8; if (cn && Math.abs(d) > 2.3 && f._ts && lastT - f._tt < 0.3 && lastT >= f._tt && Math.sign(d) !== f._ts) d += f._ts * 2 * Math.PI; // obrót o prawie 180°: raz wybrana strona zostaje (bez kręcenia się tam i z powrotem)
+      if (Math.abs(d) > 0.3) { f._ts = Math.sign(d); f._tt = lastT; }
+      f.yaw += Math.max(-faceMax, Math.min(faceMax, d * (k == null || !cn ? 1 : k))); if (f.yaw > Math.PI * 2) f.yaw -= Math.PI * 2; if (f.yaw < -Math.PI * 2) f.yaw += Math.PI * 2; f.root.rotation.y = f.yaw; }
+    /* nikt nie przechodzi przez nikogo (30.12): ostatnie rozsunięcie postaci w kadrze; zawodnik z piłką i rzucający nie zmieniają toru,
+       ustępują pozostali, płynnie (najwyżej ~8 stóp/s) i wracają na swój tor, gdy robi się miejsce */
+    const sepL = []; let sepH = null;
+    function separate(cont, fixed) {
+      const dt = curDt, D0 = 1.8; sepL.length = 0;
+      for (const f of figList()) { if (!f.root.visible || !f.nm) continue; const m = f.mo || (f.mo = {}); if (!cont || m.ox == null) m.ox = m.oz = 0; const e = Math.exp(-dt / 0.45), c = Math.cos(f.yaw), s = Math.sin(f.yaw), p = f.pelvis.position, k = f.root.scale.x;
+        sepL.push({f, m, w: fixed.indexOf(f) >= 0 ? 0 : 1, x: f.root.position.x + (p.x * c + p.z * s) * k, z: f.root.position.z + (p.z * c - p.x * s) * k, ox: m.ox * e, oz: m.oz * e}); }
+      for (let it = 0; it < 3; it++) for (let i = 0; i < sepL.length; i++) for (let j = i + 1; j < sepL.length; j++) {
+        const a = sepL[i], b = sepL[j]; if (!a.w && !b.w) continue; let dx = a.x + a.ox - b.x - b.ox, dz = a.z + a.oz - b.z - b.oz; const d = Math.hypot(dx, dz); if (d >= D0) continue;
+        if (d < 0.05) { dx = Math.cos(i * 2.4); dz = Math.sin(i * 2.4); } else { dx /= d; dz /= d; } const q = (D0 - d) / (a.w + b.w); a.ox += dx * q * a.w; a.oz += dz * q * a.w; b.ox -= dx * q * b.w; b.oz -= dz * q * b.w; }
+      for (const a of sepL) { const lim = cont ? 8 * dt : 9, ux = a.ox - a.m.ox, uz = a.oz - a.m.oz, u = Math.hypot(ux, uz), g = u > lim ? lim / u : 1; a.m.ox += ux * g; a.m.oz += uz * g; a.f.root.position.x += a.m.ox; a.f.root.position.z += a.m.oz; if (!a.w && a.f === sepH) { ball.position.x += a.m.ox; ball.position.z += a.m.oz; } } // przejmuje piłkę w trakcie ustępowania: piłka idzie razem z nim
+    }
+    /* obrót w miejscu (30.12): drobne kroki zamiast stóp sunących po łuku; tylko nogi, gdy zawodnik stoi na parkiecie */
+    function turnSteps(f, cont, off) {
+      const m = f.mo || (f.mo = {}), dt = curDt; let d = m.yp == null ? 0 : f.yaw - m.yp; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; m.yp = f.yaw;
+      const w = cont && Math.abs(d) < 1 ? Math.abs(d) / dt : 0; m.yw = (m.yw || 0) + (w - (m.yw || 0)) * (1 - Math.exp(-dt / 0.05));
+      const dx = m.px == null ? 0 : f.root.position.x - m.px, dz = m.px == null ? 0 : f.root.position.z - m.pz; m.px = f.root.position.x; m.pz = f.root.position.z; const s = cont ? Math.hypot(dx, dz) / dt : 0;
+      const k = P.sm((m.yw - 1.3) / 2.4) * (1 - P.sm((s - 1.6) / 2)) * (f.root.position.y < 0.05 ? 1 : 0); if (k < 0.02 || off) return;
+      m.wk = (m.wk || 0) + dt * Math.min(1.7, 0.5 + 0.18 * m.yw); copyPose(MC.d, CLIPS.walk.mean); mix(MC.d, sample(CLIPS.walk, m.wk, MC.e), 0.62); put(f, MC.d, 0, 0, k * 0.92);
+    }
     function place(f, pl, q, y) { f.root.position.set(fx(pl, q.x), y || 0, fz(pl, q.z)); }
     function gait(tr, t) { const a = tr.at(t - 0.05), b = tr.at(t + 0.05), v = Math.hypot(b.x - a.x, b.z - a.z) / 0.1; return {a: Math.min(1, v / 14), v, dx: b.x - a.x, dz: b.z - a.z}; }
     function setNum(n, name, id) {
@@ -904,6 +927,8 @@ export function init(box, D0, opts) {
       const s2 = (a0, a1, x) => P.sm((x - a0) / (a1 - a0));
       if (!fsc.hand) fsc.arms.R.hd.rotation.x = rimF ? 0.5 * s2(pl.tR, pl.tR + 0.15, t) - 0.5 * s2(pl.ev.make + 0.2, pl.ev.make + 0.5, t)
         : -0.75 * s2(pl.tC, pl.tC + 0.25, t) + 1.75 * s2(pl.tR - 0.1, pl.tR + 0.06, t) - 1.0 * s2(pl.ev.make + 0.25, pl.ev.make + 0.7, t);
+      sepH = sg.k === "drib" || sg.k === "hold" ? FIG[sg.w] : null; separate(cont, [fsc, FIG[sg.w] || fsc, (sg.p && FIG[sg.p.w]) || fsc, (sg.q && FIG[sg.q.w]) || fsc]);
+      for (const f of figList()) if (f.root.visible) turnSteps(f, cont, f === fsc && (shotW > 0.05 || t > pl.tR - 0.3 && t < pl.ev.make + 0.6));
       dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont});
       // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
       const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
@@ -1070,7 +1095,7 @@ export function init(box, D0, opts) {
   const plT0 = (s) => { const t0 = segPl(s).t0; return t0 != null ? t0 : -0.25; };
   const segT0 = (s) => s.k === "replay" ? segPl(s).tR - 1.15 : (s.k === "live" ? plT0(s) - (si > 0 && SEG[si - 1].k === "intro" && SEG[si - 1].i === s.i ? 0.1 : 0) : plT0(s) - 0.1);
   const segEnd = (s) => s.k === "intro" ? s.dur : (s.k === "replay" ? (segPl(s).ev.make + 0.75 - segT0(s)) / RSPD : (segPl(s).dur + HOLD - segT0(s)) / SPD);
-  const segTime = (s) => s.k === "intro" ? plT0(s) - 0.1 : segT0(s) + st * (s.k === "replay" ? RSPD : SPD);
+  const segTime = (s) => s.k === "intro" ? Math.max(plT0(s) - P2.LEAD + 0.15, plT0(s) - 0.1 - (s.dur - st)) : segT0(s) + st * (s.k === "replay" ? RSPD : SPD);
   const skip = (s) => s.k === "replay" && CAM !== "auto";
   function enter(n) {
     const prev = SEG[si]; si = (n + SEG.length) % SEG.length; st = 0;
@@ -1089,7 +1114,7 @@ export function init(box, D0, opts) {
   }
   function frameAt(s, t, dt) {
     curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt)) * (s.k === "replay" ? RSPD : SPD); frameNo++; // krok w czasie akcji: w zwolnionej powtórce nogi, ręce i kozioł też zwalniają
-    const w = world(s.g), pl = w.PL[s.i], tq = pl.t0 != null ? pl.t0 - 0.05 : -0.3, b = w.pose(pl, Math.max(tq, t));
+    const w = world(s.g), pl = w.PL[s.i], tq = s.k === "intro" ? -99 : (pl.t0 != null ? pl.t0 : -0.25) - 0.1, b = w.pose(pl, Math.max(tq, t));
     let c;
     if (dbg) c = {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])};
     else if (s.k === "intro") c = w.introCam(pl, Math.min(1, st / s.dur), b, s.ik);

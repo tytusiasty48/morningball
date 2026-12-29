@@ -22,9 +22,11 @@ St.prototype.at = function (t) {
   return V(lerp(a.x, b.x, u), lerp(a.z, b.z, u));
 };
 /* bieg do celu: tg(t) cel, vmax(t) prędkość maksymalna, przyspieszenie do acc; avoid(t) punkty, od których trzyma 2,6 stopy */
-export function steer(t0, t1, start, tg, vmax, acc, avoid) {
+/* o (30.12): v0 prędkość na starcie (rozpęd nie znika), soft: omijanie najwyżej tyle stóp/s i na odległość rad, bez przeskoku w bok */
+export const LEAD = 3.4; // tyle sekund przed akcją zawodnicy są już w ruchu (przelot nad halą na początku ujęcia)
+export function steer(t0, t1, start, tg, vmax, acc, avoid, o) {
   const dt = 1 / 30, n = Math.max(2, Math.ceil((t1 - t0) / dt) + 1), out = [];
-  let q = start, v = V(0, 0);
+  const oo = o || {}, rad = oo.rad || 2.6; let q = start, v = oo.v0 || V(0, 0);
   for (let k = 0; k < n; k++) {
     const t = t0 + k * dt; out.push(q);
     const g = tg(t), d = sub(g, q), L = len(d), vm = typeof vmax === "function" ? vmax(t) : vmax;
@@ -32,7 +34,7 @@ export function steer(t0, t1, start, tg, vmax, acc, avoid) {
     let dv = sub(want, v); const dl = len(dv), A = acc * dt;
     if (dl > A) dv = mul(dv, A / dl);
     v = add(v, dv); q = add(q, mul(v, dt));
-    if (avoid) for (const a of avoid(t + dt)) { const e = sub(q, a), el = len(e); if (el < 2.6) q = add(a, mul(el > 1e-3 ? mul(e, 1 / el) : V(0, 1), 2.6)); }
+    if (avoid) for (const a of avoid(t + dt)) { const e = sub(q, a), el = len(e); if (el < rad) q = add(a, mul(el > 1e-3 ? mul(e, 1 / el) : V(0, 1), oo.soft ? Math.min(rad, el + oo.soft(t) * dt) : rad)); }
     q = inF(q);
   }
   return new St(t0, dt, out);
@@ -165,7 +167,8 @@ export function plan2(p, i, side) {
       G = T.g ? inF(V(Math.min(46, LX + Math.max(2, T.g[1])), 50 - T.g[0])) : V(27 + 8 * R_(), RZ + sG * (4 + 9 * R_()));
       if (ic) { tA = -1.2; tSt = -0.3; tPass = tSt - 0.34; tG = -0.1; } else { tA = -1.25; tSt = -0.3; tG = -0.02; }
     } else { G = V(LX + 3.5 + 3 * R_(), RZ + sG * (2 + 4 * R_())); tA = -0.6; tSt = tA; tG = -0.18; }
-    Gc = steal ? inF(add(G, ic ? V(2.8, sG * 0.6) : add(mul(nrm(sub(LR, G)), 2.2), V(0.6, sG * 1.8)))) : G;
+    const dG = nrm(sub(LR, G)); let nG = prp(dG); if (nG.x + 0.3 * sG * nG.z < 0) nG = mul(nG, -1); // wybita piłka idzie w bok od rywala (w stronę ataku), więc przechwytujący nie przebiega przez niego
+    Gc = steal ? inF(add(G, ic ? V(2.8, sG * 0.6) : add(mul(dG, 1.6), mul(nG, 3.1)))) : G;
     const Ppre0 = inF(steal ? V(G.x + 7 + 5 * R_(), RZ - sG * (8 + 6 * R_())) : V(LX + 15 + 4 * R_(), RZ - sG * (9 + 5 * R_())));
     const Spre0 = inF(steal ? V(G.x + 4 + 6 * R_(), RZ + sL * (9 + 7 * R_())) : V(LX + 10 + 6 * R_(), RZ + sL * (10 + 6 * R_())));
     const [Ppre, Spre] = spread([Ppre0, Spre0], [[G, 10], [LR, 6]], 10); // z dala od piłki i od siebie
@@ -174,10 +177,11 @@ export function plan2(p, i, side) {
     let Go = null;
     if (steal) Go = ic ? inF(V(Math.min(46, G.x + 9), lerp(G.z, RZ, 0.6) + (R_() - 0.5) * 6)) : inF(add(G, V(7.5, -sG * 2)));
     if (ic && len(sub(Go, G)) < 8) Go = inF(add(G, mul(nrm(sub(Go, G)), 8)));
+    const GoL = steal ? inF(ic ? add(Go, V(15, sG * 1.5)) : add(Go, mul(nrm(sub(Go, G)), 18.5))) : null; // skąd rywal wyprowadza piłkę (umowne)
     const lane = ic ? nrm(sub(G, Go)) : null, off = ic ? prp(lane) : null; // linia podania i bok, z którego wyskakuje przechwytujący
     const guard = (t) => { // pozycja przechwytującego przed przechwytem: przed rywalem, między nim a koszem
-      const o = Go ? V(lerp(Go.x, G.x, sm((t - tA) / (tSt - tA))), lerp(Go.z, G.z, sm((t - tA) / (tSt - tA)))) : G;
-      return add(o, mul(nrm(sub(LR, o)), lerp(3.4, 1.6, sm((t - (tSt - 0.3)) / 0.3))));
+      const uo = Math.max(0, Math.min(1, (t - tA) / (tSt - tA))), o = Go ? V(lerp(Go.x, G.x, uo), lerp(Go.z, G.z, uo)) : G; // równo z rywalem, na odległość ręki; dopiero sięgając po piłkę skraca dystans (30.12: było 3,4 i 1,6 stopy, ciała się stykały)
+      return add(o, mul(nrm(sub(LR, o)), lerp(4.3, 2.5, sm((t - (tSt - 0.3)) / 0.3))));
     };
     const stealTr = () => { // tor przechwytującego: krycie, wybicie piłki (albo wejście w linię podania), zebranie jej w Gc
       if (ic) {
@@ -185,14 +189,14 @@ export function plan2(p, i, side) {
         const tr = new Tr(Gd); tr.k[0].t = tA - 0.1; tr.to(tSt - 0.42, inF(add(Gd, mul(lane, -0.6))), "io").to(tSt, G, "r").to(tG, Gc, "o");
         return tr;
       }
-      const tr = new Tr(guard(tA)); tr.k[0].t = tA - 0.1;
+      const tr = new Tr(steal ? inF(add(GoL, mul(nrm(sub(LR, GoL)), 5))) : guard(tA)); tr.k[0].t = steal ? tA - LEAD : tA - 0.1; if (steal) tr.to(tA - 0.1, guard(tA), "l"); // cofa się przed rywalem, który wyprowadza piłkę
       if (steal) { tr.to(tSt - 0.3, guard(tSt - 0.3), "l").to(tSt, guard(tSt), "io").to(tG, Gc, "o"); }
       else tr.to(tG, G, "l");
       return tr;
     };
     let tThrow = null, tO = null;
     if (H0 !== CH) { // podanie otwierające do zawodnika, który wyprowadza piłkę (umowne miejsce)
-      tThrow = tG + 0.24;
+      tThrow = tG + 0.46; // 30.12: najpierw obrót w stronę kolegi, potem podanie (przy 0,24 s piłka wychodziła w bok)
       const base = CH === "P" ? Ppre : Spre;
       hP = inF(V(Math.max(base.x, Gc.x + 13), lerp(base.z, RZ, 0.35)));
       const reach = (tThrow + 0.45 - react) * vR, dd = len(sub(hP, base));
@@ -261,7 +265,7 @@ export function plan2(p, i, side) {
       B.push({a: tThrow, b: tO, k: "air", p: {w: H0, t: tThrow}, q: {w: CH, t: tO}, h: 7, pass: 1});
     }
     B.push({a: tH, b: CH === "P" ? tP : tC, k: "drib", w: CH});
-    xr = {steal, ic, tPass, G, Gc, Go, Ppre, Spre, react, sG, sL, tThrow, tO};
+    xr = {steal, ic, tPass, G, Gc, Go, GoL, Ppre, Spre, react, sG, sL, tThrow, tO};
   }
   if (CH === "P" && T) {
     const cp = lob ? (dkT || [C.x, 10.7, C.z]) : {w: "S", t: tC};
@@ -319,11 +323,12 @@ export function plan2(p, i, side) {
       pl.XA = {at: (tt) => tt <= tE ? pre.at(tt) : run.at(tt)};
     }
     if (X.steal) { // rywal z piłką: kozioł do kosza po lewej, po stracie odwraca się i goni piłkę
-      const pre = new Tr(X.ic ? inF(add(X.Go, V(3.5, 0))) : X.Go); pre.k[0].t = tA - 0.1;
+      // 30.12: wyprowadza piłkę spod swojego kosza już w czasie przelotu kamery (wcześniej stał w miejscu z nogami w biegu), po stracie wytraca rozpęd i dopiero zawraca
+      const pre = new Tr(X.GoL); pre.k[0].t = tA - LEAD; pre.to(tA - 0.1, X.ic ? inF(add(X.Go, V(3.5, 0))) : X.Go, "l");
       if (X.ic) pre.to(X.tPass, X.Go, "io"); else pre.to(tSt, X.G, "l");
-      const o0 = pre.at(tSt);
-      const chase = steer(tSt, end, o0, (tt) => tt < tSt + 0.4 ? o0 : add(holder(tt - 0.25), mul(nrm(sub(R, holder(tt - 0.25))), 2.8)), 17.5, 24,
-        (tt) => [SC.at(tt), PA.at(tt), ...(pl.XA ? [pl.XA.at(tt)] : [])]);
+      const o0 = pre.at(tSt), v0 = X.ic ? V(0, 0) : mul(sub(o0, pre.at(tSt - 0.05)), 20), o1 = X.ic ? o0 : inF(add(o0, mul(nrm(v0), 1.1)));
+      const chase = steer(tSt, end, o0, (tt) => tt < tSt + 0.36 ? o1 : add(holder(tt - 0.25), mul(nrm(sub(R, holder(tt - 0.25))), 2.8)), 17.5, 22,
+        (tt) => [SC.at(tt), PA.at(tt), ...(pl.XA ? [pl.XA.at(tt)] : [])], {v0, soft: (tt) => (tt < tSt + 0.35 ? 5 : 22), rad: 2.5});
       pl.OB = {at: (tt) => tt <= tSt ? pre.at(tt) : chase.at(tt)};
     }
     // obrońca strzelca: przed stratą rywal w ataku (krył go strzelec), potem wraca i staje między strzelcem a koszem
