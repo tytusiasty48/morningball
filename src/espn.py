@@ -690,8 +690,12 @@ def _el(q, sec):
 
 def _when(q, sec, last_q):
     if q == last_q and q >= 4 and sec < 60:
+        if sec < 10 and abs(sec - round(sec)) >= 0.05:  # ESPN podaje dziesiąte części sekundy w ostatniej minucie
+            return "%s s przed końcem" % ("%.1f" % sec).replace(".", ",")
         return "%d s przed końcem" % max(1, round(sec))
     m = "%d:%02d" % (int(sec) // 60, int(sec) % 60)
+    if sec < 1:  # rzut równo z syreną: 0:00,5 jak na tablicy wyników (29.12: było „0:00”, choć zostało pół sekundy)
+        m = "0:00,%d" % min(9, round(sec * 10))
     if q <= 4:
         return "%d. kwarta, %s" % (q, m)
     return ("dogrywka, %s" % m) if q == 5 else ("%d. dogrywka, %s" % (q - 4, m))

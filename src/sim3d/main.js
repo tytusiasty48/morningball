@@ -335,7 +335,7 @@ export function init(box, D0, opts) {
       return MC.a;
     }
     // piłka w dłoniach: punkt dłoni z kości ręki (po pozie), kozioł w rytmie prawej dłoni z nagrania (taps = dłoń najwyżej)
-    const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), PALM = new Vector3(0, -0.32, 0.07);
+    const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), vH = new Vector3(), vT = new Vector3(), vT2 = new Vector3(), vS = new Vector3(), PALM = new Vector3(0, -0.32, 0.07);
     const qLean = new Quaternion(), XAX = new Vector3(1, 0, 0);
     const bPrev = new Vector3(), bVel = new Vector3(), bAx = new Vector3();
     const palm = (f, side, out) => out.copy(PALM).applyMatrix4(f.arms[side].hd.matrixWorld);
@@ -476,10 +476,10 @@ export function init(box, D0, opts) {
         const st = pl.tR - shotClip.ev.release + (p.f === "j" ? (p.m === "step" || p.m === "pull" ? 0.85 : 0.55) : 0.5); // po koźle rzut później
         shotW = P.sm((t - st) / 0.25) * (1 - P.sm((t - (pl.ev.make + 0.45)) / 0.4));
         // wsad: rozbieg, wybicie, lot i lądowanie z nagrania (nogi, biodra, tułów); ręce przy obręczy z pozy wsadu
-        if (dunk) armW = P.sm((t - (pl.tR - 0.22)) / 0.16) * (1 - P.sm((t - (pl.tR + 0.2)) / 0.25));
+        if (dunk) armW = P.sm((t - (pl.tR - (pl.lob && pl.dkT ? 0.38 : 0.22))) / 0.16) * (1 - P.sm((t - (pl.tR + 0.2)) / 0.25));
       }
       // wsad: plan daje kształt skoku (1 = szczyt), wysokość tak, by piłka w dłoniach była nad obręczą (niżsi skaczą wyżej)
-      let jy = dunk ? jy0 * Math.max(0.3, Math.min(3, 10.55 - fsc.root.scale.x * DUNK_H0)) : jy0 * (1 - shotW);
+      let jy = dunk ? jy0 * Math.max(0.3, Math.min(3, (pl.dkT ? 11.0 : 10.55) - fsc.root.scale.x * DUNK_H0)) : jy0 * (1 - shotW);
       if (p.m === "step") { const u = (t - (pl.tC + 0.31)) / 0.22; if (u > 0 && u < 1) jy += 0.5 * 4 * u * (1 - u); } // step-back: odskok od obrońcy
       place(fsc, pl, sc, jy);
       const toR = P.sub(R, sc);
@@ -487,6 +487,7 @@ export function init(box, D0, opts) {
       else if (pl.bk && t > pl.bk[0] && t < pl.bk[1]) face(fsc, -(pl.left ? -1 : 1) * toR.x, -(pl.left ? -1 : 1) * toR.z, 0.3); // solo tyłem do kosza: wjazd plecami
       else if (pl.solo && t < pl.tC && (pl.tAt == null || t < pl.tAt)) face(fsc, (pl.left ? -1 : 1) * toR.x, (pl.left ? -1 : 1) * toR.z, 0.3); // pojedynek: przodem do obrońcy i kosza
       else if (t < pl.tC - 0.25 && gsc.v > 1.2) face(fsc, (pl.left ? -1 : 1) * gsc.dx, (pl.left ? -1 : 1) * gsc.dz, 0.3);
+      else if (pl.lob && dunk && t > pl.tC - 0.45) face(fsc, (pl.left ? -1 : 1) * toR.x, (pl.left ? -1 : 1) * toR.z, 0.3); // alley-oop wsadem: od wybicia przodem do obręczy
       else if (t < pl.tC && !pl.solo) face(fsc, (pl.left ? -1 : 1) * (pa.x - sc.x), (pl.left ? -1 : 1) * (pa.z - sc.z), 0.25);
       else if (p.m === "turn" && t < pl.tC + 0.56) { // rzut z obrotu: po złapaniu tyłem do kosza, potem obrót do obręczy (w czasie, nie w klatkach)
         const s_ = pl.left ? -1 : 1, aP = Math.atan2(s_ * (pa.x - sc.x), s_ * (pa.z - sc.z)), aR = Math.atan2(s_ * toR.x, s_ * toR.z);
@@ -494,7 +495,9 @@ export function init(box, D0, opts) {
         fsc.yaw = aP + d * P.sm((t - (pl.tC + 0.28)) / 0.26); fsc.root.rotation.y = fsc.yaw;
       } else face(fsc, (pl.left ? -1 : 1) * toR.x, (pl.left ? -1 : 1) * toR.z, 0.3);
       let ws;
-      if (t < pl.tC - 0.15) ws = [[POSE.stand, 1]];
+      const lobD = dunk && pl.lob && pl.dkT && t > pl.tR - 0.42 && t < pl.tR; // alley-oop wsadem: w locie ręce w górę po podanie
+      if (lobD) { const u = P.sm((t - (pl.tR - 0.42)) / 0.2); ws = [[POSE.hold, 1 - u], [POSE.dunk, u]]; }
+      else if (t < pl.tC - 0.15) ws = [[POSE.stand, 1]];
       else if (t < pl.tR) ws = dunk && t > pl.tR - 0.24 ? [[POSE.dunk, 1]] : [[POSE.hold, 1]];
       else if (rimF) { const u = P.sm((t - pl.tR - 0.02) / 0.14); ws = dunk ? [[POSE.dunk, 1 - u], [POSE.slam, u]] : [[POSE.layup, 1]]; }
       else { const u = P.cl((t - pl.tR + 0.14) / 0.22); ws = [[POSE.setShot, 1 - u], [POSE.release, u]]; }
@@ -560,9 +563,27 @@ export function init(box, D0, opts) {
       else if (sg.pass || sg.poke) { // podanie (też otwierające w kontrze) i wybicie piłki przy przechwycie: od dłoni do dłoni
         const u0 = P.sm((t - sg.a) / (sg.poke ? 0.06 : 0.14)), u1 = P.sm((sg.b - t) / 0.16);
         if (u0 < 1) ball.position.lerpVectors(handBall(FIG[sg.p.w] || fpa, v3), ball.position, u0);
-        if (u1 < 1) ball.position.lerpVectors(handBall(FIG[(sg.q && sg.q.w) || "S"] || fsc, v3), ball.position, u1);
-      } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3) { // wsad: piłka w dłoniach aż nad obręcz, potem w dół przez obręcz
+        if (u1 < 1 && !(dunk && pl.lob && pl.dkT)) ball.position.lerpVectors(handBall(FIG[(sg.q && sg.q.w) || "S"] || fsc, v3), ball.position, u1); // alley-oop wsadem: podanie wprost nad obręcz, tam czekają ręce
+      } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3 && !(dunk && pl.dkT)) { // lay-up: od dłoni do toru z planu
         ball.position.lerpVectors(handBall(fsc, v3), ball.position, dunk ? P.sm((t - (pl.tR + 0.03)) / 0.09) : P.sm((t - pl.tR) / 0.28));
+      }
+      if (dunk && pl.dkT) { // wsad (29.12): w locie dłonie wynoszą piłkę nad przednią część obręczy, potem razem z nią w dół przez obręcz;
+        // ciało w powietrzu przesuwa się za dłońmi (stopy nie dotykają parkietu, więc nic się nie ślizga); przy alley-oopie ręce czekają na podanie
+        const tA = pl.tR - 0.4, tE = pl.tR + 0.05, tF = tE + 0.25;
+        if (t > tA && t < tF) {
+          const hn = handBall(fsc, vH); dbgHN = hn.toArray();
+          if (t <= tE) {
+            const k = pl.dkT, mx = P.RX + (k[0] - P.RX) * 0.33, mz = P.RZ + (k[2] - P.RZ) * 0.33, d = t - pl.tR;
+            if (d <= 0) vT.copy(hn).lerp(vT2.set(fx(pl, k[0]), k[1], fz(pl, k[2])), P.sm((t - tA) / (pl.tR - 0.08 - tA)));
+            else { const u = Math.min(1, d / 0.06); vT.set(fx(pl, k[0] + (mx - k[0]) * u), k[1] + (10.55 - k[1]) * u, fz(pl, k[2] + (mz - k[2]) * u)); } // tor wsadu z planu
+            vS.subVectors(vT, hn);
+            const hl = Math.hypot(vS.x, vS.z); if (hl > 2.6) { vS.x *= 2.6 / hl; vS.z *= 2.6 / hl; }
+            vS.y = Math.max(-0.8, Math.min(1.8, vS.y));
+            (pl._dk || (pl._dk = new Vector3())).copy(vS);
+          } else vS.copy(pl._dk || vT.set(0, 0, 0)).multiplyScalar(1 - P.sm((t - tE) / (tF - tE))); // po puszczeniu piłki ciało wraca na swój tor
+          fsc.root.position.add(vS);
+          if (t <= tE && (!pl.lob || t >= pl.tR)) handBall(fsc, ball.position);
+        }
       }
       // obrót piłki: w locie (rzut, podanie) rotacja wsteczna ~2,5 obrotu/s wokół osi poziomej prostopadłej do lotu,
       // w dłoniach bez obrotu, przy koźle lekko do przodu, po koszu wolniej
@@ -684,6 +705,13 @@ export function init(box, D0, opts) {
         if (wT > 0) { F.lerp(new Vector3().addScaledVector(pts[0], 0.7).addScaledVector(hv, 0.3), wT); F.y = 3.4; need = wT > 0.5 ? [pts[0], hv] : need; }
         if (t < pl.tC) F.x += lead;
       }
+      // wykończenie pod koszem (wsad, lay-up): obręcz i piłka nad nią w kadrze z zapasem (29.12: przy wsadzie obręcz uciekała za górny brzeg)
+      const fin = (pl.p.f === "d" || pl.p.f === "l") && !pl.heave ? P.sm((t - (pl.tR - 0.8)) / 0.4) * (1 - P.sm((t - (pl.ev.make + 0.6)) / 0.5)) : 0;
+      if (fin > 0) {
+        const top = new Vector3(fx(pl, P.RX), pl.p.f === "d" ? 12 : 10.8, fz(pl, P.RZ));
+        F.y += (pl.p.f === "d" ? 2.4 : 1.4) * fin; F.x += (top.x - F.x) * 0.15 * fin; F.z += (top.z - F.z) * 0.15 * fin;
+        if (fin > 0.2) need = [...need, top];
+      }
       const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
       const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);
       let D = 23;
@@ -735,7 +763,7 @@ export function init(box, D0, opts) {
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
     const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
     function figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
-      o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); if (F.sc) o.scS = +F.sc.root.scale.x.toFixed(3);
+      o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); if (F.sc) { o.scS = +F.sc.root.scale.x.toFixed(3); o.hb = handBall(F.sc, new Vector3()).toArray().map((v) => +v.toFixed(2)); o.hn = dbgHN && dbgHN.map((v) => +v.toFixed(2)); dbgHN = null; }
       o.x = [...XT, ...XO].filter((f) => f.root.visible).map((f) => f.root.position.toArray().map((v) => +v.toFixed(2)));
       if (F.sc) { const q = new Quaternion(); F.sc.pelvis.getWorldQuaternion(q); const up = new Vector3(0, 1, 0).applyQuaternion(q), fw = new Vector3(0, 0, 1).applyQuaternion(F.sc.root.quaternion);
         o.lean = +up.dot(fw).toFixed(3); o.fw = fw.toArray().map((v) => +v.toFixed(2)); }
@@ -770,7 +798,7 @@ export function init(box, D0, opts) {
     SEG.push({k: "live", g, i, r: k});
     if (REEL) SEG.push({k: "replay", g, i, r: k});
   });
-  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, solo = null, pend = -1, curClk = null;
+  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, solo = null, pend = -1, curClk = null, dbgHN = null;
   const segPl = (s) => world(s.g).PL[s.i];
   const plT0 = (s) => { const t0 = segPl(s).t0; return t0 != null ? t0 : -0.25; };
   const segT0 = (s) => s.k === "replay" ? segPl(s).tR - 1.15 : (s.k === "live" ? plT0(s) - (si > 0 && SEG[si - 1].k === "intro" && SEG[si - 1].i === s.i ? 0.1 : 0) : plT0(s) - 0.1);

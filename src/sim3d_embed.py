@@ -169,6 +169,16 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
 REEL_NOPHOTO = "Bez zdjęcia w ESPN, więc z umownym kolorem skóry i krótkimi włosami:"
 
 
+def reel_note(D):
+    """Przypis pod animacją; przy mniej niż pięciu meczach automat bierze do dwóch akcji z meczu (topplays.select)."""
+    per = {}
+    for g, i in D["order"]:
+        k = (D["games"][g].get("away"), D["games"][g].get("home")); per[k] = per.get(k, 0) + 1
+    if per and max(per.values()) > 1:
+        return REEL_NOTE.replace("najwyżej jedna akcja z meczu", "najwyżej jedna akcja z meczu (tej nocy było mniej niż pięć meczów, więc z niektórych dwie)")
+    return REEL_NOTE
+
+
 def reel_widget(D, floors, logos_html, logo, e):
     games = D["games"]
     items = []
@@ -207,7 +217,7 @@ def reel_widget(D, floors, logos_html, logo, e):
             '<ol class="rll">%s</ol><div class="rlgs" hidden>%s</div>'
             '<p class="wpn">%s</p></section>'
             % (js, e(json.dumps(floors)), e(head), ng, "meczu" if ng == 1 else "meczów",
-               "".join(items), logos_html, e(REEL_NOTE + ((" " + REEL_NOPHOTO + ", ".join(nophoto) + ".") if nophoto else ""))))
+               "".join(items), logos_html, e(reel_note(D) + ((" " + REEL_NOPHOTO + ", ".join(nophoto) + ".") if nophoto else ""))))
 
 
 REEL_BOOT = r"""<script>(function(){
