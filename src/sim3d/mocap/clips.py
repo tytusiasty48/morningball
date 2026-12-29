@@ -17,20 +17,29 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bvh  # noqa: E402
 
 FPS = 30
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "clips.json")
+OUT = os.environ.get("CLIPS_OUT") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "clips.json")
 BONES = ["pelvis", "spine", "neck", "head", "shL", "elL", "shR", "elR", "hpL", "knL", "anL", "hpR", "knR", "anR"]
 # nazwa: (plik, początek s, koniec s, pętla, opis)
 CLIPS = {
     "dribble": ("006/06_02", 2.30, 4.40, True, "kozioł w marszu do przodu"),
     "cross": ("006/06_13", 6.30, 9.00, True, "nisko, szybko, zmiany ręki (crossover)"),
-    "walk": ("006/06_01", 1.00, 3.20, True, "marsz"),
-    "run": ("102/102_10", 0.05, 0.78, True, "bieg bez piłki"),
     "jumpShot": ("124/124_05", 2.10, 4.40, False, "rzut z wyskoku"),
     "layup": ("124/124_06", 1.90, 4.40, False, "lay-up"),
-    "slide": ("102/102_27", 0.15, 1.30, True, "krok obronny w bok"),
+    "slide": ("102/102_27", 0.083, 1.217, True, "krok obronny w bok"),
     "spin": ("102/102_11", 0.0, 1.45, False, "piruet z piłką"),
     "pass": ("015/15_12", 18.5, 19.65, False, "podanie oburącz sprzed klatki"),
 }
+
+
+# chód (30.12): cykl kroku zszyty z półcykli „środek podparcia lewej → środek podparcia prawej” i ich lustrzanych odbić, więc pętla nie ma szwu
+# (wcześniej bieg co 0,73 s przeskakiwał o 1 stopę miednicą i o 70° nogą). Faza 0 = środek podparcia lewej stopy, 0,5 = prawej, w obu klipach tak samo.
+# nazwa: (plik, [(czas początku półcyklu, czas końca, która stopa podpiera na początku)], (a, b): przejście w lustrzany początek, opis)
+GAITS = {
+    "walk": ("007/07_01", [(0.305, 0.870, "R"), (0.870, 1.382, "L"), (1.382, 1.950, "R"), (1.950, 2.440, "L")], (0.55, 1.0), "marsz"),
+    "jog": ("009/09_02", [(0.385, 0.765, "R")], (0.55, 1.0), "trucht"),
+    "run": ("102/102_10", [(0.510, 0.883, "R")], (0.50, 0.82), "bieg bez piłki"),
+}
+GFPS = 60  # chód zapisany gęściej (nogi w sprincie obracają się o 30° na klatkę przy 30 kl./s)
 
 
 # ile pochylenia tułowia do przodu zdjąć (0–1): nagrania CMU mają bardzo niską postawę (klatka ~50–60° od pionu),
@@ -105,11 +114,14 @@ def limb(Mparent, a, b, c, hinge_sign, fallback):
     return Mw, loc, th
 
 
-def build(path, t0, t1, loop, up=0.0, hu=0.0):
+def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False):
+    """straight: stały kierunek (droga miednicy), bez usuwania drogi — do cykli chodu"""
+    FPS = fps or globals()["FPS"]
     J, data, ft = bvh.parse(path)
     P, _ = bvh.fk(J, data)
     sc = 3.3 / P["Hips"][0, 1]  # wysokość miednicy w pozie T → 3,3 stopy (jak w athlete.js)
-    idx = np.clip(np.round(np.arange(t0, t1, 1 / FPS) / ft).astype(int), 0, len(data) - 1)
+    pad = 0 if straight or not loop else int(min(0.6, t0 - 5 * ft) * FPS) if t0 > 5 * ft else 0; pad2 = 0 if straight or not loop else int(max(0, min(0.6, (len(data) - 1) * ft - t1)) * FPS)  # zapas, żeby wygładzona droga nie uciekała na końcach klipu
+    n0 = len(np.arange(t0, t1, 1 / FPS)); idx = np.clip(np.round((t0 + np.arange(-pad, n0 + pad2) / FPS) / ft).astype(int), 0, len(data) - 1)
     G = {k: v[idx] * sc for k, v in P.items()}
     T0 = {k: v[0:1] * sc for k, v in P.items()}  # poza T (pierwsza klatka) do kalibracji stopy
     N = len(idx)
@@ -120,6 +132,8 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0):
     fz = Mp[:, :, 2].copy(); fz[:, 1] = 0; h = np.arctan2(fz[:, 0], fz[:, 2]); h = np.unwrap(h)
     k = max(1, int(0.6 * FPS)); ker = np.ones(k) / k
     hs = np.convolve(np.pad(h, (k, k), mode="edge"), ker, mode="same")[k:-k]
+    if straight:
+        d = G["Hips"][-1] - G["Hips"][0]; hs = np.full(N, np.arctan2(d[0], d[2]))
     Rh = ry(-hs)
     rot = lambda M: np.einsum("nij,njk->nik", Rh, M)
     for kk in G:
@@ -132,6 +146,7 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0):
     sm = np.stack([np.convolve(np.pad(hip[:, i], (k, k), mode="edge"), ker, mode="same")[k:-k] for i in range(3)], -1)
     off = hip - sm; off[:, 1] = hip[:, 1]
     speed = float(np.mean(np.linalg.norm(np.diff(sm[:, [0, 2]], axis=0), axis=1)) * FPS)
+    if straight: off = hip.copy()
     Q = {}
     Q["pelvis"] = Mp
     Q["spine"] = np.einsum("nji,njk->nik", Mp, Mc)
@@ -155,16 +170,70 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0):
         phi = np.arctan2(-f[:, 1], f[:, 2]) - np.arctan2(-f0[1], f0[2])
         Q["an" + s] = rx(phi)
     quats = np.concatenate([quat(Q[b]) for b in BONES], axis=1)  # (N, 14*4)
-    if loop:  # wygładzenie szwu pętli: ostatnie 0,15 s przechodzi w początek
-        m = int(0.15 * FPS)
+    qx, ox = quats, off
+    if pad or pad2: quats, off, N = quats[pad:pad + n0].copy(), off[pad:pad + n0].copy(), n0; G = {k: v[pad:pad + n0] for k, v in G.items()}
+    if loop:  # szew pętli bez skoku: ostatnie 0,25 s przechodzi w klatki sprzed początku klipu (albo początek wychodzi z klatek po jego końcu)
+        m = int(0.25 * FPS); back = pad >= m; m = m if back else min(m, pad2)
+        def mixq(qa, qb, w):
+            r = np.zeros_like(qa)
+            for j in range(0, len(qa), 4):
+                q0, q1 = qa[j:j + 4], qb[j:j + 4]; q = q0 * (1 - w) + (q1 if np.dot(q0, q1) >= 0 else -q1) * w; r[j:j + 4] = q / np.linalg.norm(q)
+            return r
         for i in range(m):
-            w = (i + 1) / (m + 1); a, b = N - m + i, i
-            for j in range(0, quats.shape[1], 4):
-                qa, qb = quats[a, j:j + 4], quats[b, j:j + 4]
-                if np.dot(qa, qb) < 0: qb = -qb
-                q = qa * (1 - w) + qb * w; quats[a, j:j + 4] = q / np.linalg.norm(q)
-            off[a] = off[a] * (1 - w) + off[b] * w
+            w = (i + 1) / (m + 1); w = w * w * (3 - 2 * w)
+            if back: k = N - m + i; quats[k] = mixq(quats[k], qx[pad - m + i], w); off[k] = off[k] * (1 - w) + ox[pad - m + i] * w
+            else: quats[i] = mixq(qx[pad + N + i], quats[i], w); off[i] = ox[pad + N + i] * (1 - w) + off[i] * w
     return off, quats, speed, {k: v for k, v in G.items() if k in ("LeftHand", "RightHand", "Hips")}
+
+
+MIR = [0, 1, 2, 3, 6, 7, 4, 5, 11, 12, 13, 8, 9, 10]
+LEG = {"hpL": ("pelvis", [.33, -.06, 0]), "knL": ("hpL", [0, -1.55, 0]), "anL": ("knL", [0, -1.43, 0]), "hpR": ("pelvis", [-.33, -.06, 0]), "knR": ("hpR", [0, -1.55, 0]), "anR": ("knR", [0, -1.43, 0])}
+
+
+def rotv(q, v):
+    u, w = q[..., :3], q[..., 3:]; v = np.broadcast_to(np.array(v, float), u.shape)
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+def qmul(a, b):
+    ax, ay, az, aw = np.moveaxis(a, -1, 0); bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    return np.stack([aw*bx+ax*bw+ay*bz-az*by, aw*by-ax*bz+ay*bw+az*bx, aw*bz+ax*by-ay*bx+az*bw, aw*bw-ax*bx-ay*by-az*bz], -1)
+
+
+def feet(q, p):
+    """(N,14,4), (N,3) → punkty podeszwy na szkielecie zawodnika: (N, stopa L/P, podbicie/pięta, 3)"""
+    Q, P = {"pelvis": q[:, 0]}, {"pelvis": p}
+    for b, (a, o) in LEG.items(): P[b] = P[a] + rotv(Q[a], o); Q[b] = qmul(Q[a], q[:, BONES.index(b)])
+    return np.stack([np.stack([P["an" + s] + rotv(Q["an" + s], v) for v in ([.02, -.282, .47], [.02, -.282, -.22])], 1) for s in "LR"], 1)
+
+
+def mirq(q): r = q[:, MIR].copy(); r[..., 1:3] *= -1; return r
+
+
+def cycle(path, halves, ab, hu=0.0):
+    """półcykle → pełny, symetryczny cykl bez szwu; zwraca (kołysanie miednicy, kwaterniony, szybkość stopy podporowej, długość s)"""
+    J, d, ft = bvh.parse(path); F = round(1 / ft); hip, q, _, _ = build(path, 0, len(d) * ft, False, 0.0, hu, F, True); q = q.reshape(len(q), 14, 4)
+    n = int(round(np.mean([b - a for a, b, _ in halves]) * GFPS)); T = 2 * n / GFPS; u = np.arange(n) / n; W = np.clip((ab[1] - u) / (ab[1] - ab[0]), 0, 1); W = W * W * (3 - 2 * W); Hq, Hp = np.zeros((n, 14, 4)), np.zeros((n, 3))
+    lo, hi = halves[0][0] - 0.06, min(halves[-1][1], len(d) * ft - 2 * ft); i = np.arange(int(lo * F), int(hi * F)); fit = np.polyfit(i / F, hip[i], 1)  # droga: prosta (szybkość, dryf w bok, dryf wysokości)
+    if len(halves) == 1: fit[0, 1] = 0; fit[1, 1] = 0
+    else: fit[1, 1] -= hip[i, 1].mean() - (hip[i, 1] - fit[0, 1] * i / F).mean(); fit[1, 1] = 0
+    ref = None
+    for a, b, s in halves:
+        def at(uu):
+            t = a + uu * (b - a); f = np.clip(t * F, 5, len(q) - 1.001); k = f.astype(int); w = (f - k)[:, None]; q0, q1 = q[k], q[k + 1]; q1 = np.where((q0 * q1).sum(-1, keepdims=True) < 0, -q1, q1); r = q0 * (1 - w[..., None]) + q1 * w[..., None]
+            p = hip[k] * (1 - w) + hip[k + 1] * w - (fit[0] * t[:, None] + fit[1]); return r / np.linalg.norm(r, axis=-1, keepdims=True), p
+        q0, p0 = at(u); q1, p1 = at(u - 1); q1 = mirq(q1); p1 = p1 * [-1, 1, 1]
+        if s == "R": q0, q1 = mirq(q0), mirq(q1); p0, p1 = p0 * [-1, 1, 1], p1 * [-1, 1, 1]
+        q1 = np.where((q0 * q1).sum(-1, keepdims=True) < 0, -q1, q1); m = q0 * W[:, None, None] + q1 * (1 - W)[:, None, None]; m /= np.linalg.norm(m, axis=-1, keepdims=True); ref = m if ref is None else ref
+        Hq += np.where((m * ref).sum(-1, keepdims=True) < 0, -m, m) / len(halves); Hp += (p0 * W[:, None] + p1 * (1 - W)[:, None]) / len(halves)
+    Hq /= np.linalg.norm(Hq, axis=-1, keepdims=True); Q, P = np.concatenate([Hq, mirq(Hq)]), np.concatenate([Hp, Hp * [-1, 1, 1]])
+    for k in range(1, len(Q)): Q[k] = np.where((Q[k] * Q[k - 1]).sum(-1, keepdims=True) < 0, -Q[k], Q[k])
+    O = feet(Q, P); P[:, 1] += 0.0 - np.percentile(O[..., 1].min((1, 2)), 10); O = feet(Q, P); v = []  # podparcie na wysokości parkietu
+    for k in range(len(Q)):
+        for L in (0, 1):
+            j = O[k, L, :, 1].argmin()
+            if O[k, L, j, 1] < 0.06: v.append(-(O[(k + 1) % len(Q), L, j, 2] - O[k - 1, L, j, 2]) * GFPS / 2)
+    return P, Q.reshape(len(Q), -1), float(np.median(v)), T
 
 
 def drib_events(G):
@@ -198,6 +267,10 @@ def enc(a, scale):
 
 def main(root):
     out = {"fps": FPS, "bones": BONES, "src": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), BVH: cgspeed", "clips": {}}
+    for name, (f, halves, ab, desc) in GAITS.items():
+        off, q, speed, T = cycle(os.path.join(root, f + ".bvh"), halves, ab, HEADUP.get(name, 0.0))
+        out["clips"][name] = {"n": len(q), "loop": True, "fps": GFPS, "speed": round(speed, 2), "ev": {}, "desc": desc, "file": f, "p": enc(off, 1000), "q": enc(q, 32767)}
+        print("%-10s %3d kl. %.2fs  stopa podporowa %.1f ft/s, krok %.1f ft" % (name, len(q), T, speed, speed * T / 2))
     for name, (f, t0, t1, loop, desc) in CLIPS.items():
         off, q, speed, G = build(os.path.join(root, f + ".bvh"), t0, t1, loop, UPRIGHT.get(name, 0.0), HEADUP.get(name, 0.0))
         ev = {}

@@ -380,6 +380,12 @@ export function init(box, D0, opts) {
       const cn = faceMax < 1e8; if (cn && Math.abs(d) > 2.3 && f._ts && lastT - f._tt < 0.3 && lastT >= f._tt && Math.sign(d) !== f._ts) d += f._ts * 2 * Math.PI; // obrót o prawie 180°: raz wybrana strona zostaje (bez kręcenia się tam i z powrotem)
       if (Math.abs(d) > 0.3) { f._ts = Math.sign(d); f._tt = lastT; }
       f.yaw += Math.max(-faceMax, Math.min(faceMax, d * (k == null || !cn ? 1 : k))); if (f.yaw > Math.PI * 2) f.yaw -= Math.PI * 2; if (f.yaw < -Math.PI * 2) f.yaw += Math.PI * 2; f.root.rotation.y = f.yaw; }
+    /* bez obrony (sędzia, kolega bez piłki): stojąc przodem do piłki, w ruchu przodem do kierunku biegu, tułów najwyżej ~35° w stronę akcji (głowa patrzy na
+       piłkę); wcześniej ruszali bokiem w niskim kroku obronnym i dopiero po chwili się odwracali (widoczne przysiady) */
+    function faceGo(f, vx, vz, v, bx, bz, k) {
+      const yb = Math.atan2(bx, bz), ym = v > 0.5 ? Math.atan2(vx, vz) : yb, lim = Math.PI - (Math.PI - 0.6) * P.sm((v - 0.6) / 1.4); let d = yb - ym; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const y = ym + Math.max(-lim, Math.min(lim, d)); face(f, Math.sin(y), Math.cos(y), k);
+    }
     /* nikt nie przechodzi przez nikogo (30.12): ostatnie rozsunięcie postaci w kadrze; zawodnik z piłką i rzucający nie zmieniają toru,
        ustępują pozostali, płynnie (najwyżej ~8 stóp/s) i wracają na swój tor, gdy robi się miejsce */
     const sepL = []; let sepH = null;
@@ -393,6 +399,15 @@ export function init(box, D0, opts) {
       for (const a of sepL) { const lim = cont ? 8 * dt : 9, ux = a.ox - a.m.ox, uz = a.oz - a.m.oz, u = Math.hypot(ux, uz), g = u > lim ? lim / u : 1; a.m.ox += ux * g; a.m.oz += uz * g; a.f.root.position.x += a.m.ox; a.f.root.position.z += a.m.oz; if (!a.w && a.f === sepH) { ball.position.x += a.m.ox; ball.position.z += a.m.oz; } } // przejmuje piłkę w trakcie ustępowania: piłka idzie razem z nim
     }
     /* obrót w miejscu (30.12): drobne kroki zamiast stóp sunących po łuku; tylko nogi, gdy zawodnik stoi na parkiecie */
+    /* biodra w stronę ruchu, tułów zostaje (30.12): gdy ktoś idzie albo biegnie skosem do kierunku, w którym patrzy, nogi idą po torze ruchu, a nie obok niego
+       (wcześniej stopy sunęły w bok); przy cofaniu tak samo względem pleców, w kroku obronnym bez zmian */
+    const qH = new Quaternion(), qH2 = new Quaternion(), YA = new Vector3(0, 1, 0);
+    function hips(f, cont, off) {
+      const m = f.mo || (f.mo = {}), vw = m.vw; let a = 0;
+      if (!off && vw && m.lf === frameNo && m.lpc) { const sy = Math.sin(f.yaw), cy = Math.cos(f.yaw), s = Math.hypot(vw[0], vw[1]), vf = vw[0] * sy + vw[1] * cy, vl = vw[0] * cy - vw[1] * sy, k = vf < 0 && s < 9 ? -1 : 1; a = Math.max(-0.9, Math.min(0.9, Math.atan2(k * vl, k * vf))) * P.sm((s - 1) / 1.5) * (1 - (m.wS || 0)); }
+      m.hq = cont && m.hq != null ? m.hq + Math.max(-7 * curDt, Math.min(7 * curDt, a - m.hq)) : a; if (Math.abs(m.hq) < 0.01) return;
+      qH.copy(f.pelvis.quaternion); f.pelvis.quaternion.premultiply(qH2.setFromAxisAngle(YA, m.hq)); f.spine.quaternion.premultiply(qH).premultiply(qH2.copy(f.pelvis.quaternion).invert());
+    }
     function turnSteps(f, cont, off) {
       const m = f.mo || (f.mo = {}), dt = curDt; let d = m.yp == null ? 0 : f.yaw - m.yp; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; m.yp = f.yaw;
       const w = cont && Math.abs(d) < 1 ? Math.abs(d) / dt : 0; m.yw = (m.yw || 0) + (w - (m.yw || 0)) * (1 - Math.exp(-dt / 0.05));
@@ -434,23 +449,25 @@ export function init(box, D0, opts) {
       if (res) copyPose(m.lpc || (m.lpc = pose0()), res); else m.lpc = null;
       return res;
     }
+    const GAIT = ["walk", "jog", "run"].map((k) => { const c = CLIPS[k]; return {c, v: c.speed, f: 1 / c.dur, l: c.speed * c.dur}; }); // szybkość stopy podporowej, częstość, długość cyklu
     function legPose0(f, v, m, vw, dt) {
       const vx = vw ? vw[0] : Math.sin(f.yaw) * v, vz = vw ? vw[1] : Math.cos(f.yaw) * v, s = Math.hypot(vx, vz);
       m.rd0 = 0; if (s < 0.9) return null;
       const sy = Math.sin(f.yaw), cy = Math.cos(f.yaw), vf = vx * sy + vz * cy, vl = vx * cy - vz * sy, c2 = vf * vf / (s * s), wL = 1 - c2;
       const out = MC.c;
-      if (vf < 0 && s < 9) { m.wb = (m.wb || 0) - dt * s / 3.3; sample(CLIPS.walk, m.wb, out); } // cofanie się
-      else {
-        m.wk = (m.wk || 0) + dt * s / 3.3;
-        const r = Math.max(0.8, s / 13.5), A = Math.min(1, s / (13.5 * r)), wr = P.sm((s - 4.6) / 2.4);
-        m.rn = (m.rn || 0) + dt * r; m.rcyc = ((m.rn % CLIPS.run.dur) + CLIPS.run.dur) % CLIPS.run.dur / CLIPS.run.dur; m.rd0 = wr;
-        if (wr < 1) sample(CLIPS.walk, m.wk, out);
-        if (wr > 0) { copyPose(MC.d, CLIPS.run.mean); mix(MC.d, sample(CLIPS.run, m.rn, MC.e), A); if (wr < 1) mix(out, MC.d, wr); else copyPose(out, MC.d); }
-      }
-      if (wL > 0.04 && s < 12) { // w bok
-        m.sl = (m.sl || 0) + dt * s * Math.sqrt(wL) / 6.0;
-        sample(CLIPS.slide, m.sl, MC.d); if (vl > 0) mirror(MC.d);
-        mix(out, MC.d, P.sm((wL - 0.15) / 0.55));
+      /* krok (30.12): marsz, trucht i bieg mają wspólną fazę (0: środek podparcia lewej stopy, 0,5: prawej), więc przejście między nimi nie plącze nóg.
+         Częstość kroków jak u ludzi (marsz ~1 cykl/s, trucht 1,3, sprint do 1,7), a długość kroku z szybkości: stopa podporowa stoi w miejscu */
+      const u = s / f.root.scale.x, back = vf < 0 && s < 9, G3 = GAIT; let i = u < G3[1].v || back ? 0 : 1; const a = G3[i], b = G3[i + 1];
+      const fq = u <= a.v ? a.f * Math.sqrt(u / a.v) : u >= b.v ? Math.max(b.f, u / b.l) : a.f + (b.f - a.f) * (u - a.v) / (b.v - a.v), l = u / fq, w = back ? 0 : P.cl((l - a.l) / (b.l - a.l));
+      m.ph = (m.ph || 0) + dt * (back ? -fq : fq); m.rcyc = m.ph - Math.floor(m.ph); m.rd0 = back ? 0 : P.sm((u - 5.2) / 2.6);
+      const am = Math.min(1, l / a.l); if (am < 1) mix(copyPose(out, a.c.mean), sample(a.c, m.rcyc * a.c.dur, MC.e), am); else sample(a.c, m.rcyc * a.c.dur, out);
+      if (w > 0) mix(out, sample(b.c, m.rcyc * b.c.dur, MC.e), w);
+      // w bok: krok odstawno-dostawny obrońcy (kto nie broni, idzie przodem); udział zmienia się płynnie (~0,2 s), bo nagły spadek bioder wyglądał jak przysiad
+      const tS = wL > 0.04 && s < 12 && !m.nosl ? P.sm((wL - 0.15) / 0.55) : 0; m.wS = m.wS == null || faceMax > 1e8 ? tS : m.wS + (tS - m.wS) * (1 - Math.exp(-dt / 0.2));
+      if (m.wS > 0.01) {
+        m.sl = (m.sl || 0) + dt * s * Math.sqrt(Math.max(0.2, wL)) / 6.0; if (Math.abs(vl) > 0.35 * s) m.sd = vl > 0;
+        sample(CLIPS.slide, m.sl, MC.d); if (m.sd) mirror(MC.d);
+        mix(out, MC.d, m.wS);
       }
       return out;
     }
@@ -610,7 +627,7 @@ export function init(box, D0, opts) {
     const qUp = {L: new Quaternion(), R: new Quaternion()}, qEl = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.14); for (const L of ["L", "R"]) qUp[L].setFromEuler(new Euler(-2.9, 0, L === "L" ? 0.2 : -0.2));
     function refSignal(f, w) { for (const L of ["L", "R"]) if (w[L] > 0) { f.arms[L].sh.quaternion.slerp(qUp[L], w[L]); f.arms[L].el.quaternion.slerp(qEl, w[L]); } f.sg3 = w; }
     function refHands(f, cont, t) {
-      H.soften(f, cont, curDt); turnSteps(f, cont, false); ground(f, cont, curDt, false); H.raise(f); f.root.updateMatrixWorld(true); const v = Math.hypot(f.mo.vw[0], f.mo.vw[1]);
+      H.soften(f, cont, curDt); hips(f, cont, false); turnSteps(f, cont, false); ground(f, cont, curDt, false); H.raise(f); f.root.updateMatrixWorld(true); const v = Math.hypot(f.mo.vw[0], f.mo.vw[1]);
       for (const L of ["L", "R"]) { const w = f.sg3 ? f.sg3[L] : 0; palm(f, L, hP); hN.set(Math.sin(f.yaw), 0.05, Math.cos(f.yaw)); H.solve(f, L, {nd: hN, w: w * 0.9, flex: 0, P: hP, T: null, wt: 0, cont, dt: curDt}); H.fingers(f, L, 0.24 + 0.34 * P.sm((v - 7) / 7), 0.1, 0.15, cont, curDt, w); }
       H.clavicle(f); moveCloth(f, curDt, cont, t);
     }
@@ -624,7 +641,7 @@ export function init(box, D0, opts) {
        z piłką obrót w stronę ataku i podanie otwierające, potem bieg do przodu bez piłki */
     const setV = (f, pl, g) => { const sg = pl.left ? -1 : 1; (f.mo || (f.mo = {})).vw = [sg * g.dx * 10, sg * g.dz * 10]; }; // gait: przesunięcie w 0,1 s (plan)
     function defLegs(f, g, ck, pl) { // obrońca: w bok krok odstawno-dostawny, w przód/tył marsz i bieg (nogi z ruchu); tułów z postawy, w biegu z biegu
-      if (g.v < 8) f.mo ? (f.mo.df = frameNo) : (f.mo = {df: frameNo}); // postawa obronna: otwarte dłonie
+      if (g.v < 8) f.mo ? (f.mo.df = frameNo) : (f.mo = {df: frameNo}); if (f.mo) f.mo.nosl = false; // postawa obronna: otwarte dłonie
       setV(f, pl, g); const lz = loco(f, g.v, false); if (!lz) return;
       const wl = P.sm((g.v - 0.9) / 1.2), wu = P.sm((g.v - 7) / 3);
       put(f, lz, wu * (1 - ck), wu * (1 - ck), wl);
@@ -904,10 +921,9 @@ export function init(box, D0, opts) {
       REFS.forEach((f, k) => {
         if (f.hand) H.reset(f);
         const [x, z] = rNow[k], v = Math.hypot(x - rPrev[k][0], z - rPrev[k][1]) / 0.1;
-        f.root.position.set(x, 0, z); { // stojąc przodem do piłki, w ruchu przodem do kierunku biegu, najwyżej ~26° w stronę akcji (głowa patrzy na piłkę)
-          const yb = Math.atan2(ball.position.x - x, ball.position.z - z), ym = v > 0.5 ? Math.atan2(x - rPrev[k][0], z - rPrev[k][1]) : yb, lim = Math.PI - (Math.PI - 0.45) * P.sm((v - 0.8) / 2.2); let d = yb - ym; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const y = ym + Math.max(-lim, Math.min(lim, d)); face(f, Math.sin(y), Math.cos(y), 0.2); }
+        f.root.position.set(x, 0, z); faceGo(f, x - rPrev[k][0], z - rPrev[k][1], v, ball.position.x - x, ball.position.z - z, 0.2);
         apply(f, POSE.stand, {a: 0, ph: 0});
-        (f.mo || (f.mo = {})).vw = [(x - rPrev[k][0]) / 0.1, (z - rPrev[k][1]) / 0.1];
+        Object.assign(f.mo || (f.mo = {}), {vw: [(x - rPrev[k][0]) / 0.1, (z - rPrev[k][1]) / 0.1], nosl: true});
         const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
         const end = tri && k === pl.rs3 ? 1 - P.sm((t - pl.ev.make - 1.5) / 0.5) : 0; refSignal(f, {R: P.sm((t - pl.tR + 0.15) / 0.38) * end, L: P.sm((t - pl.ev.make - 0.12) / 0.36) * end});
         lookAt(f, ballW0, 0.9);
@@ -918,8 +934,7 @@ export function init(box, D0, opts) {
           if (!X.T[k]) { f.root.visible = false; return; }
           const q = simAt(S_, 2 + k, t) || X.T[k], q0 = simAt(S_, 2 + k, t - 0.06) || X0.T[k] || q;
           place(f, pl, q); const v = Math.hypot(q.x - q0.x, q.z - q0.z) / 0.06;
-          if (v > 2.6) face(f, (pl.left ? -1 : 1) * (q.x - q0.x), (pl.left ? -1 : 1) * (q.z - q0.z), 0.2);
-          else face(f, ballW0.x - f.root.position.x, ballW0.z - f.root.position.z, 0.12);
+          faceGo(f, sgW * (q.x - q0.x), sgW * (q.z - q0.z), v, ballW0.x - f.root.position.x, ballW0.z - f.root.position.z, v > 2 ? 0.2 : 0.12); (f.mo || (f.mo = {})).nosl = true;
           apply(f, big ? blend([[POSE.stand, 0.4], [POSE.celebrate, 0.6]]) : POSE.stand, {a: 0, ph: 0});
           setV(f, pl, {dx: (q.x - q0.x) / 0.6, dz: (q.z - q0.z) / 0.6});
           const lz = loco(f, v, false); if (lz) put(f, lz, P.sm((v - 1.0) / 1.5));
@@ -956,8 +971,8 @@ export function init(box, D0, opts) {
       if (!fsc.hand) fsc.arms.R.hd.rotation.x = rimF ? 0.5 * s2(pl.tR, pl.tR + 0.15, t) - 0.5 * s2(pl.ev.make + 0.2, pl.ev.make + 0.5, t)
         : -0.75 * s2(pl.tC, pl.tC + 0.25, t) + 1.75 * s2(pl.tR - 0.1, pl.tR + 0.06, t) - 1.0 * s2(pl.ev.make + 0.25, pl.ev.make + 0.7, t);
       sepH = sg.k === "drib" || sg.k === "hold" ? FIG[sg.w] : null; separate(cont, [fsc, FIG[sg.w] || fsc, (sg.p && FIG[sg.p.w]) || fsc, (sg.q && FIG[sg.q.w]) || fsc]);
-      for (const f of figList()) if (f.root.visible) turnSteps(f, cont, f === fsc && (shotW > 0.05 || t > pl.tR - 0.3 && t < pl.ev.make + 0.6));
-      for (const f of figList()) if (f.root.visible && f.hand) ground(f, cont, curDt, f === fsc && t > pl.tR - 0.25 && t < pl.ev.make + 0.35);
+      for (const f of figList()) if (f.root.visible) { const off = f === fsc && (shotW > 0.05 || t > pl.tR - 0.3 && t < pl.ev.make + 0.6); hips(f, cont, off); turnSteps(f, cont, off); }
+      for (const f of figList()) if (f.root.visible && f.hand) ground(f, cont, curDt, f === fsc && t > pl.tR - (rimF ? 0.37 : 0.3) && t < pl.ev.make + 0.35);
       dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont}); for (const f of REFS) if (f.hand) refHands(f, cont, t);
       // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
       const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
@@ -1091,6 +1106,7 @@ export function init(box, D0, opts) {
       const w3 = (b) => { b.getWorldPosition(hv); return hv.toArray().map((v) => +v.toFixed(2)); }; // testy: stopy, klatka, miednica
       o.lim = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.legs.L.an), w3(f.legs.R.an), w3(f.spine), w3(f.pelvis), w3(f.root), +f.yaw.toFixed(2)]);
       o.ft = figList().filter((f) => f.root.visible).map((f) => [f.nm, ...["L", "R"].flatMap((L) => [[0, -0.22, 0.75], [0, -0.28, 0.45], [0, -0.27, -0.24]].map((q) => +f.legs[L].an.localToWorld(hv.fromArray(q)).y.toFixed(3)))]); // testy: wysokość czubka, podbicia i pięty buta
+      o.fp = [...figList(), ...REFS].filter((f) => f.root.visible && f.hand).map((f, i) => [f.nm || "sędzia" + i, ...["L", "R"].map((L) => [[0, -0.28, 0.45], [0, -0.27, -0.24]].map((q) => f.legs[L].an.localToWorld(hv.fromArray(q)).toArray().map((v) => +v.toFixed(3)))), f.root.position.x, f.root.position.z]); // testy: podbicie i pięta (położenie)
       o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
       o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
       return o; }

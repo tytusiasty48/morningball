@@ -13,13 +13,13 @@ function dec(b64, scale) {
   return f;
 }
 export const CLIPS = {};
-for (const [k, c] of Object.entries(CL.clips)) CLIPS[k] = {name: k, n: c.n, loop: c.loop, speed: c.speed, ev: c.ev, dur: c.n / CL.fps, p: dec(c.p, 1000), q: dec(c.q, 32767)};
+for (const [k, c] of Object.entries(CL.clips)) CLIPS[k] = {name: k, n: c.n, loop: c.loop, speed: c.speed, ev: c.ev, fps: c.fps || CL.fps, dur: c.n / (c.fps || CL.fps), p: dec(c.p, 1000), q: dec(c.q, 32767)};
 
 const qa = new Quaternion(), qb = new Quaternion();
 export function pose0() { return {q: Array.from({length: NB}, () => new Quaternion()), p: new Vector3(0, 3.3, 0)}; }
 /* klatka klipu w chwili t (s): pętla albo zatrzymanie na końcach */
 export function sample(clip, t, out) {
-  let f = t * CL.fps, i0, i1, w;
+  let f = t * clip.fps, i0, i1, w;
   if (clip.loop) { f = ((f % clip.n) + clip.n) % clip.n; i0 = Math.floor(f); i1 = (i0 + 1) % clip.n; w = f - i0; }
   else { f = Math.max(0, Math.min(clip.n - 1, f)); i0 = Math.floor(f); i1 = Math.min(clip.n - 1, i0 + 1); w = f - i0; }
   for (let b = 0; b < NB; b++) {
