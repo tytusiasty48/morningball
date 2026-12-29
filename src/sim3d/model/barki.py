@@ -4,7 +4,7 @@ import sys, numpy as np, mh
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import spsolve
 from body import BI, BONES
-HELP = ["s1L", "s2L", "s1R", "s2R"]
+HELP = ["s1L", "s2L", "s1R", "s2R", "toL", "toR"] # barki i przód buta (zgina się przy odbiciu)
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 SHIFT = (.17, .09) # staw barkowy przy ręce nad głową: w górę, do środka (stopy)
 def bark(Q, jr, g, f): # obrót kości pomocniczej: część f obrotu ramienia; średnia z najkrótszego obrotu i osobno wychylenia ze skrętem
@@ -19,7 +19,7 @@ def bark(Q, jr, g, f): # obrót kości pomocniczej: część f obrotu ramienia; 
 def lapl(T, n):
     e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.unique(np.sort(e, 1), axis=0); A = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr(); return A
 def weights(P, W, M, T):
-    n = len(P); A = lapl(T, n); deg = np.asarray(A.sum(1)).ravel(); D = diags(np.where(deg > 0, 1 / np.maximum(deg, 1), 0)); W4 = np.c_[W, np.zeros((n, 4))]
+    n = len(P); A = lapl(T, n); deg = np.asarray(A.sum(1)).ravel(); D = diags(np.where(deg > 0, 1 / np.maximum(deg, 1), 0)); W4 = np.c_[W, np.zeros((n, len(HELP)))]
     for si, s in enumerate("LR"):
         g = 1 if s == "L" else -1; J = M["jp"]["sh" + s]; a = M["jr"]["sh" + s] @ np.array([0, -1., 0]); q = P - J; t = q @ a; x = P[:, 0] * g; y = P[:, 1]; z = P[:, 2]
         arm = sum(W[:, BI[b]] for b in BONES if b[-1] == s and b[:2] in ("el", "tw", "hd") or b[:2] == "f" + s) + W[:, BI["sh" + s]]
@@ -41,5 +41,6 @@ if __name__ == "__main__":
     src, out = sys.argv[1:3]; V, VT, F, G = mh.obj(); d = np.load(src, allow_pickle=True); M = d["meta"][0]; fb = [f[0] for f, g in zip(F, G) if g == "body"]; T = np.array([t for q in fb for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))])
     M = dict(M); M["jp"] = dict(M["jp"]); M["jr"] = dict(M["jr"]); M["bones"] = BONES + HELP
     for s in "LR":
+        M["jp"]["to" + s] = M["jp"]["an" + s] + np.array([.021 * (1 if s == "L" else -1), -.20, .44]); M["jr"]["to" + s] = np.eye(3)
         for k in "12": M["jp"]["s%s%s" % (k, s)] = M["jp"]["sh" + s]; M["jr"]["s%s%s" % (k, s)] = np.eye(3)
     W = weights(d["P"][1], d["W"], M, T); np.savez(out, P=d["P"], W=W, meta=np.array([M], dtype=object)); print("wagi", W.shape, "suma", W.sum(1).min().round(3), W.sum(1).max().round(3), "wpływów", int((W > .004).sum(1).max()))

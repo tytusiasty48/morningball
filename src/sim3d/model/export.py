@@ -27,7 +27,7 @@ g1 = trimesh.util.concatenate([trimesh.Trimesh(q["O"], q["T"], process=False) fo
 core = wsum("pelvis", "spine", "hpL", "hpR", "knL", "knR") > .35; far = np.full(len(P), 9.); loc, ri, _ = g1.ray.intersects_location(P + N * .002, N, multiple_hits=False); far[ri] = np.linalg.norm(loc - P[ri], axis=1)
 under = (far < .45) & core; hid = under | ((P[:, 1] > 2.25) & (P[:, 1] < 3.66) & (wsum("pelvis", "spine", "hpL", "hpR") > .6))
 for _ in range(2): keep = (~hid)[TB].any(1); hid &= ~np.isin(np.arange(len(P)), TB[keep].ravel())
-isf = P[:, 1] < .46; sock = (P[:, 1] >= .3) & (P[:, 1] < 1.06); und = (P[:, 1] > 2.72) & (P[:, 1] < 3.62) & (wsum("pelvis", "spine", "hpL", "hpR") > .6)
+isf = P[:, 1] < .30; sock = (P[:, 1] >= .3) & (P[:, 1] < 1.06); und = (P[:, 1] > 2.72) & (P[:, 1] < 3.62) & (wsum("pelvis", "spine", "hpL", "hpR") > .6)
 # — strefy koloru: 0 skóra, 1 usta, 2 brwi, 3 białko, 4 tęczówka, 5 skarpeta, 6 but, 7 podeszwa, 8 bielizna, 9 wnętrze dłoni —
 zone = np.zeros(len(P), int); fc = M["face"]; head = W[:, BI["head"]] > .5; eL, mo = fc["eyeL"], fc["mouth"]
 for t in ("lowerlip", "upperlip"): i, x = mh.target("mouth/mouth-%s-volume-incr" % t); m_ = np.linalg.norm(x, axis=1); zone[i[m_ > .22 * m_.max()]] = 1
@@ -51,31 +51,22 @@ kp = np.where(~inside)[0]; te = TB[kp]; ed = np.vstack([te[:, [0, 1]], te[:, [1,
 cn = np.bincount(lab, minlength=lab.max() + 1); isl = kp[(cn[lab] < 40) & np.isin(kp, hf)]; inside[isl] = True; print("wyspy ścian w głowie", len(isl), "z", sorted(set(cn[lab[np.isin(kp, isl)]].tolist())))
 Tv = TB[~hid[TB].all(1) & ~isf[TB].all(1) & ~inside]
 def skin_off(k, inside): # punkty ciała: pod strojem lekko do środka, skarpeta grubsza od skóry
-    Q = P3[k].copy(); Q[sock] += N3[k][sock] * .012
+    Q = P3[k].copy(); Q[sock] += N3[k][sock] * (.012 * np.clip((1.09 - P[sock, 1]) / .05, 0, 1))[:, None]
+    ft_ = P[:, 1] < .64; Q[ft_] -= N3[k][ft_] * (.034 * np.clip((.64 - P[ft_, 1]) / .18, 0, 1))[:, None] # stopa i kostka schowane w bucie
     if inside: y_ = P[:, 1]; a_ = np.where(y_ > 3.5, .035, .02 + .04 * np.clip((y_ - 1.98) / .3, 0, 1)); Q[under] -= N3[k][under] * a_[under][:, None] # udo pod nogawką cofnięte, żeby nie przebijało tkaniny w biegu
     else: Q[und] += N3[k][und] * .012
     return Q
 part("cialo", [skin_off(k, True) for k in range(3)], Tv, W, zone, N3); part("cialo_pelne", [skin_off(k, False) for k in range(3)], TB[~isf[TB].all(1) & ~inside], W, zone, N3)
-# — buty: umowny model koszykarski bez znaków firmowych —
-def shoe(side):
-    ax, ay, az = M["jp"]["an" + side]; sg = 1 if side == "L" else -1; V, T, Z, WW = [], [], [], []
-    def loft(R, z, cap=True, wk=0.):
-        b = sum(len(x) for x in V); n = len(R[0]); m = len(R); V.append(np.vstack(R)); Z.append(np.full(n * m, z)); w = np.zeros((n * m, NB)); w[:, BI["an" + side]] = 1 - wk; w[:, BI["kn" + side]] = wk; WW.append(w)
-        for i in range(m - 1):
-            for j in range(n): a, c = b + i * n + j, b + i * n + (j + 1) % n; T.extend([(a, c, a + n), (c, c + n, a + n)])
-        if cap:
-            for r0, fl in ((0, 0), (m - 1, 1)):
-                for j in range(1, n - 1): q = (b + r0 * n, b + r0 * n + j, b + r0 * n + j + 1); T.append(q if fl else q[::-1])
-    K = [(-.30, .085, .26), (-.27, .125, .36), (-.20, .155, .43), (-.08, .165, .46), (.04, .165, .455), (.14, .167, .41), (.24, .176, .345), (.36, .19, .285), (.48, .197, .24), (.60, .185, .205), (.70, .152, .175), (.765, .10, .145), (.80, .045, .115)]
-    zz = np.linspace(-.30, .80, 23); kz = [k[0] for k in K]; fw, fh = PI(kz, [k[1] for k in K]), PI(kz, [k[2] for k in K]); ph = np.linspace(0, 2 * np.pi, 18, endpoint=False); pw = lambda v, e: np.sign(v) * np.abs(v) ** e
-    spr = lambda z: .035 * max(0, (z - .45) / .35) ** 2; cx = lambda z: ax - sg * .02 * max(0, z) ** 1.5
-    loft([np.c_[cx(z) + fw(z) * pw(np.cos(ph), .8), spr(z) + .05 + np.where(np.sin(ph) > 0, (fh(z) - .05) * pw(np.sin(ph), .85), 0), np.full(18, az + z)][::-1] for z in zz], 6)
-    loft([np.c_[cx(z) + (fw(z) * 1.05 + .008) * pw(np.cos(ph), .7), spr(z) + .046 + .046 * pw(np.sin(ph), .35), np.full(18, az + z * 1.015)][::-1] for z in zz], 7)
-    loft([np.c_[ax + a * np.cos(ph), np.full(18, y) + .03 * np.cos(ph + np.pi / 2) * k, az + dz + b * np.sin(ph)] for y, a, b, dz, k in ((.30, .150, .205, -.035, 0), (.42, .148, .20, -.04, .4), (.53, .142, .185, -.045, 1), (.545, .125, .165, -.045, 1), (.50, .118, .155, -.045, 1))], 6, False, .15)
-    for z in np.linspace(.13, .42, 6):
-        y = fh(z) + .006; w = fw(z) * .52; u = np.linspace(-1, 1, 6); loft([np.c_[np.r_[u, u[::-1]] * w + cx(z), np.r_[y - .035 * np.abs(u) ** 2.2 + .008, (y - .035 * np.abs(u) ** 2.2 - .012)[::-1]], np.full(12, az + z + q)] for q in (-.013, .013)], 7)
-    return np.vstack(V), np.array(T), np.concatenate(Z), np.vstack(WW)
-for s in "LR": v, t, z, w = shoe(s); part("buty", [v] * 3, t, w, z, [nrm(v, t)] * 3)
+# — buty (etap 3): własny model bez znaków firmowych (shoe.py); prawy to lustro lewego —
+import shoe as sh
+def shoes():
+    v0, t0, z0, uv0 = sh.build(); V, T, N, WW, UV = [], [], [], [], []
+    key = np.unique(np.c_[np.round(v0, 4), z0], axis=0, return_inverse=True)[1].ravel(); vw = np.zeros((key.max() + 1, 3)); vw[key] = v0; n0 = nrm(vw, key[t0])[key]
+    for s, sg in (("L", 1), ("R", -1)):
+        j = M["jp"]["an" + s]; b = sum(len(x) for x in V); V.append(v0 * [sg, 1, 1] + [j[0], 0, j[2]]); T.append((t0 if sg > 0 else t0[:, ::-1]) + b); N.append(n0 * [sg, 1, 1]); UV.append(uv0)
+        w = np.zeros((len(v0), NB)); z = v0[:, 2]; to = np.clip((z - .35) / .17, 0, 1); to = to * to * (3 - 2 * to) * np.isin(z0, (sh.UP, sh.MID, sh.OUT)); kn = .22 * np.clip((v0[:, 1] - .44) / .12, 0, 1) * np.isin(z0, (sh.UP, sh.LIN, sh.TONG)); w[:, BI["to" + s]] = to; w[:, BI["kn" + s]] = kn; w[:, BI["an" + s]] = 1 - to - kn; WW.append(w)
+    return np.vstack(V), np.vstack(T), np.r_[z0, z0], np.vstack(N), np.vstack(WW), np.vstack(UV)
+SV, ST, SZ, SN, SW, SUV = shoes(); print("buty: wierzchołki", len(SV), "trójkąty", len(ST))
 # — uproszczenie: atletyczna sylwetka, pozostałe i cechy przeniesione z najbliższego miejsca siatki —
 def regions(p): # podział trójkątów: (maska trójkątów, liczba docelowa); None = całość
     V, T = p["v"][1], p["t"]
@@ -92,7 +83,7 @@ def slim(p, n, border):
         w = mixv(full); o = np.argsort(-w, 1)[:, :4]; sw = np.take_along_axis(w, o, 1); O["si"].append(o); O["sw"].append(sw / sw.sum(1, keepdims=True)); O["z"].append(p["z"][f[np.arange(len(f)), bc.argmax(1)]]); O["t"].append(t2 + off); off += len(v2)
         if p["uv"] is not None: O["uv"].append(mixv(p["uv"]))
     c = {k: np.concatenate(v) for k, v in O.items() if v}; return dict(name=p["name"], v=[c["v%d" % k] for k in range(3)], n=[c["n%d" % k] for k in range(3)], t=c["t"], si=c["si"], sw=c["sw"], z=c["z"], uv=c.get("uv"))
-TGT = dict(cialo=9000, buty=900)
+TGT = dict(cialo=9000)
 parts = [p if p["name"] == "cialo_pelne" else slim(p, TGT[p["name"]], p["name"] == "cialo") for p in parts]
 # — głowa: promień powierzchni co 5° (dla włosów i zarostu) —
 ey0 = np.mean([P[np.unique(np.concatenate([f[0] for f, g in zip(F, G) if g == "helper-%s-eye" % q]))].mean(0) for q in "lr"], 0); hc = np.array([0, ey0[1] + .03, ey0[2] - .285]); th = np.radians(np.linspace(-90, 90, 37)); ph = np.radians(np.linspace(-180, 180, 73)); D = np.array([[np.cos(a) * np.sin(b), np.sin(a), np.cos(a) * np.cos(b)] for a in th for b in ph])
@@ -119,11 +110,13 @@ def w255(w): # wagi w bajtach o sumie dokładnie 255: brakująca jedynka ściąg
     q = np.round(w * 255).astype(int); k = q.argmax(1); q[np.arange(len(q)), k] += 255 - q.sum(1); return q.astype("u1")
 for p in parts:
     e = dict(name=p["name"], nv=len(p["v"][1]), nt=len(p["t"]), v=b64(q16(p["v"][1])), n=b64(q8(p["n"][1])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(w255(p["sw"])), z=b64(p["z"].astype("u1")))
-    if p["name"] != "buty":
+    if True:
         for k, c in ((0, "a"), (2, "b")): e["v" + c] = b64(q16(p["v"][k] - p["v"][1])); e["n" + c] = b64(q8((p["n"][k] - p["n"][1]) / 2))
     if p["uv"] is not None: e["uv"] = b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2"))
     out["parts"].append(e); print("%-12s wierzch. %5d  trójkąty %5d" % (p["name"], e["nv"], e["nt"]))
     if p["name"] != "cialo_pelne": tot += e["nt"]; raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
+so = np.argsort(-SW, 1)[:, :4]; sws = np.take_along_axis(SW, so, 1); e = dict(name="buty", nv=len(SV), nt=len(ST), v=b64(q16(SV)), n=b64(q8(SN)), t=b64(ST.astype("<u2")), si=b64(so.astype("u1")), sw=b64(w255(sws / sws.sum(1, keepdims=True))), z=b64(SZ.astype("u1")), suv=b64(np.round(np.c_[SUV[:, 0] / 2 + .5, np.clip(SUV[:, 1] / 1.2, 0, 1)] * 65535).astype("<u2")))
+out["parts"].append(e); tot += e["nt"]; raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
 for p in Gp: # strój: położenia i normalne trzech sylwetek, poprawki póz A, B, C (bajty ze skalą), luz i swoboda ruchu, połówki lustrzane
     f8 = lambda x, sc: np.round(np.clip(x / sc, -1, 1) * 127).astype("i1"); e = dict(name=p["name"], nv=len(p["v"][1]), nt=len(p["t"]), half=p["half"], v=b64(q16(p["v"][1])), n=b64(q8(p["n"][1])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(p["sw"].astype("u1")), uv=b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2")), gl=b64(np.round(np.c_[np.clip(p["gap"] / .5, 0, 1), np.clip(p["loose"], 0, 1)] * 255).astype("u1")), ds=[])
     for k, c in ((0, "a"), (2, "b")): e["v" + c] = b64(q16(p["v"][k] - p["v"][1])); e["n" + c] = b64(q8((p["n"][k] - p["n"][1]) / 2))

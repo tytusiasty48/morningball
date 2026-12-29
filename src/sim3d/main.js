@@ -13,6 +13,7 @@ import {makeAthlete} from "./athlete.js";
 import {makePlayer, build} from "./athlete2.js";
 import * as H from "./hands.js";
 import {moveCloth, folds} from "./cloth.js";
+import {ground} from "./feet.js";
 import {CLIPS, sample, mix, put, pose0, mirror, copyPose} from "./mocap.js";
 const DUNK_H0 = 9.1; // wysokość piłki w dłoniach przy wsadzie (skala 1, bez dodatkowego skoku), zmierzona w teście 26.12
 import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
@@ -155,7 +156,7 @@ export function init(box, D0, opts) {
     const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
     // strój (29.12, etap 2): własny wzór klubu; komplet umowny (ESPN go nie podaje): gospodarze jasny, goście ciemny
     const cA = D.t || "", cO = D.t === D.home ? D.away : D.home;
-    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, light: club === D.home, jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, light: club === D.home, sid: lk.id ? "n" + lk.id : "", jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
       name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, build: lk.b, shoe, sole}); };
     const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
     for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
@@ -929,6 +930,7 @@ export function init(box, D0, opts) {
         : -0.75 * s2(pl.tC, pl.tC + 0.25, t) + 1.75 * s2(pl.tR - 0.1, pl.tR + 0.06, t) - 1.0 * s2(pl.ev.make + 0.25, pl.ev.make + 0.7, t);
       sepH = sg.k === "drib" || sg.k === "hold" ? FIG[sg.w] : null; separate(cont, [fsc, FIG[sg.w] || fsc, (sg.p && FIG[sg.p.w]) || fsc, (sg.q && FIG[sg.q.w]) || fsc]);
       for (const f of figList()) if (f.root.visible) turnSteps(f, cont, f === fsc && (shotW > 0.05 || t > pl.tR - 0.3 && t < pl.ev.make + 0.6));
+      for (const f of figList()) if (f.root.visible && f.hand) ground(f, cont, curDt, f === fsc && t > pl.tR - 0.25 && t < pl.ev.make + 0.35);
       dlonie(pl, t, {sg, gw, FIG, fsc, dunk, rimF, cont});
       // siatka: piłka przechodzi przez obręcz, dół siatki wychyla się w kierunku lotu piłki i wraca (wygaszane drgania)
       const net = arena.baskets[pl.left ? 1 : 0].net, rcx = pl.left ? 94 - 88.75 : 88.75;
@@ -1061,6 +1063,7 @@ export function init(box, D0, opts) {
         return [...hv.toArray().map((v) => +v.toFixed(2)), +fw.x.toFixed(2), +fw.z.toFixed(2), f.nm, +f.root.scale.x.toFixed(3)]; });
       const w3 = (b) => { b.getWorldPosition(hv); return hv.toArray().map((v) => +v.toFixed(2)); }; // testy: stopy, klatka, miednica
       o.lim = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.legs.L.an), w3(f.legs.R.an), w3(f.spine), w3(f.pelvis), w3(f.root), +f.yaw.toFixed(2)]);
+      o.ft = figList().filter((f) => f.root.visible).map((f) => [f.nm, ...["L", "R"].flatMap((L) => [[0, -0.22, 0.75], [0, -0.28, 0.45], [0, -0.27, -0.24]].map((q) => +f.legs[L].an.localToWorld(hv.fromArray(q)).y.toFixed(3)))]); // testy: wysokość czubka, podbicia i pięty buta
       o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
       o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
       return o; }

@@ -10,7 +10,7 @@ from garment import curve, panel, body, place_jersey, place_shorts, build, b3, s
 from body import BONES as B0, PAR as PAR0
 from barki import HELP, bark, SHIFT
 from scipy.spatial import cKDTree
-BONES = B0 + HELP; BI = {b: i for i, b in enumerate(BONES)}; PAR = {**PAR0, **{h: "spine" for h in HELP}}
+BONES = B0 + HELP; BI = {b: i for i, b in enumerate(BONES)}; PAR = {**PAR0, **{h: ("an" + h[-1] if h[:2] == "to" else "spine") for h in HELP}}
 HJ, HS = float(os.environ.get("HJ", .034)), float(os.environ.get("HS", .037))
 GIRTH = [(1.02, .955), (1.065, 1.0), (1.145, 1.085)] # luźniej niż w etapie 1: koszulka ma ok. 10 cm zapasu na klatce
 g1.CROTCH = 2.65; VENT = 2.27 # rozcięcie na boku nogawki do tej wysokości
@@ -50,7 +50,7 @@ def pats(k):
     J, S = g1.jersey(None, HJ), g1.shorts(HS); a, b = GIRTH[k]; sc = lambda p, w: {q: (np.c_[v[:, 0] * w, v[:, 1]], t, ids) for q, (v, t, ids) in p.items()}; return sc(J, a), sc(S, b), a, b
 def gweights(q, P, W, T, name): # wagi stroju z najbliższego ciała, wygładzone po tkaninie
     V = q["O"]; ub = np.unique(T); ds, ix = cKDTree(P[ub]).query(V, 6); w = (W[ub][ix] * (1 / (ds + .02))[:, :, None]).sum(1); mk = np.zeros(W.shape[1])
-    mk[[BI[b] for b in (("pelvis", "spine", "clL", "clR", "shL", "shR", *HELP) if name == "koszulka" else ("pelvis", "spine", "hpL", "hpR", "knL", "knR"))]] = 1; w = w * mk; w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+    mk[[BI[b] for b in (("pelvis", "spine", "clL", "clR", "shL", "shR", *HELP[:4]) if name == "koszulka" else ("pelvis", "spine", "hpL", "hpR", "knL", "knR"))]] = 1; w = w * mk; w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
     key = np.unique(np.round(V, 4), axis=0, return_inverse=True)[1].ravel(); Tw = key[q["T"]]; n = key.max() + 1; ww = np.zeros((n, W.shape[1])); ww[key] = w; e = np.vstack([Tw[:, [0, 1]], Tw[:, [1, 2]], Tw[:, [2, 0]]]); e = np.unique(np.sort(e, 1), axis=0); e = e[e[:, 0] != e[:, 1]]
     c = np.zeros(n); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1)
     for _ in range(int((14 if name == "koszulka" else 22) * (.05 / HJ) ** 2)):

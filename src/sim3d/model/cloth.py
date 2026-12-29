@@ -51,7 +51,7 @@ class Dense: # gęsta siatka jednego stroju: płaskie współrzędne (niezależn
         return V[s.key]
     def normals(s, O): return np.array(trimesh.Trimesh(s.w(O), s.Tw, process=False).vertex_normals)[s.key]
     def sample(s, k, xy, *A): ti, b, _ = s.f[k](xy); f = s.pt[k][ti] + s.off[k]; return [(x[f] * b.reshape(b.shape + (1,) * (x.ndim - 1))).sum(1) for x in A]
-def mats(X, si, sw): R = np.stack([X[b][0] for b in BONES]); t = np.stack([X[b][1] for b in BONES]); return (R[si] * sw[:, :, None, None]).sum(1), (t[si] * sw[:, :, None]).sum(1)
+def mats(X, si, sw): g_ = lambda b: X[b] if b in X else X["an" + b[-1]]; R = np.stack([g_(b)[0] for b in BONES]); t = np.stack([g_(b)[1] for b in BONES]); return (R[si] * sw[:, :, None, None]).sum(1), (t[si] * sw[:, :, None]).sum(1)
 def make(src, pat, log=print):
     """zwraca części stroju dla silnika i obraz fałd (liczby 0–255, wysokość 3 rzędy × szerokość 4 ułożenia, po 512)"""
     d = np.load(src, allow_pickle=True); M = d["meta"][0]; W = d["W"]; g2.HJ, g2.HS = float(os.environ.get("HJ", .036)), float(os.environ.get("HS", .040)); load = lambda k: pickle.load(open(pat % k, "rb")); rest = [load("s%d" % k) for k in range(3)]; pos = {k: load(k) for k in "ABC"}

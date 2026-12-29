@@ -7,7 +7,8 @@ import {Group, Bone, Skeleton, SkinnedMesh, BufferGeometry, BufferAttribute, Flo
 import {makeAthlete} from "./athlete.js";
 import {kitSpec, teamKit, plate, relief} from "./kits.js";
 import {clothGeo, clothMat, depthMat, deltas, folds, uniforms} from "./cloth.js";
-import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS} from "./skin.js";
+import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS, SOCK_COLOR} from "./skin.js";
+import {shoeMat, shoeSet} from "./shoes.js";
 
 const model = () => (typeof window !== "undefined" && window.MB3D_ATH) || null;
 let RAW = null, RAW_A = null;
@@ -21,7 +22,7 @@ function raw() {
     for (const c of ["a", "b"]) if (p["v" + c]) { g["v" + c] = dec(p["v" + c], Int16Array); g["n" + c] = dec(p["n" + c], Int8Array); }
     const si = dec(p.si, Uint8Array), sw = dec(p.sw, Uint8Array);
     if (p.gl) { g.half = p.half; g.ds = p.ds; g.gl = dec(p.gl, Uint8Array); g.dp = {}; g.dq = {}; for (const c of ["A", "B", "C"]) if (p["p" + c]) { g.dp[c] = dec(p["p" + c], Int8Array); g.dq[c] = dec(p["q" + c], Int8Array); } }
-    g.att = {skinIndex: new BufferAttribute(si, 4), skinWeight: new BufferAttribute(sw, 4, true)}; if (p.z) g.att.zone = new Float32BufferAttribute(Float32Array.from(dec(p.z, Uint8Array)), 1);
+    g.att = {skinIndex: new BufferAttribute(si, 4), skinWeight: new BufferAttribute(sw, 4, true)}; if (p.suv) g.att.suv = new BufferAttribute(dec(p.suv, Uint16Array), 2, true); if (p.z) g.att.zone = new Float32BufferAttribute(Float32Array.from(dec(p.z, Uint8Array)), 1);
     if (p.uv) g.att.uv = new BufferAttribute(dec(p.uv, Uint16Array), 2, true);
     g.idx = new BufferAttribute(dec(p.t, Uint16Array), 1);
     (RAW[p.name] = RAW[p.name] || []).push(g);
@@ -61,18 +62,18 @@ float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
    zarost i brwi malowane w cieniowaniu z położenia spoczynkowego (równe krawędzie niezależnie od siatki). Jeden program dla wszystkich.
    hr: {on, fade, hl[17] linia włosów co 11,25°, bd[4] gęstość zarostu: wąsy, broda, żuchwa, policzki, col, bcol} */
 function bodyMat(pal, rough, hr, F, hc) {
-  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}};
+  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}, skh: {value: new Vector4(1.03, 1, 0, 0)}, skc: {value: new Color("#888888")}};
   const D = "const vec3 HC = vec3(" + hc.map((v) => v.toFixed(4)).join(",") + "); const float LT = " + F.lipT.toFixed(2) + ", LB = " + F.lipB.toFixed(2) + ", LP = " + F.lipP.toFixed(2) + ", NB = " + F.noseB.toFixed(2) + ", BY = " + F.brow.toFixed(2) + ";\n";
   m.onBeforeCompile = function (sh) {
-    const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd;
+    const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd; sh.uniforms.skh = u.skh; sh.uniforms.skc = u.skc;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying float vSkn;\nvarying vec3 vRest;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; " + SKIN_VERT + " vRest = position; }");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;\nuniform vec3 pal[10];\nuniform vec3 hCol, bCol;\nuniform float hOn, hFade, HLK[17];\nuniform vec4 bdv;\n" + D + NOISE + SKIN_PARS)
       .replace("#include <color_fragment>", `#include <color_fragment>
 diffuseColor.rgb *= vPal; float rgh_ = vRough;
 ${SKIN_COLOR}
-if (vShoe < 0.5 && vRest.y < 1.2) { float s_ = smoothstep(1.035, 1.028, vRest.y); float rb = 0.94 + 0.06 * sin(vRest.y * 420.0) * smoothstep(0.93, 0.95, vRest.y); diffuseColor.rgb = mix(diffuseColor.rgb, pal[5] * rb, s_); rgh_ = mix(rgh_, 0.9, s_); }
-else if (vRest.y > HC.y - 0.62) {
+${SOCK_COLOR}
+if (vRest.y > HC.y - 0.62) {
   vec3 d_ = vRest - HC; float r_ = length(d_), th = degrees(asin(d_.y / r_)), ph = degrees(abs(atan(d_.x, d_.z)));
   float n_ = vn3(vRest * 150.0), m_ = vn3(vRest * 46.0), e_ = (n_ - 0.5) * 2.6 + (m_ - 0.5) * 2.4;
   float q_ = ph / 11.25; int i_ = int(q_); float h0 = mix(HLK[i_], HLK[min(i_ + 1, 16)], fract(q_)), fd = mix(1.6, hFade, smoothstep(48.0, 66.0, ph));
@@ -133,10 +134,14 @@ function player(o) {
   const add = (g, mat) => { const m = new SkinnedMesh(g, mat); m.castShadow = true; m.frustumCulled = false; root.add(m); m.bind(skel, I4); return m; };
   const dbg = window.__ath2dbg || ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
   const body = dbg === "stroj" ? new Group() : add(geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);
-  if (dbg !== "stroj") P.buty.forEach((g, i) => add(geo("buty", i, 0), bm));
+  const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey || "#888888")) > 0.6, {c: o.jersey, s: o.trim}), sst = o.shoes || shoeSet(o.sid || (o.name || "") + (o.num || ""), sp);
+  if (dbg !== "stroj") P.buty.forEach((g, i) => add(geo("buty", i, 0), shoeMat(sst, NOISE, RIM)));
+  { // skarpety: jeden kolor w drużynie, wysokość stała dla zawodnika (umowne)
+    let h = 5; for (const ch of "skar" + (o.sid || o.name || "")) h = (h * 33 + ch.charCodeAt(0)) >>> 0; const q = (h >>> 3) % 10, wh = "#f2f2f0", dark = lum(C(sp.base)) < 0.02;
+    bm.userData.pal[5].set(o.sock || (sp.light ? wh : dark ? "#17171a" : wh)); bm.userData.skh.value.set(q < 6 ? 1.03 : q < 8 ? 0.84 : 1.30, o.sock ? 0 : 1, 0, 0); bm.userData.skc.value.set(sp.light ? sp.main : sp.sec); }
   let cloth = null;
   if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
-    const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey)) > 0.6, {c: o.jersey, s: o.trim}), F = folds(A.fold), num = o.num !== undefined && o.num !== "";
+    const F = folds(A.fold), num = o.num !== undefined && o.num !== "";
     const com = {kit: teamKit(A.cut, sp, o.team, o.club), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
     const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u); return u; };
     cloth = {j: mk("koszulka", true), s: mk("spodenki", false), ready: F.ready};
@@ -145,7 +150,7 @@ function player(o) {
   if (o.scale) root.scale.setScalar(o.scale);
   const arms = {}, legs = {}, hand = {};
   for (const L of ["L", "R"]) {
-    arms[L] = {sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L]}; legs[L] = {hp: bn["hp" + L], kn: bn["kn" + L], an: bn["an" + L]};
+    arms[L] = {sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L]}; legs[L] = {hp: bn["hp" + L], kn: bn["kn" + L], an: bn["an" + L], to: bn["to" + L]};
     hand[L] = {s: L === "L" ? 1 : -1, sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L], tw: bn["tw" + L], cl: bn["cl" + L], pc: new Vector3().fromArray(A.hands[L].pc), n: new Vector3().fromArray(A.hands[L].n), sp: bn.spine, s1: bn["s1" + L], s2: bn["s2" + L], q0i: wq("sh" + L).invert(), a0: new Vector3(0, -1, 0).applyQuaternion(wq("sh" + L)),
       f: [1, 2, 3, 4, 5].map((q) => [1, 2, 3].map((j) => { const b = bn["f" + L + q + j]; return {b, q0: b.quaternion.clone()}; }))};
   }

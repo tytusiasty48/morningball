@@ -6,7 +6,7 @@ import {ShaderChunk} from "three";
 
 export const SKIN_VERT = "vSkn = zi == 0 || zi == 9 ? 1.0 : zi == 1 ? 0.35 : 0.0;";
 export const SKIN_PARS = `
-varying float vSkn; uniform float swt; uniform vec3 sdd; float gSkn = 0.0, gBmp = 0.0, gDrp = 0.0; vec3 gDn = vec3(0.0, 0.0, 1.0), gN0 = vec3(0.0, 0.0, 1.0);
+varying float vSkn; uniform float swt; uniform vec3 sdd; uniform vec4 skh; uniform vec3 skc; float gSkn = 0.0, gBmp = 0.0, gDrp = 0.0, gSok = 0.0; vec3 gDn = vec3(0.0, 0.0, 1.0), gN0 = vec3(0.0, 0.0, 1.0);
 vec3 bumpN(vec3 P, vec3 N, float h, float fd) { // normalna z wysokości h (stopy) przez pochodne ekranowe
   vec3 sx = dFdx(P), sy = dFdy(P), R1 = cross(sy, N), R2 = cross(N, sx); float det = dot(sx, R1) * fd;
   vec3 g = sign(det) * (dFdx(h) * R1 + dFdy(h) * R2); return normalize(abs(det) * N - g);
@@ -18,10 +18,22 @@ float bead(vec3 p, float f, float den, float fw) { // kropla potu: najwyżej jed
   return d < 1.0 ? (1.0 - d * d) * r / f * fade : 0.0;
 }
 `;
+/* skarpeta (30.12): prążki, grubszy ściągacz, dwa paski w barwie klubu, fałdki przy kostce; wysokość skh.x, paski skh.y; umowna */
+export const SOCK_COLOR = `
+if (vRest.y < 1.6) {
+  float y_ = vRest.y, tp_ = skh.x, s_ = smoothstep(tp_ + 0.004, tp_ - 0.004, y_);
+  if (s_ > 0.0) {
+    float k_ = (y_ - 0.28) / 1.42, an_ = atan(abs(vRest.x) - mix(0.64, 0.483, k_), vRest.z - mix(0.054, 0.113, k_)), rb_ = smoothstep(tp_ - 0.165, tp_ - 0.155, y_), fd_ = 1.0 - smoothstep(0.0025, 0.007, sfw_);
+    float ri_ = cos(an_ * 42.0) * fd_, wr_ = smoothstep(0.80, 0.62, y_), fo_ = sin(y_ * 72.0 + 7.0 * vn3(vRest * vec3(6.0, 2.5, 6.0)) + an_ * 0.7) * (1.0 - smoothstep(0.012, 0.03, sfw_));
+    vec3 cs_ = pal[5] * (1.0 + 0.055 * ri_) * (1.0 + 0.09 * fo_ * wr_) * (1.0 + 0.04 * (vn3(vRest * 60.0) - 0.5));
+    float st_ = max(smoothstep(0.0145, 0.0105, abs(y_ - (tp_ - 0.062))), smoothstep(0.0145, 0.0105, abs(y_ - (tp_ - 0.104)))); cs_ = mix(cs_, skc * (1.0 + 0.05 * ri_), st_ * skh.y); cs_ *= 1.0 - 0.16 * smoothstep(tp_ - 0.014, tp_ - 0.002, y_);
+    diffuseColor.rgb = mix(diffuseColor.rgb, cs_, s_); rgh_ = mix(rgh_, 0.92, s_); gDrp *= 1.0 - s_; gSok = s_ * (ri_ * mix(0.0010, 0.0020, rb_) + fo_ * wr_ * 0.0042);
+  } else diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(tp_ + 0.035, tp_, y_);
+}`;
 /* wymaga: vRest, HC (środek głowy), rgh_ (chropowatość), diffuseColor */
 export const SKIN_COLOR = `
 vec3 sp_ = vRest; float sfw_ = max(length(dFdx(sp_)), length(dFdy(sp_)));
-gSkn = vSkn * (sp_.y < 1.2 ? smoothstep(1.028, 1.045, sp_.y) : 1.0);
+gSkn = vSkn * (sp_.y < 1.6 ? smoothstep(skh.x, skh.x + 0.014, sp_.y) : 1.0);
 if (gSkn > 0.01) {
   vec3 p = sp_, q = vec3(abs(p.x), p.yz), c0 = diffuseColor.rgb, c = c0; float fw = sfw_;
   vec3 ps = p + sdd; float n1 = vn3(ps * 2.1), n2 = vn3(ps * 5.7), n3 = vn3(ps * 15.0), L_ = dot(c0, vec3(0.3, 0.6, 0.1)), lt = smoothstep(0.10, 0.42, L_);
@@ -59,7 +71,7 @@ if (gSkn > 0.01) {
   diffuseColor.rgb = mix(c0, c, gSkn); rgh_ = mix(rgh_, clamp(r1, 0.09, 0.75), gSkn); gBmp *= gSkn;
 }
 `;
-export const SKIN_NORMAL = "#include <normal_fragment_maps>\ngN0 = normal; if (gSkn > 0.01) { gDn = bumpN(-vViewPosition, normal, gBmp, faceDirection); normal = gDrp > 0.0 || sfw_ < 0.02 ? bumpN(-vViewPosition, normal, gBmp + gDrp, faceDirection) : gDn; } else gDn = normal;";
+export const SKIN_NORMAL = "#include <normal_fragment_maps>\ngN0 = normal; if (gSkn > 0.01) { gDn = bumpN(-vViewPosition, normal, gBmp, faceDirection); normal = gDrp > 0.0 || sfw_ < 0.02 ? bumpN(-vViewPosition, normal, gBmp + gDrp, faceDirection) : gDn; } else gDn = normal; if (gSok != 0.0) { normal = bumpN(-vViewPosition, normal, gSok, faceDirection); gDn = normal; }";
 /* krople są przezroczyste: rozproszone światło liczy się ze skóry pod nimi (gDn), kropla daje tylko odblask i jaśniejszy brzeg po przeciwnej stronie;
    miękki, cieplejszy przejaw światła na granicy cienia (światło wnika w skórę): łagodniejszy spadek, najdłużej dla czerwieni */
 export const SKIN_LIGHTS = ShaderChunk.lights_physical_pars_fragment.replace("reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );",
