@@ -6,7 +6,7 @@ import {ShaderChunk} from "three";
 
 export const SKIN_VERT = "vSkn = zi == 0 || zi == 9 ? 1.0 : zi == 1 ? 0.35 : 0.0;";
 export const SKIN_PARS = `
-varying float vSkn; uniform float swt; uniform vec3 sdd; float gSkn = 0.0, gBmp = 0.0, gDrp = 0.0; vec3 gDn = vec3(0.0, 0.0, 1.0);
+varying float vSkn; uniform float swt; uniform vec3 sdd; float gSkn = 0.0, gBmp = 0.0, gDrp = 0.0; vec3 gDn = vec3(0.0, 0.0, 1.0), gN0 = vec3(0.0, 0.0, 1.0);
 vec3 bumpN(vec3 P, vec3 N, float h, float fd) { // normalna z wysokości h (stopy) przez pochodne ekranowe
   vec3 sx = dFdx(P), sy = dFdy(P), R1 = cross(sy, N), R2 = cross(N, sx); float det = dot(sx, R1) * fd;
   vec3 g = sign(det) * (dFdx(h) * R1 + dFdy(h) * R2); return normalize(abs(det) * N - g);
@@ -44,23 +44,23 @@ if (gSkn > 0.01) {
   }
   float mo = (n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.8 + (n3 - 0.5) * 0.55; // nierówny koloryt
   c *= 1.0 + mo * mix(0.30, 0.13, lt);
-  c *= mix(vec3(1.0), mix(vec3(1.10, 0.97, 0.90), vec3(1.03, 0.945, 0.915), lt), clamp((n2 * 0.6 + n1 * 0.4 - 0.42) * 2.6, 0.0, 1.0) * mix(1.0, 0.7, lt) + rd * mix(0.35, 0.9, lt)); // miejsca lepiej ukrwione
+  c *= mix(vec3(1.0), mix(vec3(1.10, 0.97, 0.90), vec3(1.02, 0.96, 0.94), lt), clamp((n2 * 0.6 + n1 * 0.4 - 0.42) * 2.6, 0.0, 1.0) * mix(1.0, 0.7, lt) + rd * mix(0.35, 0.9, lt)); // miejsca lepiej ukrwione
   c *= 1.0 - dk * mix(0.30, 0.14, lt);
   { vec3 g = ps * 6.0, k = floor(g); float h = hsh3(k + 3.7); if (h > 0.90 && fw < 0.02) { vec3 o = k + 0.5 + (vec3(hsh3(k + 5.1), hsh3(k + 11.7), hsh3(k + 23.9)) - 0.5) * 0.6; c *= 1.0 - 0.5 * smoothstep(0.085, 0.045, length(g - o)) * smoothstep(0.02, 0.01, fw); } } // pieprzyki
   float f1 = 1.0 - smoothstep(0.25, 0.7, fw * 120.0), f2 = 1.0 - smoothstep(0.25, 0.7, fw * 42.0), po = f1 > 0.0 ? vn3(p * 120.0) - 0.5 : 0.0, fi = f2 > 0.0 ? vn3(p * 42.0 + 4.0) - 0.5 : 0.0;
-  c *= 1.0 + po * f1 * 0.12 + fi * f2 * 0.10; gBmp += po * f1 * 0.0011 + fi * f2 * 0.0020 + (n3 - 0.5) * 0.0042;
+  c *= 1.0 + po * f1 * 0.12 + fi * f2 * 0.10; gBmp += po * f1 * 0.0011 + fi * f2 * 0.0020 + (n3 - 0.5) * 0.0030;
   // pot: mokre plamy, strużki, krople
   float w0 = R * swt, wet = clamp((w0 + (n2 * 0.55 + n3 * 0.45 - 0.5) * 1.15 - 0.30) / 0.40, 0.0, 1.0) * smoothstep(0.02, 0.2, swt);
   float st = vn3(vec3(ps.x * 30.0, ps.y * 2.4 + n2 * 2.0, ps.z * 30.0)), rv = smoothstep(0.66, 0.78, st) * smoothstep(0.30, 0.75, wet) * (1.0 - smoothstep(0.012, 0.03, fw));
   float dn_ = smoothstep(0.72, 0.98, R), bd_ = wet > 0.25 ? max(bead(ps, 21.0, mix(0.93, 0.80, dn_), fw), max(bead(ps + 3.3, 34.0, mix(0.86, 0.66, dn_), fw), bead(ps + 8.1, 55.0, mix(0.74, 0.50, dn_), fw))) * smoothstep(0.25, 0.6, wet) : 0.0;
   gBmp += rv * 0.0012; gDrp = (rv * 0.0014 + bd_ * 0.62) * gSkn; float dr = clamp(rv + smoothstep(0.0, 0.0008, bd_), 0.0, 1.0);
-  c = mix(c, c * mix(vec3(0.86, 0.84, 0.82), vec3(0.93, 0.90, 0.87), lt), wet * 0.8);
+  c = mix(c, c * mix(vec3(0.86, 0.84, 0.82), vec3(0.955, 0.94, 0.925), lt), wet * 0.8);
   float r1 = rgh_ + 0.05 + (n3 - 0.5) * 0.22 + (n2 - 0.5) * 0.12 - 0.12 * oil; r1 = mix(r1, 0.27 + 0.10 * (n3 - 0.5), wet * 0.85); r1 = mix(r1, 0.10, dr * 0.85);
   diffuseColor.rgb = mix(c0, c, gSkn); rgh_ = mix(rgh_, clamp(r1, 0.09, 0.75), gSkn); gBmp *= gSkn;
 }
 `;
-export const SKIN_NORMAL = "#include <normal_fragment_maps>\nif (gSkn > 0.01) { gDn = bumpN(-vViewPosition, normal, gBmp, faceDirection); normal = gDrp > 0.0 || sfw_ < 0.02 ? bumpN(-vViewPosition, normal, gBmp + gDrp, faceDirection) : gDn; } else gDn = normal;";
+export const SKIN_NORMAL = "#include <normal_fragment_maps>\ngN0 = normal; if (gSkn > 0.01) { gDn = bumpN(-vViewPosition, normal, gBmp, faceDirection); normal = gDrp > 0.0 || sfw_ < 0.02 ? bumpN(-vViewPosition, normal, gBmp + gDrp, faceDirection) : gDn; } else gDn = normal;";
 /* krople są przezroczyste: rozproszone światło liczy się ze skóry pod nimi (gDn), kropla daje tylko odblask i jaśniejszy brzeg po przeciwnej stronie;
    miękki, cieplejszy przejaw światła na granicy cienia (światło wnika w skórę): łagodniejszy spadek, najdłużej dla czerwieni */
 export const SKIN_LIGHTS = ShaderChunk.lights_physical_pars_fragment.replace("reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );",
-  "{ vec3 w_ = gSkn * vec3(0.22, 0.10, 0.06), wr_ = clamp((vec3(dot(gDn, directLight.direction)) + w_) / ((1.0 + w_) * (1.0 + 0.55 * w_)), 0.0, 1.0); wr_ *= 1.0 + 0.9 * max(0.0, dot(gDn - geometryNormal, directLight.direction)); reflectedLight.directDiffuse += wr_ * directLight.color * diffuseBRDF * (1.0 - F); }");
+  "{ float nb_ = saturate(dot(gDn, directLight.direction)), ns_ = dot(gN0, directLight.direction); vec3 w_ = gSkn * vec3(0.20, 0.085, 0.05), ex_ = max(vec3(0.0), (vec3(ns_) + w_) / (1.0 + w_) - vec3(max(ns_, 0.0))); vec3 wr_ = (vec3(nb_) + ex_) * (1.0 - 0.25 * w_); wr_ *= 1.0 + 0.9 * max(0.0, dot(gDn - geometryNormal, directLight.direction)); reflectedLight.directDiffuse += wr_ * directLight.color * diffuseBRDF * (1.0 - F); }");
