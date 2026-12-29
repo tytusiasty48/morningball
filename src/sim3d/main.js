@@ -555,6 +555,8 @@ export function init(box, D0, opts) {
           } else if (m.df === frameNo) { // obrona: dłonie przodem do rywala, palce szeroko
             const k = 0.65; hD.set(sy, 0.12, cy); hN.lerp(hD, sm_((D - 0.8) / 1.0)).normalize(); o.w = k; cu = 0.05; sp = 0.75; th = 0.5;
           } else if (D < 1.4) { o.w = 0.7 * (1 - sm_((D - 0.8) / 0.6)); cu = 0.15; sp = 0.5; }
+          // kosz: ręka bez piłki nie przechodzi przez obręcz i siatkę (dłoń z piłką przy wsadzie idzie nad obręczą)
+          if (!(shot && L === "R" && t < pl.tR + 0.06)) H.clearRim(f, L, hP, o, {x: fx(pl, P.RX), z: fz(pl, P.RZ)});
           H.solve(f, L, o); H.fingers(f, L, cu, sp, th, c.cont, dt);
         }
         H.clavicle(f); moveCloth(f, dt, c.cont, t);
@@ -1019,7 +1021,7 @@ export function init(box, D0, opts) {
     }
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
     const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
-    function figs() { const o = {}; for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
+    function figs() { const o = {}; o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
       o.ball = ball.position.toArray().map((v) => +v.toFixed(2));
       { const hs = pl0 && pl0.B.find((x) => x.k === "drib" && lastT >= x.a && lastT < x.b); o.drib = hs ? hs.w : null; } // testy: kto kozłuje i którą ręką
       o.hands = {S: F.sc && F.sc.mo && F.sc.mo.hand, P: F.pa && F.pa.mo && F.pa.mo.hand, O: F.ob && F.ob.mo && F.ob.mo.hand};

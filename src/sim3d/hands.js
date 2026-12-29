@@ -91,6 +91,22 @@ export function solve(f, L, o) {
   }
   h.sh.quaternion.copy(qSp).multiply(qS); h.el.quaternion.copy(qP.copy(qS).invert()).multiply(qE);
 }
+/* ręka omija obręcz i siatkę: gdy dłoń albo przedramię z nagrania weszłyby w kosz, cel dłoni przesuwa się na zewnątrz (na bok tej ręki,
+   a gdy dłoń jest przed koszem, w stronę zawodnika). R: oś kosza {x, z}; ustawia o.T i o.wt; zwraca true, gdy coś zmienia */
+const rq = new Vector3(), re = new Vector3(), rs = new Vector3(), ro = new Vector3(), rT = new Vector3(), rp = new Vector3(), rP = new Vector3();
+const net = (y) => (y > 10.16 || y < 8.35 ? -9 : 0.75 - 0.3 * clamp((9.85 - y) / 1.45, 0, 1)); // promień siatki na tej wysokości
+export function clearRim(f, L, P0, o, R) {
+  const h = f.hand[L], P = rP.copy(P0); if (o.T && o.wt > 0) P.lerp(o.T, o.wt); // dłoń tam, dokąd idzie teraz (na piłkę albo z nagrania)
+  rq.set(P.x - R.x, 0, P.z - R.z); if (P.y < 8.0 || rq.length() > 1.9) return false;
+  E.setFromMatrixPosition(h.el.matrixWorld); S.setFromMatrixPosition(h.sh.matrixWorld);
+  const deep = (Q) => { let v = -9; for (const k of [0.35, 0.55, 0.75, 0.9, 1, 1.08]) { rp.lerpVectors(E, Q, k); v = Math.max(v, (net(rp.y) + 0.17 - Math.hypot(rp.x - R.x, rp.z - R.z)) / Math.min(1, k)); } return v; };
+  const V = deep(P); if (V < -0.35) return false;
+  re.set(S.x - R.x, 0, S.z - R.z); if (re.length() < 0.2) re.set(1, 0, 0); re.normalize(); rs.set(re.z, 0, -re.x); // na bok; znak: strona tej ręki
+  ro.set(h.s, 0, 0).applyQuaternion(h.sp.getWorldQuaternion(qP)); if (rs.dot(ro) < 0) rs.negate();
+  const w = sm((rq.dot(re) + 0.25) / 0.7), l = rq.length(); ro.copy(rs).addScaledVector(re, 0.35).normalize().multiplyScalar(1 - w); if (l > 1e-3) ro.addScaledVector(rq, w / l); ro.normalize();
+  let r = Math.max(l, 0.75 + 0.36); rT.set(R.x + ro.x * r, P.y, R.z + ro.z * r); for (let i = 0; i < 3; i++) { const v = deep(rT); if (v <= 0) break; r += v + 0.02; rT.set(R.x + ro.x * r, P.y, R.z + ro.z * r); }
+  const k = sm((V + 0.35) / 0.4), g = o.T ? o.wt : 0; if (g > 0) rT.lerpVectors(o.T, rT, k); o.T = rT; o.wt = Math.max(g, k); return true;
+}
 /* palce: c zgięcie (0 wyprostowane, 1 pięść), sp rozstaw, th kciuk (0 luźno, 1 odwiedziony na piłce) */
 const EXT = [-0.10, -0.16, -0.10], FL = [1.25, 1.55, 0.95], SPR = [0, 0.17, 0.04, -0.09, -0.24], XA = new Vector3(1, 0, 0), ZA = new Vector3(0, 0, 1);
 export function fingers(f, L, c, sp, th, cont, dt) {
