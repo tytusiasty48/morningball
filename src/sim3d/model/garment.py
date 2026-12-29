@@ -33,9 +33,10 @@ def jersey(m, h=.05):
         L = [(n[:-1] + "L", np.c_[-e[::-1, 0], e[::-1, 1]]) for n, e in E[::-1]]
         hem = curve([(-.93, 3.30), (.93, 3.30)], int(1.86 / h)); out[k] = panel(E + L + [("hem", hem)], h)
     return out
+CROTCH = 2.74
 def shorts(h=.055):
     ns = lambda e: max(2, int(round(np.linalg.norm(np.diff(curve(e, 40), axis=0), axis=1).sum() / h)))
-    os_ = [(1.15, 1.93), (1.165, 2.5), (1.09, 3.05), (.92, 3.5), (.72, 3.86)]; ins = [(.0, 2.74), (.012, 2.36), (.02, 1.93)]; hem = [(.02, 1.93), (1.15, 1.93)]
+    os_ = [(1.15, 1.93), (1.165, 2.5), (1.09, 3.05), (.92, 3.5), (.72, 3.86)]; ins = [(.0, CROTCH), (.012, 2.32), (.02, 1.93)]; hem = [(.02, 1.93), (1.15, 1.93)]
     E = [("ins", curve(ins, ns(ins))), ("hemR", curve(hem, ns(hem))), ("outR", curve(os_, ns(os_))), ("waist", curve([(.72, 3.86), (-.72, 3.86)], int(1.44 / h)))]
     mr = lambda e: np.c_[-e[::-1, 0], e[::-1, 1]]
     E = [(n + "R" if n == "ins" else n, e) for n, e in E] + [("outL", mr(E[2][1])), ("hemL", mr(E[1][1])), ("insL", mr(E[0][1]))]

@@ -106,5 +106,18 @@ export function fingers(f, L, c, sp, th, cont, dt) {
 }
 /* obojczyk (tylko skóra barku, stawy bez zmian): unosi się, gdy ręka idzie powyżej barku */
 export function clavicle(f) {
-  for (const L of ["L", "R"]) { const h = f.hand[L]; a1.copy(Y).applyQuaternion(h.sh.quaternion); const e = Math.acos(clamp(-a1.y, -1, 1)); h.cl.quaternion.setFromAxisAngle(ZA, h.s * 0.36 * sm((e - 0.9) / 1.9)); }
+  for (const L of ["L", "R"]) {
+    const h = f.hand[L]; a1.copy(Y).applyQuaternion(h.sh.quaternion); const e = Math.acos(clamp(-a1.y, -1, 1)); h.cl.quaternion.setFromAxisAngle(ZA, h.s * 0.36 * sm((e - 0.9) / 1.9));
+    if (h.s1) for (const [b, k] of [[h.s1, 1 / 3], [h.s2, 2 / 3]]) { b.position.copy(h.sh.position); bark(h, k, b.quaternion); }
+  }
+}
+/* bark (etap 2): przy ręce nad głową staw idzie w górę i do środka, a mięsień naramienny obraca się tylko w części
+   (kości pomocnicze 1/3 i 2/3 obrotu; te same wzory co w model/barki.py), więc bark się nie zapada */
+export function raise(f) { for (const L of ["L", "R"]) { const h = f.hand[L]; if (!h.s1) continue; a1.copy(Y).applyQuaternion(h.sh.quaternion); const k = sm((Math.acos(clamp(-a1.y, -1, 1)) - 0.9) / 1.9); h.sh.position.set(h.s * (0.74 - 0.09 * k), 1.68 + 0.17 * k, 0); } }
+function bark(h, f, out) {
+  const g = h.s; qS.copy(h.sh.quaternion).multiply(h.q0i); if (qS.w < 0) qS.set(-qS.x, -qS.y, -qS.z, -qS.w); if (qS.w < 0.26 && -qS.x + g * qS.z < 0) qS.set(-qS.x, -qS.y, -qS.z, -qS.w); // ręka nad głową: zawsze droga przodem albo bokiem
+  ax.set(qS.x, qS.y, qS.z); const m = ax.length(); if (m > 1e-6) ax.multiplyScalar(1 / m); else ax.set(1, 0, 0); q1.setFromAxisAngle(ax, 2 * Math.acos(clamp(qS.w, -1, 1)) * f);
+  b1.copy(h.a0).applyQuaternion(qS); ax.crossVectors(h.a0, b1); const n = ax.length(), th = Math.atan2(n, h.a0.dot(b1)); if (n > 1e-6) ax.multiplyScalar(1 / n); else ax.set(0, 0, 1);
+  q2.setFromAxisAngle(ax, th).invert().multiply(qS); let t = 2 * Math.atan2(q2.x * h.a0.x + q2.y * h.a0.y + q2.z * h.a0.z, q2.w); while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI; if (t * g > 1.92) t -= g * 2 * Math.PI;
+  q2.setFromAxisAngle(ax, th * f); q3.setFromAxisAngle(h.a0, t * f); q2.multiply(q3); out.copy(q1).slerp(q2, 0.5);
 }

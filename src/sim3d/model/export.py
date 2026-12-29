@@ -1,13 +1,17 @@
 """Składa model zawodnika dla silnika: ciało, dłonie, oczy, buty i strój z trzech sylwetek (różnice do mieszania według wagi i wzrostu),
-upraszcza siatkę i zapisuje liczby upakowane (16 i 8 bitów). Uruchomienie: python export.py body2.npz gar_%d.pkl wynik.json"""
-import sys, pickle, json, base64, gzip
+upraszcza siatkę i zapisuje liczby upakowane (16 i 8 bitów). Strój z cloth.py (rzadka siatka, poprawki póz, mapa fałd).
+Uruchomienie: python export.py body4.npz h_%s.pkl wynik.json"""
+import sys, os, io, pickle, json, base64, gzip
 import numpy as np, trimesh, pyfqmr, mh
 from scipy.spatial import cKDTree
 from scipy.interpolate import PchipInterpolator as PI
-from body import BI, BONES, PAR, quat
+from body import quat
+from garment2 import BI, BONES, PAR
+import cloth as cl
+from PIL import Image
 src, garf, outf = sys.argv[1:4]
 V0, VT, F, G = mh.obj(); G = np.array(G); d = np.load(src, allow_pickle=True); P3, W, M = d["P"], d["W"], d["meta"][0]; P = P3[1]; NB = len(BONES)
-gar = [pickle.load(open(garf % k, "rb")) for k in range(3)]
+gar = [pickle.load(open(garf % ("s%d" % k), "rb")) for k in range(3)]
 wsum = lambda *b: W[:, [BI[x] for x in b]].sum(1)
 tri = lambda fs: np.array([t for q in fs for t in ([(q[0], q[1], q[2]), (q[0], q[2], q[3])] if len(q) == 4 else [tuple(q)])])
 fb = [f[0] for f, g in zip(F, G) if g == "body"]; TB = tri(fb); nrm = lambda V, T: np.array(trimesh.Trimesh(V, T, process=False).vertex_normals); N3 = [nrm(p, TB) for p in P3]; N = N3[1]
@@ -48,7 +52,7 @@ cn = np.bincount(lab, minlength=lab.max() + 1); isl = kp[(cn[lab] < 40) & np.isi
 Tv = TB[~hid[TB].all(1) & ~isf[TB].all(1) & ~inside]
 def skin_off(k, inside): # punkty ciała: pod strojem lekko do środka, skarpeta grubsza od skóry
     Q = P3[k].copy(); Q[sock] += N3[k][sock] * .012
-    if inside: Q[under] -= N3[k][under] * .035
+    if inside: y_ = P[:, 1]; a_ = np.where(y_ > 3.5, .035, .02 + .04 * np.clip((y_ - 1.98) / .3, 0, 1)); Q[under] -= N3[k][under] * a_[under][:, None] # udo pod nogawką cofnięte, żeby nie przebijało tkaniny w biegu
     else: Q[und] += N3[k][und] * .012
     return Q
 part("cialo", [skin_off(k, True) for k in range(3)], Tv, W, zone, N3); part("cialo_pelne", [skin_off(k, False) for k in range(3)], TB[~isf[TB].all(1) & ~inside], W, zone, N3)
@@ -72,25 +76,9 @@ def shoe(side):
         y = fh(z) + .006; w = fw(z) * .52; u = np.linspace(-1, 1, 6); loft([np.c_[np.r_[u, u[::-1]] * w + cx(z), np.r_[y - .035 * np.abs(u) ** 2.2 + .008, (y - .035 * np.abs(u) ** 2.2 - .012)[::-1]], np.full(12, az + z + q)] for q in (-.013, .013)], 7)
     return np.vstack(V), np.array(T), np.concatenate(Z), np.vstack(WW)
 for s in "LR": v, t, z, w = shoe(s); part("buty", [v] * 3, t, w, z, [nrm(v, t)] * 3)
-# — strój: wagi z najbliższego ciała, wygładzone po tkaninie; sylwetki mają ten sam podział na trójkąty —
-def cloth(name, i, uvf, keep, allow, it):
-    q = gar[1][i]; V, T = q["O"], q["T"]; ub = np.unique(TB); ds, ix = cKDTree(P[ub]).query(V, 6); w = (W[ub][ix] * (1 / (ds + .02))[:, :, None]).sum(1); mk = np.zeros(NB); mk[[BI[b] for b in allow]] = 1
-    fold = w[:, BI["clL"]] + 0; w[:, BI["spine"]] += .0; w = w * mk; w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
-    key = np.unique(np.round(V, 4), axis=0, return_inverse=True)[1].ravel(); Tw = key[T]; nk = key.max() + 1; ww = np.zeros((nk, NB)); ww[key] = w; ww = lap(ww, Tw, it); V3, NN = [], []
-    for k in range(3):
-        O = gar[k][i]["O"]; Vw = np.zeros((nk, 3)); Vw[key] = O; n = nrm(Vw, Tw)[key]; O = O.copy()
-        if name == "spodenki": O += n * [1, 0, 1] * (.028 * np.clip((q["R"][:, 1] - 3.62) / .08, 0, 1))[:, None]
-        else: O -= n * [1, 0, 1] * (.022 * np.clip((3.93 - O[:, 1]) / .06, 0, 1))[:, None]
-        V3.append(O); NN.append(n)
-    part(name, V3, T[keep(V)[T].all(1)], ww[key], np.zeros(len(V), int), NN, uvf(q))
-def flat(q): x = q["R"][:, 0].copy(); b = np.arange(len(x)) >= q["nf"]; x[b] -= 3; return x / q["w"], q["R"][:, 1], b
-def uvJ(q): x, y, b = flat(q); return np.c_[np.where(b, .75 - x * .24, .25 + x * .24), .42 + (y - 3.30) / 2.32 * .575]
-def uvS(q): x, y, b = flat(q); return np.c_[np.where(b, .75 - x / 1.2 * .24, .25 + x / 1.2 * .24), .005 + (y - 1.93) / 1.95 * .40]
-cloth("koszulka", 0, uvJ, lambda V: V[:, 1] > 3.70, ("pelvis", "spine", "clL", "clR", "shL", "shR"), 14); cloth("spodenki", 1, uvS, lambda V: V[:, 1] > 0, ("pelvis", "spine", "hpL", "hpR", "knL", "knR"), 22)
 # — uproszczenie: atletyczna sylwetka, pozostałe i cechy przeniesione z najbliższego miejsca siatki —
 def regions(p): # podział trójkątów: (maska trójkątów, liczba docelowa); None = całość
     V, T = p["v"][1], p["t"]
-    if p["uv"] is not None: return [((p["uv"][:, 0] < .5)[T].all(1), None), ((p["uv"][:, 0] >= .5)[T].all(1), None)]
     if p["name"] != "cialo": return [(np.ones(len(T), bool), None)]
     hb_ = [i for b, i in BI.items() if b[:2] in ("hd", "fL", "fR")]; w = np.zeros((len(V), NB)); np.put_along_axis(w, p["si"], p["sw"], 1); hd = (w[:, hb_].sum(1) > .5)[T].all(1); he = (w[:, BI["head"]] > .5)[T].all(1)
     return [(he, 3300), (hd & (V[T][:, :, 0].mean(1) > 0), 1500), (hd & (V[T][:, :, 0].mean(1) <= 0), 1500), (~he & ~hd, 3600)]
@@ -104,8 +92,8 @@ def slim(p, n, border):
         w = mixv(full); o = np.argsort(-w, 1)[:, :4]; sw = np.take_along_axis(w, o, 1); O["si"].append(o); O["sw"].append(sw / sw.sum(1, keepdims=True)); O["z"].append(p["z"][f[np.arange(len(f)), bc.argmax(1)]]); O["t"].append(t2 + off); off += len(v2)
         if p["uv"] is not None: O["uv"].append(mixv(p["uv"]))
     c = {k: np.concatenate(v) for k, v in O.items() if v}; return dict(name=p["name"], v=[c["v%d" % k] for k in range(3)], n=[c["n%d" % k] for k in range(3)], t=c["t"], si=c["si"], sw=c["sw"], z=c["z"], uv=c.get("uv"))
-TGT = dict(cialo=9000, buty=900, koszulka=2600, spodenki=2600)
-parts = [p if p["name"] == "cialo_pelne" else slim(p, TGT[p["name"]], p["name"] in ("koszulka", "spodenki", "cialo")) for p in parts]
+TGT = dict(cialo=9000, buty=900)
+parts = [p if p["name"] == "cialo_pelne" else slim(p, TGT[p["name"]], p["name"] == "cialo") for p in parts]
 # — głowa: promień powierzchni co 5° (dla włosów i zarostu) —
 ey0 = np.mean([P[np.unique(np.concatenate([f[0] for f, g in zip(F, G) if g == "helper-%s-eye" % q]))].mean(0) for q in "lr"], 0); hc = np.array([0, ey0[1] + .03, ey0[2] - .285]); th = np.radians(np.linspace(-90, 90, 37)); ph = np.radians(np.linspace(-180, 180, 73)); D = np.array([[np.cos(a) * np.sin(b), np.sin(a), np.cos(a) * np.cos(b)] for a in th for b in ph])
 ear = np.zeros(len(P), bool); hm = trimesh.Trimesh(P, TB[(W[:, BI["head"]] > .35)[TB].all(1)], process=False); loc, ri, _ = hm.ray.intersects_location(hc + D * 2, -D, multiple_hits=False); R = np.full(len(D), .3); R[ri] = np.linalg.norm(loc - hc, axis=1); R = R.reshape(37, 73)
@@ -119,11 +107,13 @@ lipT, lipB = float(tha[lp & (np.abs(pha) < 4)].max()), float(tha[lp & (np.abs(ph
 eyr = float(np.mean([np.linalg.norm(P[u_] - P[u_].mean(0), axis=1).mean() for u_ in [np.unique(np.concatenate([f[0] for f, g in zip(F, G) if g == "helper-l-eye"]))]])); ec = [P[np.unique(np.concatenate([f[0] for f, g in zip(F, G) if g == "helper-%s-eye" % q]))].mean(0) for q in "lr"]
 FACE = dict(eyeL=np.round(ec[0], 4).tolist(), eyeR=np.round(ec[1], 4).tolist(), eyeR0=round(eyr, 4), lipT=round(lipT, 1), lipB=round(lipB, 1), lipP=round(float(np.abs(pha[lp]).max()), 1), noseB=round(noseB, 1), brow=round(float(np.degrees(np.arctan2(ec[0][1] + .082 - hc[1], np.hypot(.40, 0)))), 1), jaw=[[a, round(b, 1)] for a, b in jaw]); print(FACE)
 b64 = lambda a: base64.b64encode(a.tobytes()).decode(); q16 = lambda v: np.round(v * 4096).astype("<i2"); q8 = lambda v: np.round(np.clip(v, -1, 1) * 127).astype("i1")
-def bdr(q, k): off = 0 if k == "f" else 3; return {n: np.round((q["R"][e][:, :2] - [off, 0]) / [q["w"], 1], 3).tolist() for n, e in q["ID"][k].items()}
+def bdr(p): v, _, ids = p; return {n: np.round(v[e], 3).tolist() for n, e in ids.items()}
+Gp, FOLD, _ = cl.make(src, garf); PJ, PS = cl.g1.jersey(None, .05), cl.g1.shorts(.055)
+bf = io.BytesIO(); Image.fromarray(FOLD, "L").save(bf, "WEBP", quality=int(os.environ.get("FQ", 45)), method=6); print("mapa fałd %d×%d, %.0f KB" % (FOLD.shape[1], FOLD.shape[0], len(bf.getvalue()) / 1024)); Image.fromarray(FOLD, "L").save(outf + ".fald.png")
 hands = {s: dict(pc=np.round(M["jr"]["hd" + s].T @ (h["pc"] - M["jp"]["hd" + s]), 4).tolist(), n=np.round(M["jr"]["hd" + s].T @ h["n"], 4).tolist()) for s, h in M["hand"].items()}
 for s, h in M["hand"].items(): # punkt styku: skóra wnętrza dłoni
     hb = trimesh.Trimesh(P, TB, process=False); l, _, _ = hb.ray.intersects_location([h["pc"] + h["n"] * .5], [-h["n"]], multiple_hits=False); hands[s]["pc"] = np.round(M["jr"]["hd" + s].T @ (l[0] - M["jp"]["hd" + s]), 4).tolist()
-out = dict(bones=BONES, par=PAR, jp={b: np.round(v, 5).tolist() for b, v in M["jp"].items()}, jq={b: np.round(quat(v), 6).tolist() for b, v in M["jr"].items()}, hands=hands, face=FACE, headR=np.round(R, 4).tolist(), hc=hc.tolist(), cut=dict(j={k: bdr(gar[1][0], k) for k in "fb"}, s={k: bdr(gar[1][1], k) for k in "fb"}), parts=[])
+out = dict(bones=BONES, par=PAR, jp={b: np.round(v, 5).tolist() for b, v in M["jp"].items()}, jq={b: np.round(quat(v), 6).tolist() for b, v in M["jr"].items()}, hands=hands, face=FACE, headR=np.round(R, 4).tolist(), hc=hc.tolist(), cut=dict(j={k: bdr(PJ[k]) for k in "fb"}, s={k: bdr(PS[k]) for k in "fb"}), fold="data:image/webp;base64," + base64.b64encode(bf.getvalue()).decode(), parts=[])
 raw = b""; tot = 0
 def w255(w): # wagi w bajtach o sumie dokładnie 255: brakująca jedynka ściągała wierzchołek o ~0,02 stopy w stronę podłogi (kolce, postrzępione brzegi)
     q = np.round(w * 255).astype(int); k = q.argmax(1); q[np.arange(len(q)), k] += 255 - q.sum(1); return q.astype("u1")
@@ -134,4 +124,11 @@ for p in parts:
     if p["uv"] is not None: e["uv"] = b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2"))
     out["parts"].append(e); print("%-12s wierzch. %5d  trójkąty %5d" % (p["name"], e["nv"], e["nt"]))
     if p["name"] != "cialo_pelne": tot += e["nt"]; raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
-print("razem trójkąty %d, plik %.0f KB, po kompresji %.0f KB" % (tot, len(raw) / 1024, len(gzip.compress(raw, 9)) / 1024)); json.dump(out, open(outf, "w"), separators=(",", ":"))
+for p in Gp: # strój: położenia i normalne trzech sylwetek, poprawki póz A, B, C (bajty ze skalą), luz i swoboda ruchu, połówki lustrzane
+    f8 = lambda x, sc: np.round(np.clip(x / sc, -1, 1) * 127).astype("i1"); e = dict(name=p["name"], nv=len(p["v"][1]), nt=len(p["t"]), half=p["half"], v=b64(q16(p["v"][1])), n=b64(q8(p["n"][1])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(p["sw"].astype("u1")), uv=b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2")), gl=b64(np.round(np.c_[np.clip(p["gap"] / .5, 0, 1), np.clip(p["loose"], 0, 1)] * 255).astype("u1")), ds=[])
+    for k, c in ((0, "a"), (2, "b")): e["v" + c] = b64(q16(p["v"][k] - p["v"][1])); e["n" + c] = b64(q8((p["n"][k] - p["n"][1]) / 2))
+    for k in "ABC":
+        if p["name"] == "spodenki" and k == "C": continue
+        m = float(np.abs(p["dp"][k]).max()); e["ds"].append(round(m, 5)); e["p" + k] = b64(f8(p["dp"][k], m)); e["q" + k] = b64(f8(p["dn"][k], 2))
+    out["parts"].append(e); print("%-12s wierzch. %5d  trójkąty %5d" % (p["name"], e["nv"], e["nt"])); tot += e["nt"]; raw += b"".join(base64.b64decode(v) for k, v in e.items() if isinstance(v, str) and k != "name")
+raw += bf.getvalue(); print("razem trójkąty %d, plik %.0f KB, po kompresji %.0f KB" % (tot, len(raw) / 1024, len(gzip.compress(raw, 9)) / 1024)); json.dump(out, open(outf, "w"), separators=(",", ":"))

@@ -12,6 +12,7 @@ import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeAthlete} from "./athlete.js";
 import {makePlayer, build} from "./athlete2.js";
 import * as H from "./hands.js";
+import {moveCloth, folds} from "./cloth.js";
 import {CLIPS, sample, mix, put, pose0, mirror, copyPose} from "./mocap.js";
 const DUNK_H0 = 9.1; // wysokość piłki w dłoniach przy wsadzie (skala 1, bez dodatkowego skoku), zmierzona w teście 26.12
 import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
@@ -152,7 +153,9 @@ export function init(box, D0, opts) {
       NOP: "Pelicans", NYK: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Trail Blazers", SAC: "Kings", SAS: "Spurs",
       TOR: "Raptors", UTA: "Jazz", WAS: "Wizards"};
     const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
-    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col); return makePlayer({jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    // strój (29.12, etap 2): własny wzór klubu; komplet umowny (ESPN go nie podaje): gospodarze jasny, goście ciemny
+    const cA = D.t || "", cO = D.t === D.home ? D.away : D.home;
+    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, light: club === D.home, jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
       name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, build: lk.b, shoe, sole}); };
     const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
     for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
@@ -527,7 +530,7 @@ export function init(box, D0, opts) {
       const sg = c.sg, B = ball.position, dt = curDt, sm_ = P.sm;
       for (const f of figList()) {
         if (!f.hand || !f.root.visible) continue;
-        f.root.updateMatrixWorld(true);
+        H.raise(f); f.root.updateMatrixWorld(true);
         const m = f.mo || (f.mo = {}), v = m.vw ? Math.hypot(m.vw[0], m.vw[1]) : 0, sy = Math.sin(f.yaw), cy = Math.cos(f.yaw), shot = f === c.fsc;
         const slam = shot && c.dunk && pl.dkT && t > pl.tR - 0.45 && t <= pl.tR + 0.06, hold = (sg.k === "hold" && c.FIG[sg.w] === f) || slam, drib = sg.k === "drib" && c.FIG[sg.w] === f;
         const gives = (sg.pass || sg.poke) && (c.FIG[sg.p.w] || F.pa) === f, takes = (sg.pass || sg.poke) && (c.FIG[(sg.q && sg.q.w) || "S"] || c.fsc) === f && !slam;
@@ -554,7 +557,7 @@ export function init(box, D0, opts) {
           } else if (D < 1.4) { o.w = 0.7 * (1 - sm_((D - 0.8) / 0.6)); cu = 0.15; sp = 0.5; }
           H.solve(f, L, o); H.fingers(f, L, cu, sp, th, c.cont, dt);
         }
-        H.clavicle(f);
+        H.clavicle(f); moveCloth(f, dt, c.cont, t);
       }
     }
     function lookAt(f, tp, k) { // obrót szyi i głowy w stronę celu (świat), względem kierunku tułowia, z limitem
@@ -698,7 +701,7 @@ export function init(box, D0, opts) {
       }
       oneW = shotClip && !dunk ? P.sm((t - (pl.tR - (p.f === "j" ? 0.1 : 0.2))) / 0.1) : 0; // lewa dłoń schodzi z piłki tuż przed wypuszczeniem
       // wsad: plan daje kształt skoku (1 = szczyt), wysokość tak, by piłka w dłoniach była nad obręczą (niżsi skaczą wyżej)
-      let jy = dunk ? jy0 * Math.max(0.3, Math.min(3, (pl.dkT ? 11.0 : 10.55) - fsc.root.scale.x * DUNK_H0)) : jy0 * (1 - shotW);
+      let jy = dunk ? jy0 * Math.max(0.3, Math.min(3, (pl.dkT ? 11.0 : 10.55) - fsc.root.scale.x * (DUNK_H0 + (fsc.hand && fsc.hand.R.s1 ? 0.17 : 0)))) : jy0 * (1 - shotW);
       if (p.m === "step") { const u = (t - (pl.tC + 0.31)) / 0.22; if (u > 0 && u < 1) jy += 0.5 * 4 * u * (1 - u); } // step-back: odskok od obrońcy
       place(fsc, pl, sc, jy);
       const toR = P.sub(R, sc);
@@ -1134,7 +1137,8 @@ export function init(box, D0, opts) {
   document.addEventListener("visibilitychange", () => { vis = !document.hidden; if (vis) kick(); });
   si = 0; enter(0);
   const w0 = world(SEG[0].g);
-  const ready = (renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera) : Promise.resolve()).catch(() => null)
+  const MA = window.MB3D_ATH; // mapa fałd strojów ładuje się razem ze shaderami
+  const ready = Promise.all([renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera).catch(() => null) : null, MA && MA.fold ? folds(MA.fold).ready : null])
     .then(() => { live = true; if (REEL) enter(si); if (!opts.capture) kick(); else frameAt(SEG[si], 0, null); }); // rolka: plansza tytułowa od pierwszej klatki
   const liveSeg = (i) => SEG.findIndex((s) => s.k === "live" && s.r === i);
   return {

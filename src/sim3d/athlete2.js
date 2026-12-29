@@ -3,8 +3,10 @@
    działa bez zmian; dochodzą kości palców, skręt przedramienia i obojczyki (hands.js). Model liczbowy: src/sim3d/model/ (baza MakeHuman, CC0).
    Gdy modelu nie ma albo coś się nie uda, powstaje dotychczasowa postać. Przód = +Z, lewa strona = +X, jednostki: stopy. */
 import {Group, Bone, Skeleton, SkinnedMesh, BufferGeometry, BufferAttribute, Float32BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute,
-  MeshStandardMaterial, CanvasTexture, SRGBColorSpace, Vector3, Vector4, Color, Matrix4, Quaternion, DoubleSide} from "three";
+  MeshStandardMaterial, Vector2, Vector3, Vector4, Color, Matrix4, Quaternion, DoubleSide} from "three";
 import {makeAthlete} from "./athlete.js";
+import {kitSpec, teamKit, plate, relief} from "./kits.js";
+import {clothGeo, clothMat, depthMat, deltas, folds, uniforms} from "./cloth.js";
 import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS} from "./skin.js";
 
 const model = () => (typeof window !== "undefined" && window.MB3D_ATH) || null;
@@ -18,7 +20,8 @@ function raw() {
     const g = {name: p.name, n: p.nv, v: dec(p.v, Int16Array), nr: dec(p.n, Int8Array)};
     for (const c of ["a", "b"]) if (p["v" + c]) { g["v" + c] = dec(p["v" + c], Int16Array); g["n" + c] = dec(p["n" + c], Int8Array); }
     const si = dec(p.si, Uint8Array), sw = dec(p.sw, Uint8Array);
-    g.att = {skinIndex: new BufferAttribute(si, 4), skinWeight: new BufferAttribute(sw, 4, true), zone: new Float32BufferAttribute(Float32Array.from(dec(p.z, Uint8Array)), 1)};
+    if (p.gl) { g.half = p.half; g.ds = p.ds; g.gl = dec(p.gl, Uint8Array); g.dp = {}; g.dq = {}; for (const c of ["A", "B", "C"]) if (p["p" + c]) { g.dp[c] = dec(p["p" + c], Int8Array); g.dq[c] = dec(p["q" + c], Int8Array); } }
+    g.att = {skinIndex: new BufferAttribute(si, 4), skinWeight: new BufferAttribute(sw, 4, true)}; if (p.z) g.att.zone = new Float32BufferAttribute(Float32Array.from(dec(p.z, Uint8Array)), 1);
     if (p.uv) g.att.uv = new BufferAttribute(dec(p.uv, Uint16Array), 2, true);
     g.idx = new BufferAttribute(dec(p.t, Uint16Array), 1);
     (RAW[p.name] = RAW[p.name] || []).push(g);
@@ -33,7 +36,8 @@ export function build(ht, wt) {
 }
 function geo(name, i, k) {
   const kq = Math.round(k * 10) / 10, key = name + i + "_" + kq; if (GEO[key]) return GEO[key];
-  const g = raw()[name][i], pos = new Float32Array(g.n * 3), nor = new Int8Array(g.n * 4), dv = kq < 0 ? g.va : g.vb, dn = kq < 0 ? g.na : g.nb, w = Math.abs(kq);
+  const g = raw()[name][i]; if (g.gl) return (GEO[key] = clothGeo(g, kq));
+  const pos = new Float32Array(g.n * 3), nor = new Int8Array(g.n * 4), dv = kq < 0 ? g.va : g.vb, dn = kq < 0 ? g.na : g.nb, w = Math.abs(kq);
   for (let j = 0; j < g.n; j++) {
     let x = g.nr[j * 3], y = g.nr[j * 3 + 1], z = g.nr[j * 3 + 2];
     for (let c = 0; c < 3; c++) pos[j * 3 + c] = (g.v[j * 3 + c] + (dv && w ? dv[j * 3 + c] * w : 0)) / 4096;
@@ -45,7 +49,8 @@ function geo(name, i, k) {
   return (GEO[key] = b);
 }
 const lum = (c) => 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
-const RIM = (k) => "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * " + k + " * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0); }";
+/* brzeg sylwetki i światło odbite od parkietu (jasne, oświetlone z góry drewno doświetla od dołu; siła z natężenia świateł hali) */
+const RIM = (k, occ) => "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * " + k + " * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0);\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.34, 0.275, 0.20) * (0.5 - 0.5 * inverseTransformDirection(normalize(normal), viewMatrix).y) * " + (occ || "1.0") + "; }";
 const NOISE = `
 float hsh3(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -102,42 +107,6 @@ function hairMat(nz) {
   m.customProgramCacheKey = () => "ath2-wlosy"; return m;
 }
 
-/* — strój: jeden arkusz (przód | tył koszulki u góry, spodenki u dołu), rysowany w barwach drużyny zwykłym krojem liter — */
-function put(x, t, cx, cy, s, mw, fill, edge, lw) {
-  x.font = "900 " + s + "px Figtree, Arial Black, Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
-  const k = Math.min(1, mw / x.measureText(t).width); x.save(); x.translate(cx, cy); x.scale(k, 1);
-  if (edge) { x.lineWidth = lw; x.strokeStyle = edge; x.strokeText(t, 0, 0); } x.fillStyle = fill; x.fillText(t, 0, 0); x.restore();
-}
-function kit(o) {
-  const A = model(), S = 1024, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d");
-  const J = (k, p) => [(k === "b" ? 0.75 - p[0] * 0.24 : 0.25 + p[0] * 0.24) * S, (1 - (0.42 + (p[1] - 3.3) / 2.32 * 0.575)) * S];
-  const H = (k, p) => [(k === "b" ? 0.75 - p[0] / 1.2 * 0.24 : 0.25 + p[0] / 1.2 * 0.24) * S, (1 - (0.005 + (p[1] - 1.93) / 1.95 * 0.4)) * S];
-  x.fillStyle = o.jersey; x.fillRect(0, 0, S, S);
-  const L = (P, col, w) => { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.strokeStyle = col; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
-  for (const k of ["f", "b"]) {
-    const j = A.cut.j[k], h = A.cut.s[k];
-    for (const s of ["L", "R"]) { const q = j["side" + s].map((p) => J(k, p)); L(q, o.trim, 70); L(q, o.side, 58); }
-    for (const e of ["neckL", "neckR", "armL", "armR"]) L(j[e].map((p) => J(k, p)), o.trim, 17);
-    for (const s of ["L", "R"]) { const q = h["out" + s].map((p) => H(k, p)); L(q, o.trim, 84); L(q, o.side, 70); L(h["hem" + s].map((p) => H(k, p)), o.trim, 14); }
-    const q = k === "b" ? -1 : 1, w0 = H(k, [-0.8 * q, 3.72]), w1 = H(k, [0.8 * q, 3.9]); x.fillStyle = o.trim; x.fillRect(w0[0], w1[1], w1[0] - w0[0], w0[1] - w1[1]);
-  }
-  const F = (y) => J("f", [0, y]), B = (y) => J("b", [0, y]);
-  if (o.num !== undefined && o.num !== "") {
-    if (o.team) put(x, String(o.team).toUpperCase(), F(4.74)[0], F(4.74)[1], 62, 262, o.numFill, o.numEdge, 9);
-    put(x, String(o.num), F(4.38)[0], F(4.38)[1], 118, 190, o.numFill, o.numEdge, 14);
-    if (o.name) put(x, String(o.name).toUpperCase(), B(5.03)[0], B(5.03)[1], 60, 290, o.numFill, o.numEdge, 9);
-    put(x, String(o.num), B(4.5)[0], B(4.5)[1], 196, 260, o.numFill, o.numEdge, 18);
-  }
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
-}
-let WEAVE = null; // drobna siateczka tkaniny
-function weave() {
-  if (WEAVE) return WEAVE;
-  const c = document.createElement("canvas"); c.width = c.height = 1024; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); x.fillStyle = "#8a8a8a";
-  for (let i = 0; i < 1024; i += 8) for (let j = 0; j < 1024; j += 8) { x.beginPath(); x.arc(i + (j % 16 ? 4 : 0) + 2, j + 2, 1.5, 0, 7); x.fill(); }
-  WEAVE = new CanvasTexture(c); WEAVE.anisotropy = 8; return WEAVE;
-}
-
 /* opts jak w athlete.js oraz build: budowa ciała (−1…1); zwraca ten sam zestaw pól i dodatkowo hand (kości dłoni dla hands.js) */
 export function makePlayer(o) {
   if (!model() || o.pants || o.sleeve) return makeAthlete(o);
@@ -147,7 +116,7 @@ function player(o) {
   const A = model(), P = raw(), root = new Group(), bn = {}, k = o.build || 0;
   const wq = (b) => new Quaternion().fromArray(A.jq[b]), wp = (b) => new Vector3().fromArray(A.jp[b]);
   const OFF = {pelvis: [0, 3.3, 0], spine: [0, 0.2, 0], neck: [0, 1.84, 0], head: [0, 0.5, 0.02]};
-  for (const [s, L] of [[1, "L"], [-1, "R"]]) Object.assign(OFF, {["sh" + L]: [0.74 * s, 1.68, 0], ["el" + L]: [0, -1.12, 0], ["hd" + L]: [0, -1.08, 0], ["hp" + L]: [0.33 * s, -0.06, 0], ["kn" + L]: [0, -1.55, 0], ["an" + L]: [0, -1.43, 0]});
+  for (const [s, L] of [[1, "L"], [-1, "R"]]) Object.assign(OFF, {["sh" + L]: [0.74 * s, 1.68, 0], ["s1" + L]: [0.74 * s, 1.68, 0], ["s2" + L]: [0.74 * s, 1.68, 0], ["el" + L]: [0, -1.12, 0], ["hd" + L]: [0, -1.08, 0], ["hp" + L]: [0.33 * s, -0.06, 0], ["kn" + L]: [0, -1.55, 0], ["an" + L]: [0, -1.43, 0]});
   for (const n of A.bones) { // poza wiązania z modelu; położenia kości podstawowych jak dotąd
     const b = new Bone(), pn = A.par[n]; b.name = n; bn[n] = b; (pn ? bn[pn] : root).add(b);
     const qi = pn ? wq(pn).invert() : new Quaternion(); b.quaternion.copy(qi.clone().multiply(wq(n)));
@@ -165,21 +134,22 @@ function player(o) {
   const dbg = window.__ath2dbg || ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
   const body = dbg === "stroj" ? new Group() : add(geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);
   if (dbg !== "stroj") P.buty.forEach((g, i) => add(geo("buty", i, 0), bm));
-  if (dbg !== "cialo") {
-    const j = C(o.jersey), jm = new MeshStandardMaterial({map: kit({jersey: o.jersey, trim: o.trim || o.numFill, side: "#" + j.clone().multiplyScalar(lum(j) > 0.45 ? 0.72 : 0.5).getHexString(), num: o.num, numFill: o.numFill || "#fff", numEdge: o.numEdge || "#111", name: o.name, team: o.team}),
-      roughness: 0.78, metalness: 0, side: DoubleSide, bumpMap: weave(), bumpScale: 0.22});
-    jm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", RIM("0.35")); }; jm.customProgramCacheKey = () => "ath2-stroj";
-    add(geo("koszulka", 0, k), jm); add(geo("spodenki", 0, k), jm);
+  let cloth = null;
+  if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
+    const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey)) > 0.6, {c: o.jersey, s: o.trim}), F = folds(A.fold), num = o.num !== undefined && o.num !== "";
+    const com = {kit: teamKit(A.cut, sp, o.team, o.club), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
+    const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u); return u; };
+    cloth = {j: mk("koszulka", true), s: mk("spodenki", false), ready: F.ready};
   }
   if (dbg !== "stroj") { add(headMesh(o, A, HR), hairMat(HR.nz)); }
   if (o.scale) root.scale.setScalar(o.scale);
   const arms = {}, legs = {}, hand = {};
   for (const L of ["L", "R"]) {
     arms[L] = {sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L]}; legs[L] = {hp: bn["hp" + L], kn: bn["kn" + L], an: bn["an" + L]};
-    hand[L] = {s: L === "L" ? 1 : -1, sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L], tw: bn["tw" + L], cl: bn["cl" + L], pc: new Vector3().fromArray(A.hands[L].pc), n: new Vector3().fromArray(A.hands[L].n), sp: bn.spine,
+    hand[L] = {s: L === "L" ? 1 : -1, sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L], tw: bn["tw" + L], cl: bn["cl" + L], pc: new Vector3().fromArray(A.hands[L].pc), n: new Vector3().fromArray(A.hands[L].n), sp: bn.spine, s1: bn["s1" + L], s2: bn["s2" + L], q0i: wq("sh" + L).invert(), a0: new Vector3(0, -1, 0).applyQuaternion(wq("sh" + L)),
       f: [1, 2, 3, 4, 5].map((q) => [1, 2, 3].map((j) => { const b = bn["f" + L + q + j]; return {b, q0: b.quaternion.clone()}; }))};
   }
-  return {root, pelvis: bn.pelvis, spine: bn.spine, neck: bn.neck, head: bn.head, arms, legs, hand, yaw: 0, mats: {body: bm}, body, nm: o.name || "", build: k};
+  return {root, pelvis: bn.pelvis, spine: bn.spine, neck: bn.neck, head: bn.head, arms, legs, hand, yaw: 0, mats: {body: bm}, body, cloth, nm: o.name || "", build: k};
 }
 
 /* — głowa: oczy, objętość włosów i gęstego zarostu (jedna siatka na kości głowy); linię włosów, cień zarostu i brwi maluje bodyMat.
