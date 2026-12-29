@@ -5,6 +5,7 @@
 import {Group, Bone, Skeleton, SkinnedMesh, BufferGeometry, BufferAttribute, Float32BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute,
   MeshStandardMaterial, CanvasTexture, SRGBColorSpace, Vector3, Vector4, Color, Matrix4, Quaternion, DoubleSide} from "three";
 import {makeAthlete} from "./athlete.js";
+import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS} from "./skin.js";
 
 const model = () => (typeof window !== "undefined" && window.MB3D_ATH) || null;
 let RAW = null, RAW_A = null;
@@ -55,15 +56,16 @@ float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
    zarost i brwi malowane w cieniowaniu z położenia spoczynkowego (równe krawędzie niezależnie od siatki). Jeden program dla wszystkich.
    hr: {on, fade, hl[17] linia włosów co 11,25°, bd[4] gęstość zarostu: wąsy, broda, żuchwa, policzki, col, bcol} */
 function bodyMat(pal, rough, hr, F, hc) {
-  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr};
+  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}};
   const D = "const vec3 HC = vec3(" + hc.map((v) => v.toFixed(4)).join(",") + "); const float LT = " + F.lipT.toFixed(2) + ", LB = " + F.lipB.toFixed(2) + ", LP = " + F.lipP.toFixed(2) + ", NB = " + F.noseB.toFixed(2) + ", BY = " + F.brow.toFixed(2) + ";\n";
   m.onBeforeCompile = function (sh) {
-    const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol};
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; vRest = position; }");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;\nuniform vec3 pal[10];\nuniform vec3 hCol, bCol;\nuniform float hOn, hFade, HLK[17];\nuniform vec4 bdv;\n" + D + NOISE)
+    const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying float vSkn;\nvarying vec3 vRest;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; " + SKIN_VERT + " vRest = position; }");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;\nuniform vec3 pal[10];\nuniform vec3 hCol, bCol;\nuniform float hOn, hFade, HLK[17];\nuniform vec4 bdv;\n" + D + NOISE + SKIN_PARS)
       .replace("#include <color_fragment>", `#include <color_fragment>
 diffuseColor.rgb *= vPal; float rgh_ = vRough;
+${SKIN_COLOR}
 if (vShoe < 0.5 && vRest.y < 1.2) { float s_ = smoothstep(1.035, 1.028, vRest.y); float rb = 0.94 + 0.06 * sin(vRest.y * 420.0) * smoothstep(0.93, 0.95, vRest.y); diffuseColor.rgb = mix(diffuseColor.rgb, pal[5] * rb, s_); rgh_ = mix(rgh_, 0.9, s_); }
 else if (vRest.y > HC.y - 0.62) {
   vec3 d_ = vRest - HC; float r_ = length(d_), th = degrees(asin(d_.y / r_)), ph = degrees(abs(atan(d_.x, d_.z)));
@@ -81,7 +83,8 @@ else if (vRest.y > HC.y - 0.62) {
   float be = max(max(max(mw * bdv.x, mc * min(bdv.x, bdv.y)), max(mb * bdv.y, mj * bdv.z)), max(mk * bdv.w, sb * max(0.35, max(bdv.w, bdv.z * 0.8))));
   float bu = clamp((ph - 8.0) / 29.0, 0.0, 1.0), bc_ = BY + 1.0 * sin(3.1416 * min(1.0, bu * 1.1)) - 4.0 * max(0.0, bu - 0.7), bw = mix(1.75, 0.75, bu), mbr = smoothstep(bw + 0.5, bw - 0.5, abs(th + (n_ - 0.5) * 1.4 - bc_)) * smoothstep(6.5, 9.0, ph) * smoothstep(38.0, 34.0, ph);
   diffuseColor.rgb = mix(diffuseColor.rgb, bCol * (0.75 + 0.5 * n_), max(be * (0.82 + 0.3 * n_), mbr * 0.85)); diffuseColor.rgb = mix(diffuseColor.rgb, hCol * (0.7 + 0.6 * n_), mh * (0.86 + 0.2 * n_)); rgh_ = mix(rgh_, 0.92, max(be, mh));
-}`).replace("#include <roughnessmap_fragment>", "float roughnessFactor = rgh_;").replace("#include <emissivemap_fragment>", RIM("0.5"));
+  gBmp *= 1.0 - 0.9 * max(be, mh); gDrp *= 1.0 - max(be, mh);
+}`).replace("#include <roughnessmap_fragment>", "float roughnessFactor = rgh_;").replace("#include <normal_fragment_maps>", SKIN_NORMAL).replace("#include <lights_physical_pars_fragment>", SKIN_LIGHTS).replace("#include <emissivemap_fragment>", RIM("0.5"));
   };
   m.customProgramCacheKey = () => "ath2-cialo"; return m;
 }
@@ -152,11 +155,12 @@ function player(o) {
   }
   root.updateMatrixWorld(true);
   const skel = new Skeleton(A.bones.map((n) => bn[n])), I4 = new Matrix4(), C = (h) => new Color(h);
-  const tone = (c) => { const l = lum(c); return l > 0.42 ? c.lerp(C("#d9a47e"), Math.min(0.7, (l - 0.42) * 2.33)) : c; }; // zdjęcia są mocno doświetlone: bardzo jasna skóra bez wybielania
+  const tone = (c) => { const l = lum(c); return l > 0.42 ? c.lerp(C("#d8a785"), Math.min(0.7, (l - 0.42) * 2.33)) : c; }; // zdjęcia są mocno doświetlone: bardzo jasna skóra bez wybielania
   const skin = tone(C(o.skin || "#8d5a3b")), hairC = o.hair === "" ? skin.clone().multiplyScalar(0.9) : C(o.hair || "#17120e");
   const HR = hairProps(o, hairC);
   const lip = skin.clone().lerp(C("#7a2f2c"), 0.3).multiplyScalar(0.84), palm = skin.clone().lerp(C("#e6b596"), Math.max(0, 0.5 - lum(skin) * 0.55));
   const bm = bodyMat([skin, lip, hairC, C("#d9d6cf"), C("#1b120c"), C(o.sock || "#f1f1f1"), C(o.shoe || "#141414"), C(o.sole || "#e9e9e9"), C("#2a2d34"), palm], [0.46, 0.4, 0.8, 0.2, 0.1, 0.9, 0.5, 0.6, 0.85, 0.55], HR, A.face, A.hc);
+  { let h = 7; for (const ch of String(o.name || "") + (o.num || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; bm.userData.sdd.value.set(5 + (h % 97) * 0.37, 9 + ((h >> 7) % 89) * 0.41, 2 + ((h >> 14) % 83) * 0.43); }
   const add = (g, mat) => { const m = new SkinnedMesh(g, mat); m.castShadow = true; m.frustumCulled = false; root.add(m); m.bind(skel, I4); return m; };
   const dbg = window.__ath2dbg || ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
   const body = dbg === "stroj" ? new Group() : add(geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);

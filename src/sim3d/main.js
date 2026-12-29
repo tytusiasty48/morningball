@@ -656,6 +656,8 @@ export function init(box, D0, opts) {
       const cont = pl._lt != null && t > pl._lt && t - pl._lt < 0.25; pl._lt = t; faceMax = cont ? curDt * 9 : 1e9; pl0 = pl; lastT = t; // ciągłe odtwarzanie: obrót z limitem
       setNum(p.j || "", p.n, p.id); setDef(p.dd); setExtra(p); setRole(p, pl);
       if (pl.solo) F.dp.root.visible = false;
+      const swt = Math.min(1, 0.45 + 0.55 * ((Math.min(p.q || 1, 5) - 1) * 12 + 12 - Math.min(720, p.s || 0) / 60) / 40); // pot (umownie): więcej z każdą minutą meczu
+      for (const f of figList()) { const u = f.mats && f.mats.body && f.mats.body.userData && f.mats.body.userData.swt; if (u) u.value = swt; }
       for (const f of figList()) if (f.hand) H.reset(f); // dłonie od pozycji neutralnej (ustawia je dlonie() na końcu)
       const S_ = simSec(pl), sgW = pl.left ? -1 : 1, wq = (q) => q && {x: fx(pl, q.x), z: fz(pl, q.z)};
       const cW = (c) => c && {s: c.s, x: sgW * c.x, z: sgW * c.z};
