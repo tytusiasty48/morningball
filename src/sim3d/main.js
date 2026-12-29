@@ -709,8 +709,9 @@ export function init(box, D0, opts) {
       const fin = (pl.p.f === "d" || pl.p.f === "l") && !pl.heave ? P.sm((t - (pl.tR - 0.8)) / 0.4) * (1 - P.sm((t - (pl.ev.make + 0.6)) / 0.5)) : 0;
       if (fin > 0) {
         const top = new Vector3(fx(pl, P.RX), pl.p.f === "d" ? 12 : 10.8, fz(pl, P.RZ));
-        F.y += (pl.p.f === "d" ? 2.4 : 1.4) * fin; F.x += (top.x - F.x) * 0.15 * fin; F.z += (top.z - F.z) * 0.15 * fin;
-        if (fin > 0.2) need = [...need, top];
+        const c3x = (pts[0].x + pts[2].x + top.x) / 3, c3z = (pts[0].z + pts[2].z + top.z) / 3; // piłka, strzelec, obręcz
+        F.y += (pl.p.f === "d" ? 2.4 : 1.4) * fin; F.x += (c3x - F.x) * 0.45 * fin; F.z += (c3z - F.z) * 0.45 * fin;
+        if (fin > 0.2) need = [...need.filter((q) => q !== pts[1] || fin < 0.5), top]; // przy wykończeniu podający już nie musi być w kadrze
       }
       const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
       const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);

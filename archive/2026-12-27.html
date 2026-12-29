@@ -1057,7 +1057,7 @@ var m=B.querySelector(".rl3"),w=m.querySelector(".s3w"),D,FL;
 try{D=JSON.parse(B.getAttribute("data-j"));FL=JSON.parse(B.getAttribute("data-floors"))}catch(e){return}
 var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&c.getContext("webgl2"))}catch(e){}
 if(!ok||FL.some(function(u){return !u}))return;
-var base=/\/(archive|lab)\/[^\/]*$/.test(location.pathname)?"../":"",V="1dcc98e919",L=null;
+var base=/\/(archive|lab)\/[^\/]*$/.test(location.pathname)?"../":"",V="24e25ea313",L=null;
 function lib(){if(window.MB3D)return Promise.resolve(window.MB3D);
  if(!L)L=new Promise(function(res,rej){var s=document.createElement("script");s.src=base+"vendor/mb3d.js?v="+V;s.async=true;
   s.onload=function(){window.MB3D?res(window.MB3D):rej(new Error("brak MB3D"))};s.onerror=function(){L=null;rej(new Error("mb3d.js"))};document.head.appendChild(s)});
