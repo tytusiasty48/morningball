@@ -796,6 +796,10 @@ export function init(box, D0, opts) {
         if (u0 < 1) ball.position.lerpVectors(handBall(FIG[sg.p.w] || fpa, v3), ball.position, u0);
       } else if ((sg.k === "air" || sg.k === "line") && sg.a >= pl.tR - 0.01 && t - pl.tR < 0.3 && !(dunk && pl.dkT)) { // lay-up: od dłoni do toru z planu
         ball.position.lerpVectors(handBall(fsc, v3), ball.position, dunk ? P.sm((t - (pl.tR + 0.03)) / 0.09) : P.sm((t - pl.tR) / 0.28));
+        if (!dunk) { // piłka z dłoni mija obręcz z zewnątrz (nie wchodzi w pierścień z boku)
+          const rx = ball.position.x - fx(pl, P.RX), rz = ball.position.z - fz(pl, P.RZ), h = Math.hypot(rx, rz) || 1e-3, dh = h - 0.75, dy = ball.position.y - 10, dd = Math.hypot(dh, dy);
+          if (dd < 0.43 && dd > 1e-3) { const g = 0.43 / dd, h2 = (0.75 + dh * g) / h; ball.position.set(ball.position.x + rx * (h2 - 1), 10 + dy * g, ball.position.z + rz * (h2 - 1)); }
+        }
       }
       if (dunk && pl.dkT) { // wsad (29.12): w locie dłonie wynoszą piłkę nad przednią część obręczy, potem razem z nią w dół przez obręcz;
         // ciało w powietrzu przesuwa się za dłońmi (stopy nie dotykają parkietu, więc nic się nie ślizga); przy alley-oopie ręce czekają na podanie
