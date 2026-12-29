@@ -41,6 +41,10 @@ gr = np.arange(60) + .5; pz_ = 1 - 2 * gr / 60; az_ = np.pi * (1 + 5 ** .5) * gr
 for a_ in range(len(hf)):
     o_ = Vector(ctr[a_] + fn[a_] * .002); op[a_] = sum(1 for b_ in np.where(dd_[a_] > .05)[0] if bvh.ray_cast(o_, dv[b_], 3.0)[0] is None)
 inside = np.zeros(len(TB), bool); inside[hf[op < 2]] = True; print("ściany wewnątrz głowy", int(inside.sum()))
+# resztki gardła wystające pod brodą: po usunięciu wnętrza zostają jako małe wyspy ścian odcięte od skóry
+from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+kp = np.where(~inside)[0]; te = TB[kp]; ed = np.vstack([te[:, [0, 1]], te[:, [1, 2]]]); lab = connected_components(coo_matrix((np.ones(len(ed)), (ed[:, 0], ed[:, 1])), shape=(len(P), len(P))), directed=False)[1][te[:, 0]]
+cn = np.bincount(lab, minlength=lab.max() + 1); isl = kp[(cn[lab] < 40) & np.isin(kp, hf)]; inside[isl] = True; print("wyspy ścian w głowie", len(isl), "z", sorted(set(cn[lab[np.isin(kp, isl)]].tolist())))
 Tv = TB[~hid[TB].all(1) & ~isf[TB].all(1) & ~inside]
 def skin_off(k, inside): # punkty ciała: pod strojem lekko do środka, skarpeta grubsza od skóry
     Q = P3[k].copy(); Q[sock] += N3[k][sock] * .012
@@ -121,8 +125,10 @@ for s, h in M["hand"].items(): # punkt styku: skóra wnętrza dłoni
     hb = trimesh.Trimesh(P, TB, process=False); l, _, _ = hb.ray.intersects_location([h["pc"] + h["n"] * .5], [-h["n"]], multiple_hits=False); hands[s]["pc"] = np.round(M["jr"]["hd" + s].T @ (l[0] - M["jp"]["hd" + s]), 4).tolist()
 out = dict(bones=BONES, par=PAR, jp={b: np.round(v, 5).tolist() for b, v in M["jp"].items()}, jq={b: np.round(quat(v), 6).tolist() for b, v in M["jr"].items()}, hands=hands, face=FACE, headR=np.round(R, 4).tolist(), hc=hc.tolist(), cut=dict(j={k: bdr(gar[1][0], k) for k in "fb"}, s={k: bdr(gar[1][1], k) for k in "fb"}), parts=[])
 raw = b""; tot = 0
+def w255(w): # wagi w bajtach o sumie dokładnie 255: brakująca jedynka ściągała wierzchołek o ~0,02 stopy w stronę podłogi (kolce, postrzępione brzegi)
+    q = np.round(w * 255).astype(int); k = q.argmax(1); q[np.arange(len(q)), k] += 255 - q.sum(1); return q.astype("u1")
 for p in parts:
-    e = dict(name=p["name"], nv=len(p["v"][1]), nt=len(p["t"]), v=b64(q16(p["v"][1])), n=b64(q8(p["n"][1])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(np.round(p["sw"] * 255).astype("u1")), z=b64(p["z"].astype("u1")))
+    e = dict(name=p["name"], nv=len(p["v"][1]), nt=len(p["t"]), v=b64(q16(p["v"][1])), n=b64(q8(p["n"][1])), t=b64(p["t"].astype("<u2")), si=b64(p["si"].astype("u1")), sw=b64(w255(p["sw"])), z=b64(p["z"].astype("u1")))
     if p["name"] != "buty":
         for k, c in ((0, "a"), (2, "b")): e["v" + c] = b64(q16(p["v"][k] - p["v"][1])); e["n" + c] = b64(q8((p["n"][k] - p["n"][1]) / 2))
     if p["uv"] is not None: e["uv"] = b64(np.round(np.clip(p["uv"], 0, 1) * 65535).astype("<u2"))

@@ -152,7 +152,8 @@ function player(o) {
   }
   root.updateMatrixWorld(true);
   const skel = new Skeleton(A.bones.map((n) => bn[n])), I4 = new Matrix4(), C = (h) => new Color(h);
-  const skin = C(o.skin || "#8d5a3b"), hairC = o.hair === "" ? skin.clone().multiplyScalar(0.9) : C(o.hair || "#17120e");
+  const tone = (c) => { const l = lum(c); return l > 0.42 ? c.lerp(C("#d9a47e"), Math.min(0.7, (l - 0.42) * 2.33)) : c; }; // zdjęcia są mocno doświetlone: bardzo jasna skóra bez wybielania
+  const skin = tone(C(o.skin || "#8d5a3b")), hairC = o.hair === "" ? skin.clone().multiplyScalar(0.9) : C(o.hair || "#17120e");
   const HR = hairProps(o, hairC);
   const lip = skin.clone().lerp(C("#7a2f2c"), 0.3).multiplyScalar(0.84), palm = skin.clone().lerp(C("#e6b596"), Math.max(0, 0.5 - lum(skin) * 0.55));
   const bm = bodyMat([skin, lip, hairC, C("#d9d6cf"), C("#1b120c"), C(o.sock || "#f1f1f1"), C(o.shoe || "#141414"), C(o.sole || "#e9e9e9"), C("#2a2d34"), palm], [0.46, 0.4, 0.8, 0.2, 0.1, 0.9, 0.5, 0.6, 0.85, 0.55], HR, A.face, A.hc);
@@ -180,12 +181,19 @@ function player(o) {
 /* — głowa: oczy, objętość włosów i gęstego zarostu (jedna siatka na kości głowy); linię włosów, cień zarostu i brwi maluje bodyMat.
    Twarz neutralna, wspólna dla wszystkich; z oficjalnego zdjęcia pochodzą tylko liczby o sylwetce włosów i zaroście (people.py) — */
 const D2R = Math.PI / 180, FW = 0.58, ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/* zarost ze stref na zdjęciu [wąsy, podbródek, żuchwa, policzki] uporządkowany jak u ludzi: broda na żuchwie idzie razem z podbródkiem i wąsami;
+   ciemna żuchwa przy gołym podbródku to zwykle cień na zdjęciu, więc zostaje najwyżej lekki zarost */
+function beard(bd) {
+  let [m, c, j, k] = bd || [0, 0, 0, 0];
+  if (c >= 0.1) { c = Math.max(c, 0.75 * j); m = Math.max(m, 0.45 * Math.min(c, j)); } else j = Math.min(j, 0.1 + 1.5 * c);
+  return [m, c, j, k];
+}
 function hairProps(o, hairC) { // liczby o fryzurze i zaroście → objętości, linia włosów (stopnie) i gęstości
   const hs = o.hs || "s", on = hs !== "b" && o.hair !== "" ? 1 : 0, h = o.hp || [hs === "a" ? 0.45 : hs === "c" ? 0.3 : 0.08, hs === "a" ? 0.4 : hs === "c" ? 0.2 : 0, hs === "l" ? 0.8 : 0];
   const hh = Math.min(0.5, h[0] * FW), hw = Math.min(0.3, h[1] * FW / 2), hg = (h[2] || 0) * FW, curly = hs === "c" || hs === "a" || hh > 0.14 || hw > 0.1, big = Math.min(1, hw / 0.2);
   const HL = [[0, 30], [34, 29.5], [50, 24], [58, 13 - 8 * big], [70, 11 - 14 * big], [82, 8 - 16 * big], [96, 5 - 17 * big], [112, -10 - 9 * big], [130, -20 - 6 * big], [180, -30 - 3 * big]];
   const hl = (ph) => { const a = Math.min(180, Math.abs(ph)); for (let i = 1; i < HL.length; i++) if (a <= HL[i][0]) { const u = (a - HL[i - 1][0]) / (HL[i][0] - HL[i - 1][0]); return HL[i - 1][1] + (HL[i][1] - HL[i - 1][1]) * u * u * (3 - 2 * u); } return HL[HL.length - 1][1]; };
-  const dn = (v) => 0.94 * ss(0.08, 0.42, v || 0), b = o.bd || [0, 0, 0, 0], bcol = o.hair ? new Color(o.hair) : new Color("#1d1611");
+  const dn = (v) => 0.94 * ss(0.08, 0.42, v || 0), b = beard(o.bd), bcol = o.hair ? new Color(o.hair) : new Color("#1d1611");
   return {hs, on, hh, hw, hg, curly, big, fade: big > 0.5 || hg > 0.3 ? 5 : curly ? 9 : 15, hlf: hl, hl: Array.from({length: 17}, (_, i) => hl(i * 11.25)), bd: new Vector4(dn(b[0]), dn(b[1]), dn(b[2]), dn(b[3])), raw: b, col: hairC, bcol, nz: new Vector3(...(hg > 0.3 ? [95, 0.7, 0.9] : curly ? [62, 1.5, 1.25] : [170, 0.7, 0.7]))};
 }
 function hs3(x, y, z) { let a = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return a - Math.floor(a); }
@@ -235,7 +243,7 @@ function headMesh(o, A, HR) {
     if (HR.hs === "t") { const c = [hc[0], hc[1] + 0.30, hc[2] - 0.42]; grid(8, 14, (i, j) => { const a = i / 8 * Math.PI, b = j / 14 * Math.PI * 2; return [[c[0] + 0.12 * Math.sin(a) * Math.sin(b), c[1] + 0.12 * Math.cos(a), c[2] + 0.12 * Math.sin(a) * Math.cos(b)], hair, 1, 1]; }); }
   }
   // gęsty zarost: wypukłość o kształcie strefy malowanej na skórze (brzegi schodzą w skórę)
-  const gb = HR.bd, G = (v) => ss(0.5, 1, v); if (Math.max(gb.y, gb.z, gb.w) > 0.55) {
+  const gb = HR.bd, G = (v) => ss(0.7, 1, v); if (Math.max(gb.y, gb.z, gb.w) > 0.78) { // rzadszy zarost jest tylko malowany
     const LT = Q.lipT, LB = Q.lipB, LP = Q.lipP, th3 = 0.012 + 0.022 * Math.max(0, Math.max(...HR.raw) - 0.35);
     const mask = (t, p) => { p = Math.abs(p); const jw = p < 48 ? -53 - 2 * p / 48 : -55 + 23 * ss(50, 92, p), ct = LB - 3 + 5 * ss(LP - 1, LP + 6, p), jt = jw + 9 + 7 * ss(20, 80, p), cl = -29 + 29 * ss(30, 84, p);
       const mb = ss(jw - 9, jw - 2, t) * (1 - ss(ct - 4, ct, t)) * (1 - ss(LP + 7, LP + 13, p)), mj = ss(jw - 7, jw - 1, t) * (1 - ss(jt - 4, jt + 1, t)) * ss(LP + 3, LP + 10, p) * (1 - ss(82, 90, p)), mk = ss(jw + 1, jw + 7, t) * (1 - ss(cl - 6, cl, t)) * ss(30, 42, p) * (1 - ss(82, 90, p));

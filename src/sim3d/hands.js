@@ -41,6 +41,14 @@ function angles(h, qe, nd, prev) {
   q3.setFromAxisAngle(Y, al); n1.copy(h.n0).applyQuaternion(q3);
   return [al, clamp(Math.atan2(-yy, c1.dot(n1)), -1.25, 1.35)];
 }
+/* ręka nie przechodzi przez tułów: tułów to walec o przekroju elipsy w układzie kręgosłupa (wymiary z modelu, z zapasem na strój i grubość ręki);
+   zwraca, jak głęboko punkt w nim siedzi (0: poza) */
+const inv = new Quaternion(), SP = new Vector3(), loc = new Vector3(), pt = new Vector3(), ow = new Vector3(), pr = new Vector3();
+const ell = (y, k) => { const c = sm((y - 0.5) / 0.9); return [0.74 + 0.1 * c + 0.05 * k, 0.62 + 0.06 * c + 0.04 * k]; };
+function hit(p, s, k) {
+  loc.subVectors(p, SP).applyQuaternion(inv).multiplyScalar(1 / s); if (loc.y < -0.9 || loc.y > 1.4) return 0;
+  const [a, b] = ell(loc.y, k); return Math.max(0, 1 - Math.hypot(loc.x / a, (loc.z - 0.07) / b));
+}
 /* ręka: o = {nd: kierunek wnętrza dłoni (świat), w: waga 0–1, flex: dodatkowe zgięcie, P: dłoń teraz, T: cel dłoni (świat), wt: waga celu, cont, dt} */
 export function solve(f, L, o) {
   const h = f.hand[L], s = f.root.scale.x; if (!h.n0) h.n0 = h.n.clone();
@@ -53,20 +61,33 @@ export function solve(f, L, o) {
   const wT = o.T ? o.wt : 0, wt = h.wr = o.cont ? (h.wr || 0) + clamp(wT - (h.wr || 0), -o.dt / 0.18, o.dt / 0.13) : wT, dv = h.dv || (h.dv = new Vector3());
   if (wT > 0) u.subVectors(o.T, o.P); else u.set(0, 0, 0);
   u.sub(dv); const mx = (wT > 0.5 ? 18 : 11) * o.dt, ul = u.length(); if (o.cont && ul > mx) u.multiplyScalar(mx / ul); dv.add(u);
-  if (!(wt > 0.001)) return;
   h.sh.getWorldQuaternion(qS); S.setFromMatrixPosition(h.sh.matrixWorld); E.setFromMatrixPosition(h.el.matrixWorld); W.setFromMatrixPosition(h.hd.matrixWorld); h.sp.getWorldQuaternion(qP);
-  const qSp = q3.copy(qP).invert().clone(), la = a1.subVectors(E, S).length(), lb = b1.subVectors(W, E).length();
+  inv.copy(qP).invert(); SP.setFromMatrixPosition(h.sp.matrixWorld);
+  const act = wt > 0.001, k = f.build || 0, qSp = inv.clone(), la = a1.subVectors(E, S).length(), lb = b1.subVectors(W, E).length();
   for (let it = 0; it < 2; it++) {
-    T.copy(h.pc).multiplyScalar(s).applyQuaternion(h.hd.quaternion).applyQuaternion(qE); T.negate().add(o.P).add(dv); if (wt < 1) T.lerpVectors(W, T, sm(wt)); // cel nadgarstka
+    if (act) { T.copy(h.pc).multiplyScalar(s).applyQuaternion(h.hd.quaternion).applyQuaternion(qE); T.negate().add(o.P).add(dv); if (wt < 1) T.lerpVectors(W, T, sm(wt)); } else T.copy(W); // cel nadgarstka
+    const hw = hit(T, s, k); if (hw > 0) { const g = 1 / Math.max(0.25, 1 - hw); loc.x *= g; loc.z = 0.07 + (loc.z - 0.07) * g; T.copy(loc).multiplyScalar(s).applyQuaternion(qP).add(SP); } // nadgarstek na zewnątrz tułowia
     u.subVectors(T, S); let d = u.length(); u.multiplyScalar(1 / Math.max(1e-6, d)); d = clamp(d, Math.abs(la - lb) + 0.02, la + lb - 0.004);
     a1.subVectors(E, S); pol.copy(a1).addScaledVector(u, -a1.dot(u)); if (pol.length() < 0.03) pol.set(0, -1, 0).addScaledVector(u, u.y); pol.normalize();
     const ca = clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    if (it === 0) { // łokieć odchodzi na bok tak mało, jak trzeba, żeby przedramię ominęło tułów
+      ow.set(h.s, -0.15, -0.1).applyQuaternion(qP); ow.addScaledVector(u, -ow.dot(u)).normalize(); const fo = Math.atan2(c1.crossVectors(pol, ow).dot(u), pol.dot(ow));
+      let bl = 0, bc = 9;
+      for (let m = 0; m <= 6; m++) {
+        pr.copy(pol).applyAxisAngle(u, fo * m / 6); b1.copy(S).addScaledVector(u, la * ca).addScaledVector(pr, la * sa); W.copy(S).addScaledVector(u, d); let c = hit(pt.lerpVectors(S, b1, 0.8), s, k) * 0.5;
+        for (const v of [0, 0.25, 0.5, 0.72]) c = Math.max(c, hit(pt.lerpVectors(b1, W, v), s, k));
+        if (c < bc - 0.01) { bc = c; bl = m / 6; } if (c < 0.04) break;
+      }
+      h.lm = o.cont ? (h.lm || 0) + clamp(bl - (h.lm || 0), -3 * o.dt, 9 * o.dt) : bl;
+      if (!act && !(hw > 0) && h.lm < 0.002) return;
+      W.setFromMatrixPosition(h.hd.matrixWorld); pol.applyAxisAngle(u, fo * h.lm);
+    }
     b1.copy(S).addScaledVector(u, la * ca).addScaledVector(pol, la * sa); // nowy łokieć
     c1.subVectors(b1, S).normalize(); a1.normalize(); q1.setFromUnitVectors(a1, c1); n1.subVectors(W, E).applyQuaternion(q1).normalize(); qS.premultiply(q1);
     c1.copy(S).addScaledVector(u, d).sub(b1).normalize(); q2.setFromUnitVectors(n1, c1); qE.premultiply(q1).premultiply(q2);
     E.copy(b1); W.copy(S).addScaledVector(u, d);
     if (w > 0 && it === 0 && !o.cont) { A = angles(h, qE, o.nd, h.al); h.al = A[0] * w; h.be = A[1] * w + (o.flex || 0); }
-    setWrist(h, h.al, h.be);
+    setWrist(h, h.al, h.be); if (!act) break;
   }
   h.sh.quaternion.copy(qSp).multiply(qS); h.el.quaternion.copy(qP.copy(qS).invert()).multiply(qE);
 }
