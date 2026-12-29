@@ -9,7 +9,7 @@ function lerp(a,b,t){return a+(b-a)*t}function cl(t){return t<0?0:(t>1?1:t)}func
 function inC(p){return V(Math.max(49,Math.min(92.6,p.x)),Math.max(1.6,Math.min(48.4,p.z)))}
 function inD(p){return V(Math.max(46,Math.min(93.2,p.x)),Math.max(1,Math.min(49,p.z)))}
 function W(ex,ey){return V(RX-ey,ex)}
-function ease(e,u){return e==="l"?u:(e==="i"?u*u:(e==="o"?1-(1-u)*(1-u):sm(u)))}
+function ease(e,u){return e==="l"?u:(e==="i"?u*u:(e==="o"?1-(1-u)*(1-u):(e==="r"?(u<0.3?u*u/0.6:u-0.15)/0.85:sm(u))))} /* r (29.12): rozpędzenie przez 30% czasu, potem stała prędkość (1,18 średniej; „i” dawało na końcu 2× średnią, czyli ponad 40 stóp/s) */
 function Tr(p){this.k=[{t:0,p:p}]}
 Tr.prototype.to=function(t,p,e){this.k.push({t:t,p:p,e:e||"io"});return this};
 Tr.prototype.at=function(t){var k=this.k;if(t<=k[0].t)return k[0].p;for(var i=1;i<k.length;i++){if(t<=k[i].t){var a=k[i-1],b=k[i],u=ease(b.e,(t-a.t)/((b.t-a.t)||1));return V(lerp(a.p.x,b.p.x,u),lerp(a.p.z,b.p.z,u))}}return k[k.length-1].p};
@@ -31,8 +31,8 @@ function plan(p,i,side){
  else if(m==="pull"){C=inC(add(S,add(mul(u,6),mul(pp,3*sg))));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",S,0.42],["h",S,0.1]]}
  else if(m==="step"){C=inC(add(S,mul(u,1.0)));var C2=inC(sub(S,mul(u,1.6)));sS=inC(add(C,mul(pp,6*sg)));pre=inC(add(sS,mul(nrm(sub(R,sS)),3)));post=[["d",C2,0.3],["h",S,0.24]]} /* step-back: kozioł w stronę kosza, odskok 1,6 stopy do miejsca rzutu z ESPN */
  else if(m==="drive"||m==="float"){C=dS<14?inC(add(R,mul(u,21))):inC(add(S,mul(u,9)));sS=inC(add(C,add(mul(pp,6*sg),mul(u,2))));post=[["d",F,Math.max(0.42,len(sub(C,F))/20)]]}
- else if(m==="cut"){sS=inC(add(R,mul(rot(u,sg*1.25),17)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),-sg*1.3),2.6)));C=inC(add(R,mul(nrm(sub(sS,R)),7.5)));post=[["h",F,0.24]]}
- else if(m==="roll"){sS=inC(add(R,add(mul(u,18),mul(pp,3*sg))));C=inC(add(R,mul(nrm(sub(sS,R)),8)));post=[["h",F,0.27]]}
+ else if(m==="cut"){sS=inC(add(R,mul(rot(u,sg*1.25),17)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),-sg*1.3),2.6)));C=inC(add(R,mul(nrm(sub(sS,R)),7.5)));post=[["h",F,Math.max(0.24,len(sub(C,F))/17)]]}
+ else if(m==="roll"){sS=inC(add(R,add(mul(u,18),mul(pp,3*sg))));C=inC(add(R,mul(nrm(sub(sS,R)),8)));post=[["h",F,Math.max(0.27,len(sub(C,F))/17)]]} /* 29.12: kroki po złapaniu w tempie biegu (było do 28 stóp/s) */
  else if(m==="oop"){sS=inC(add(R,mul(rot(u,sg*1.0),18)));pre=inC(add(sS,mul(rot(nrm(sub(R,sS)),sg*1.4),2.5)));F=add(R,mul(nrm(sub(sS,R)),2.3));C=F}
  else if(m==="run"){sS=inC(add(S,mul(u,21)));C=(f==="j")?S:inC(add(F,mul(u,6.5)));if(C!==S)post=[["h",F,f==="d"?Math.max(0.3,len(sub(C,F))/15):0.24]]}
  else{C=S;sS=inC(add(S,add(mul(pp,3.5*sg),mul(u,-1))));pre=inC(add(S,mul(pp,-1.2*sg)));
@@ -49,7 +49,7 @@ function plan(p,i,side){
  var R_=rng(hsh("mb"+i+":"+(p.q||0)+":"+(p.c||"")+":"+p.x+":"+p.y));
  var vD=11+6*R_(),vR=(m==="run"||m==="oop")?16.5+1.5*R_():11.5+5*R_(),hesi=R_()<0.45,openK=R_(),sx=R_()<0.5?1:-1,burst=R_()<0.5;
  var pd=len(sub(DP,C)),pass=lob?Math.min(0.85,0.55+pd/100):Math.max(0.3,Math.min(0.62,0.2+pd/75));
- var fly=lob&&f==="d"?4.6:0,drive=Math.max(0.6,len(sub(sP,DP))/vD),dist=len(sub(sS,pre||C))+(pre?len(sub(pre,C)):0),run=Math.max(0.75,(dist-fly)/vR+(fly?0.38:0));
+ var fly=lob&&f==="d"?4.6:0,drive=Math.max(0.6,1.35*len(sub(sP,DP))/vD), /* 29.12: wjazd „io” ma szczyt 1,5× średniej, więc dłużej: najwyżej ok. 1,1× vD */dist=len(sub(sS,pre||C))+(pre?len(sub(pre,C)):0),run=Math.max(0.75,(dist-fly)/vR+(fly?0.38:0));
  var hz=hesi&&drive>0.75?0.16:0;
  var tC=Math.max(t0+drive+hz+pass,0.08+run),tP=tC-pass,tD=tP-drive-hz,tS=tC-run;
  /* otwarcie (28.12): nikt nie stoi w miejscu. Podający od pierwszej chwili sprawdza obrońcę: kozioł w bok i powrót na linię
@@ -70,11 +70,11 @@ function plan(p,i,side){
  else if(oS>0.3){var rr=prp(nrm(sub(R,sS))),fd=nrm(sub(first,sS)),dp_=rr.x*fd.x+rr.z*fd.z,ss=Math.abs(dp_)>0.2?(dp_>0?1:-1):sx;
   SC=new Tr(inC(add(sS,mul(rr,ss*Math.min(3.6,2.4*oS)))));SC.k[0].t=-0.25;SC.to(tS,sS,"io")}
  else{SC=new Tr(sS);SC.k[0].t=-0.25;SC.to(tS,sS)}
- var cutE=burst?"i":"io";
+ var cutE=burst?"r":"io";
  if(fly){var Tk=add(C,mul(nrm(sub(pre||sS,C)),fly)); /* alley-oop wsadem: wybicie ok. 5 stóp przed obręczą, lot do niej 0,38 s, nie z pełnego sprintu */
   if(pre)SC.to(tS+(run-0.38)*len(sub(sS,pre))/Math.max(0.1,dist-fly),pre,"io");SC.to(tC-0.38,Tk,"l").to(tC,C,"o")}
- else if(pre){var t1=tS+run*len(sub(sS,pre))/Math.max(0.1,dist);SC.to(t1,pre,"io").to(tC,C,(m==="cut"||m==="oop")?(m==="oop"?"i":cutE):"io")}
- else SC.to(tC,C,m==="run"||m==="oop"?"i":(m==="cut"||m==="roll")?cutE:"io");
+ else if(pre){var t1=tS+run*len(sub(sS,pre))/Math.max(0.1,dist);SC.to(t1,pre,"io").to(tC,C,(m==="cut"||m==="oop")?(m==="oop"?"r":cutE):"io")}
+ else SC.to(tC,C,m==="run"?"l":(m==="oop"?"r":(m==="cut"||m==="roll")?cutE:"io"));
  var J=[],JD=[],B=[],ev={},t=tC;
  B.push({a:-0.3,b:tP,k:"drib",w:"P"});
  var dkT=f==="d"&&lob?dtop(nrm(sub(C,R))):null,cp=lob?(dkT||[C.x,10.7,C.z]):{w:"S",t:tC};

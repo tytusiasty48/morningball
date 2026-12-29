@@ -73,6 +73,22 @@ export function spread(pts, fixed, d) {
   return q;
 }
 
+/* objazd: gdy tor tr w czasie [t0, t1] zbliża się do drugiego zawodnika na mniej niż minD, dodaje punkt pośredni z boku */
+function detour(tr, other, t0, t1, minD) {
+  for (let it = 0; it < 4; it++) {
+    let tc = null, dm = 1e9;
+    for (let t = t0; t <= t1; t += 0.04) { const d = len(sub(tr.at(t), other.at(t))); if (d < dm) { dm = d; tc = t; } }
+    if (tc == null || dm >= minD || tc <= tr.k[0].t + 0.05) return;
+    const a = tr.at(tc - 0.05), b = tr.at(tc + 0.05), v = sub(b, a), o = other.at(tc), q = tr.at(tc);
+    let n = len(v) > 1e-3 ? prp(nrm(v)) : nrm(sub(q, o)); if ((q.x - o.x) * n.x + (q.z - o.z) * n.z < 0) n = mul(n, -1);
+    const pt = inF(add(q, mul(n, minD - dm + 0.4)));
+    let i = tr.k.findIndex((k) => k.t > tc); if (i < 1) return;
+    if (Math.abs(tr.k[i - 1].t - tc) < 0.08 || Math.abs(tr.k[i].t - tc) < 0.08) return;
+    // 29.12: prędkość ciągła na punkcie omijania (wcześniej odcinek po nim zaczynał się od zera i trzeba było nadrabiać do 29 stóp/s)
+    const e0 = tr.k[i].e || "io", es = e0 === "r" ? ["r", "l"] : e0 === "io" ? ["i", "o"] : e0 === "i" ? ["i", "l"] : e0 === "o" ? ["l", "o"] : ["l", "l"];
+    tr.k.splice(i, 0, {t: tc, p: pt, e: es[0]}); tr.k[i + 1].e = es[1];
+  }
+}
 export function plan2(p, i, side) {
   const R = V(RX, RZ), LR = V(LX, RZ), S = W(p.x, p.y), dS = len(sub(S, R)), left = p.q >= 3, cz = left ? -1 : 1;
   const R_ = rng(hsh("mb2:" + i + ":" + (p.q || 0) + ":" + p.s + ":" + p.x + ":" + p.y + ":" + (p.id || "")));
@@ -87,7 +103,8 @@ export function plan2(p, i, side) {
     if (lob) { F = add(R, mul(u, 2.3)); C = F; }
     else {
       F = f === "d" ? add(R, mul(u, 6.8)) : (dS < 2.6 ? add(R, mul(u, 2.4)) : S); // wsad: wybicie ok. 7 stóp od obręczy (29.12)
-      C = inC(add(F, mul(u, 6.5))); post = [["h", F, f === "d" ? Math.max(0.3, len(sub(C, F)) / 15) : 0.24]];
+      C = inC(add(F, mul(u, f === "d" ? 6.5 : 5.5))); // lay-up (29.12): dwa kroki po zebraniu piłki z prędkości wjazdu do zera (było 6,5 stopy w 0,24 s, czyli do 50 stóp/s)
+      post = [["h", F, f === "d" ? Math.max(0.3, len(sub(C, F)) / 15) : Math.max(0.3, len(sub(C, F)) / 10)]];
     }
   } else if (m === "step") { C = inC(add(S, mul(ub, 1.0))); post = [["d", inC(sub(S, mul(ub, 1.6))), 0.3], ["h", S, 0.24]]; }
   else if (m === "turn") { C = S; post = [["h", S, 0.32], ["h", S, 0.22]]; }
@@ -110,7 +127,7 @@ export function plan2(p, i, side) {
       pd = len(sub(C, DP));
       tP = 0.2; tC = tP + Math.max(0.35, Math.min(0.62, pd / 45)); tH = -0.25; pHold = true;
       PA = new Tr(inF(add(DP, V(-1.5, sz * 0.8)))); PA.k[0].t = -0.25; PA.to(tP, DP, "io").to(tP + 0.6, inF(add(DP, V(2, 0))), "o");
-      SC = new Tr(inF(add(C, V(-7, sz * 3)))); SC.k[0].t = -0.25; SC.to(tC, C, "i");
+      SC = new Tr(inF(add(C, V(-7, sz * 3)))); SC.k[0].t = -0.25; SC.to(tC, C, "r");
       B.push({a: -0.3, b: tP, k: "hold", w: "P"});
       B.push({a: tP, b: tC, k: "air", p: {w: "P", t: tP}, q: {w: "S", t: tC}, h: 5.2, pass: 1});
     } else {
@@ -132,7 +149,7 @@ export function plan2(p, i, side) {
     else {
       const jab = add(SC.at(t), mul(prp(nrm(sub(R, I0))), sg * 1.6)); // ostatnia zmiana kierunku przed atakiem
       SC.to(t + 0.22, jab, "io");
-      tC = t + 0.22 + Math.max(0.3, len(sub(C, jab)) / (rimF ? vD * 0.95 : 15)); SC.to(tC, C, rimF ? "i" : "io");
+      tC = t + 0.22 + Math.max(0.3, len(sub(C, jab)) / (rimF ? vD * 0.95 : 15)); SC.to(tC, C, rimF ? "r" : "io");
     }
     tP = tC; tH = -0.25; PA = SC;
     B.push({a: -0.3, b: tC, k: "drib", w: "S"});
@@ -165,7 +182,7 @@ export function plan2(p, i, side) {
     const stealTr = () => { // tor przechwytującego: krycie, wybicie piłki (albo wejście w linię podania), zebranie jej w Gc
       if (ic) {
         const Gd = inF(add(G, add(mul(off, 4.2 * (R_() < 0.5 ? 1 : -1)), mul(lane, 1.2))));
-        const tr = new Tr(Gd); tr.k[0].t = tA - 0.1; tr.to(tSt - 0.42, inF(add(Gd, mul(lane, -0.6))), "io").to(tSt, G, "i").to(tG, Gc, "o");
+        const tr = new Tr(Gd); tr.k[0].t = tA - 0.1; tr.to(tSt - 0.42, inF(add(Gd, mul(lane, -0.6))), "io").to(tSt, G, "r").to(tG, Gc, "o");
         return tr;
       }
       const tr = new Tr(guard(tA)); tr.k[0].t = tA - 0.1;
@@ -193,22 +210,30 @@ export function plan2(p, i, side) {
       const sStart = H0 === "S" ? Gc : Spre, sGo = H0 === "S" ? tThrow + 0.12 : react;
       const Ln = inF(V(Math.max(sStart.x + 6, C.x - (lob ? 20 : 16)), RZ + sL * (lob ? 13 : 15)));
       const fly = lob && f === "d" ? 4.6 : 0, tFly = fly ? 0.38 : 0; // alley-oop wsadem: wybicie ok. 5 stóp przed obręczą, lot 0,38 s
-      const L1 = len(sub(Ln, sStart)), L2 = len(sub(C, Ln)), runT = (L1 + L2 - fly) / vR + tFly;
-      let drive = len(sub(DP, hP)) / vDt;
+      const L1 = len(sub(Ln, sStart)), L2 = len(sub(C, Ln)), runT = (L1 / 0.85 + L2 - fly) / vR + tFly; // rozpędzenie (r) do skrzydła, potem stałe tempo
+      let drive = len(sub(DP, hP)) / (0.85 * vDt); // 29.12: rozpędzenie, potem stałe tempo (wcześniej start od razu z pełną prędkością)
       if (sGo + runT > tH + drive + pass) drive = Math.min(len(sub(DP, hP)) / 9, sGo + runT - pass - tH); // podający zwalnia, czeka na biegnącego
-      tP = tH + drive; tC = tP + pass;
+      // 29.12: biegnący najwyżej ~21 stóp/s (wcześniej do 29); gdy podający i tak byłby za wcześnie, zwalnia i czeka z piłką na szczycie
+      const hold = Math.max(0, sGo + tFly + (L1 / 0.85 + L2 - fly) / 21 - pass - tH - drive);
+      let ap = null; // dojście z zatrzymaniem: [chwila końca stałego tempa, punkt, chwila zatrzymania na DP]
+      if (hold > 0.05) { const dd = len(sub(DP, hP)), vP = dd / (0.85 * Math.max(0.2, drive)), sd = Math.min(4, dd * 0.5), tA1 = tH + (dd - sd) / (0.85 * vP);
+        ap = [tA1, add(hP, mul(nrm(sub(DP, hP)), dd - sd)), tA1 + 2 * sd / vP]; }
+      tP = Math.max(tH + drive + hold, ap ? ap[2] + 0.1 : -1e9); tC = tP + pass;
       const rS = Math.max(sGo, tC - runT); // start biegu: gdy jest czas, później i pełnym sprintem
       const pre0 = H0 === "S" ? null : Spre;
       SC = H0 === "S" ? stealTr() : new Tr(pre0);
       if (H0 !== "S") { SC.k[0].t = tA - 0.1; SC.to(rS, Spre, "io"); }
       else SC.to(Math.max(tG + 0.1, rS), Gc, "l");
-      const t1 = rS + (tC - tFly - rS) * L1 / Math.max(0.1, L1 + L2 - fly);
-      if (fly) SC.to(t1, Ln, "i").to(tC - tFly, add(C, mul(nrm(sub(Ln, C)), fly)), "l").to(tC, C, "o");
-      else SC.to(t1, Ln, "i").to(tC, C, lob ? "i" : "l");
+      const vC = (L1 / 0.85 + L2 - fly) / Math.max(0.2, tC - tFly - rS), t1 = rS + L1 / (0.85 * vC); // ta sama prędkość na końcu rozpędu i dalej
+      if (fly) SC.to(t1, Ln, "r").to(tC - tFly, add(C, mul(nrm(sub(Ln, C)), fly)), "l").to(tC, C, "o");
+      else SC.to(t1, Ln, "r").to(tC, C, "l");
       // podający
       if (H0 === "P") PA = stealTr();
       else { PA = new Tr(Ppre); PA.k[0].t = tA - 0.1; PA.to(react, Ppre, "io").to(tH, hP, "io"); }
-      PA.to(tP, DP, "l").to(tP + 0.6, inC(add(DP, mul(nrm(sub(DP, hP)), 1.6))), "o");
+      if (ap) PA.to(ap[0], ap[1], "r").to(ap[2], DP, "o").to(tP, inC(add(DP, mul(nrm(sub(DP, hP)), Math.min(2, (tP - ap[2]) * 1.2)))), "io"); // zwolnienie, kozioł w miejscu
+      else PA.to(tP, DP, "r");
+      PA.to(tP + 0.6, inC(add(PA.k[PA.k.length - 1].p, mul(nrm(sub(DP, hP)), 1.6))), "o");
+      detour(SC, PA, SC.k[0].t + 0.1, tC - 0.3, 3.4); // 29.12: biegnący skrzydłem omija podającego (wcześniej potrafili przez siebie przebiec przy wyprowadzeniu)
       tS = rS;
     } else { // sam wyprowadza piłkę i kończy (bez podania przed rzutem)
       SC = H0 === "S" ? stealTr() : new Tr(Spre);

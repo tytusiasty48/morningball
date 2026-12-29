@@ -158,7 +158,7 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
              "telebimie), hala, miejsce straty przy przechwycie, wzrost zawodników i dziesięciu zawodników na parkiecie (piątki ze zmian w zapisie "
              "meczu). Kolor skóry i włosów, objętość i długość fryzury oraz zarost (wąsy, broda, żuchwa, policzki) odczytane automatycznie z sylwetki "
              "na oficjalnym zdjęciu ESPN i pokazane w uproszczeniu (samego zdjęcia nie pokazujemy ani nie zapisujemy; możliwe pomyłki). Umowne: twarze, kolor butów, "
-             "miejsce zbiórki przed szybkim atakiem, tory i tempo biegu, kozioł i zwody przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie, ławki, "
+             "miejsce zbiórki przed szybkim atakiem, tory i tempo biegu, kozioł (także którą ręką), zwody i kontakt z obrońcą przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie, ławki, "
              "kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach "
              "drużyn, bez dokładnych wzorów; parkiety to nasze własne wzory hal gospodarzy. Ruchy (kozioł, crossover, bieg, podanie, rzut, "
              "lay-up, wsad, krok obronny) to nagrania motion capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; "

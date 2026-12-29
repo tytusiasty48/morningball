@@ -30,6 +30,25 @@ export function sample(clip, t, out) {
   out.p.set(p[i0 * 3] + (p[i1 * 3] - p[i0 * 3]) * w, p[i0 * 3 + 1] + (p[i1 * 3 + 1] - p[i0 * 3 + 1]) * w, p[i0 * 3 + 2] + (p[i1 * 3 + 2] - p[i0 * 3 + 2]) * w);
   return out;
 }
+/* 29.12: lustro lewa↔prawa (płaszczyzna strzałkowa): kości L↔P, obrót (x, −y, −z, w), miednica −x. Kozioł lewą ręką, krok w lewo. */
+const MIR = [0, 1, 2, 3, 6, 7, 4, 5, 11, 12, 13, 8, 9, 10], tmpM = {q: Array.from({length: NB}, () => new Quaternion()), p: new Vector3()};
+export function mirror(pz) { // w miejscu
+  for (let i = 0; i < NB; i++) tmpM.q[i].copy(pz.q[i]); tmpM.p.copy(pz.p);
+  for (let i = 0; i < NB; i++) { const s = tmpM.q[MIR[i]]; pz.q[i].set(s.x, -s.y, -s.z, s.w); }
+  pz.p.set(-tmpM.p.x, tmpM.p.y, tmpM.p.z); return pz;
+}
+export function copyPose(dst, src) { for (let i = 0; i < NB; i++) dst.q[i].copy(src.q[i]); dst.p.copy(src.p); return dst; }
+/* średnia poza klipu: zmniejszenie wychyleń względem niej = krótszy krok, mniejszy zamach rąk (trucht zamiast zwolnionego sprintu) */
+for (const c of Object.values(CLIPS)) {
+  const m = {q: Array.from({length: NB}, () => new Quaternion(0, 0, 0, 0)), p: new Vector3()};
+  for (let f = 0; f < c.n; f++) for (let b = 0; b < NB; b++) {
+    qa.fromArray(c.q, (f * NB + b) * 4); const r = m.q[b], s = (f && r.x * qa.x + r.y * qa.y + r.z * qa.z + r.w * qa.w < 0) ? -1 : 1;
+    r.set(r.x + qa.x * s, r.y + qa.y * s, r.z + qa.z * s, r.w + qa.w * s);
+  }
+  for (let b = 0; b < NB; b++) m.q[b].normalize();
+  for (let f = 0; f < c.n; f++) m.p.x += c.p[f * 3] / c.n, m.p.y += c.p[f * 3 + 1] / c.n, m.p.z += c.p[f * 3 + 2] / c.n;
+  c.mean = m;
+}
 /* a ← mieszanka a i b z wagą w (dla b) */
 export function mix(a, b, w) {
   if (w <= 0) return a;
