@@ -110,7 +110,7 @@ export function makeAthlete(opts) {
   // tułów (koszulka): elipsy od bioder do podstawy szyi; dół z miednicą, góra z kręgosłupem
   // koszulka luźna jak w NBA: od barków prawie prosto w dół (mało talii), wpuszczona w spodenki
   const T = [[3.0, 0.62, 0.45], [3.3, 0.612, 0.43], [3.65, 0.588, 0.402], [4.05, 0.602, 0.406], [4.5, 0.665, 0.42], [4.85, 0.71, 0.41],
-    [5.08, 0.675, 0.37], [5.2, 0.625, 0.325], [5.29, 0.5, 0.275], [5.34, 0.34, 0.235]]; // góra szersza (30.12): koszulka dochodzi do barków
+    [5.08, 0.67, 0.37], [5.22, 0.56, 0.315], [5.3, 0.37, 0.255]];
   const Ta = (y) => { for (let i = 1; i < T.length; i++) if (y <= T[i][0]) { const u = (y - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * u; } return T[T.length - 1][1]; };
   const tw = (y) => { const k = sm(3.35, 3.85, y); return [["pelvis", 1 - k], ["spine", k]]; };
   loft(B, T.map(([y, a, b]) => ({c: new Vector3(0, y, 0.0), a, b, w: tw(y)})), 28, jer, new Vector3(1, 0, 0), new Vector3(0, 0, 1));
@@ -248,20 +248,16 @@ export function makeAthlete(opts) {
       const [ka, kb] = d < 0.3 ? [1.1, 1.0] : d < 0.95 ? [0.94, 1.1] : d < 1.25 ? [0.95, 0.95] : d < 1.7 ? [1.05, 0.9] : [1.0, 0.78];
       return {c, a: r * ka, b: r * kb, w: [["spine", kS], ["sh" + L, (1 - kS) * (1 - kE)], ["el" + L, kE * (1 - kH)], ["hd" + L, kH]]};
     });
-    /* 30.12: ręka zaczyna się przy szyi i przechodzi przez bark jedną bryłą (dotąd zaczynała się dopiero w stawie, więc uniesione ramię wyglądało na oderwane od tułowia) */
-    const P = (x, y) => new Vector3(x * s, y, 0), R = (c, a, b, kS) => ({c, a, b, w: [["spine", kS], ["sh" + L, 1 - kS]]}), al = (d) => S.clone().addScaledVector(up, d);
-    const br = [R(P(0.10, 5.38), 0.13, 0.17, 1), R(P(0.24, 5.355), 0.145, 0.2, 1), R(P(0.38, 5.31), 0.165, 0.222, 0.97), R(P(0.54, 5.25), 0.195, 0.238, 0.86), R(P(0.665, 5.185), 0.225, 0.246, 0.6), R(al(0.07), 0.246, 0.243, 0.34), R(al(0.2), 0.243, 0.235, 0.12), R(al(0.36), 0.222, 0.226, 0)];
-    const arm = br.concat(rings.filter((q, k) => prof[k][0] >= 0.5));
     if (opts.sleeve) { // krótki rękaw (sędziowie): koszulka do połowy ramienia, dalej skóra
-      const cut = br.length; loft(B, arm.slice(0, cut + 1).map((q) => Object.assign({}, q, {a: q.a * 1.13, b: q.b * 1.13})), 18, jer); loft(B, arm.slice(cut), 18, skin);
-    } else {
-      loft(B, arm, 18, skin);
-      loft(B, [[1, 0.05], [2, 0], [3, -0.035]].map(([i, dx]) => Object.assign({}, br[i], {c: br[i].c.clone().add(new Vector3(dx * s, 0, 0)), a: br[i].a * 1.04, b: br[i].b * 1.04})), 18, jer); // ramiączko koszulki
+      const cut = rings.findIndex((q, k) => prof[k][0] >= 0.5);
+      loft(B, rings.slice(0, cut + 1).map((q) => Object.assign({}, q, {a: q.a * 1.13, b: q.b * 1.13})), 16, jer);
     }
-    const hd = [[0, 0.095, 0.065], [0.12, 0.12, 0.062], [0.3, 0.128, 0.058], [0.44, 0.112, 0.05], [0.53, 0.07, 0.04]]; // [d, szerokość, grubość]
-    const fw = new Vector3(0, 0, 1);
-    loft(B, hd.map(([d, wd, th]) => ({c: H.clone().addScaledVector(lo, d).addScaledVector(fw, 0.015), a: th, b: wd, w: [["hd" + L, 1]]})), 12, skin,
-      new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 0, 1), A_POSE * s), new Vector3(0, 0, -1));
+    /* 30.12: przedramię przechodzi w dłoń jedną bryłą (dotąd dłoń była osobną częścią doczepioną w nadgarstku i przy zgięciu widać było przerwę).
+       [odległość od nadgarstka, szerokość dłoni, grubość, udział dłoni w zgięciu] */
+    const fw = new Vector3(0, 0, 1), dl = [[-0.2, 0.088, 0.108, 0.04], [-0.11, 0.088, 0.096, 0.2], [-0.03, 0.093, 0.086, 0.42], [0.05, 0.103, 0.076, 0.7], [0.13, 0.119, 0.067, 0.92], [0.22, 0.128, 0.062, 1], [0.32, 0.127, 0.057, 1], [0.44, 0.112, 0.05, 1], [0.53, 0.07, 0.04, 1]]
+      .map(([d, wd, th, k]) => ({c: H.clone().addScaledVector(lo, d).addScaledVector(fw, 0.015 * sm(-0.2, 0.1, d)), a: th, b: wd, w: [["el" + L, 1 - k], ["hd" + L, k]]}));
+    const len = H.distanceTo(E), arm = rings.filter((q, k) => prof[k][0] < 1.12 + len - 0.26 && (!opts.sleeve || prof[k][0] >= 0.5));
+    loft(B, arm.concat(dl), 16, skin, new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 0, 1), A_POSE * s), new Vector3(0, 0, -1));
     const th = H.clone().addScaledVector(lo, 0.1).add(new Vector3(-0.05 * s, 0, 0.09));
     const thd = new Vector3(-0.25 * s, -1, 0.55).normalize();
     loft(B, [[0, 0.042], [0.12, 0.045], [0.24, 0.035]].map(([d, r]) => ({c: th.clone().addScaledVector(thd, d), a: r, b: r, w: [["hd" + L, 1]]})), 8, skin);
