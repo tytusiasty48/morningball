@@ -118,6 +118,7 @@ export const POSE = {
   pass: P({spX: 0.18, lsX: -1.45, lsZ: 0.12, leX: -0.18, rsX: -1.45, rsZ: -0.12, reX: -0.18, lhX: -0.55, lkX: 0.35, rhX: 0.25, rkX: 0.4, laX: -0.25, raX: 0.25, dy: -0.12}),
   contest: P({spX: -0.05, nkX: -0.3, lsX: -0.6, lsZ: 0.7, leX: -0.4, rsX: -3.0, rsZ: -0.1, reX: -0.08, lhX: -0.15, lkX: 0.3, rhX: -0.15, rkX: 0.3, laX: 0.5, raX: 0.5}),
   reach: P({spX: 0.55, nkX: -0.4, lsX: -0.45, lsZ: 0.85, leX: -0.6, rsX: -1.4, rsZ: -0.2, reX: -0.08, lhX: -0.95, lhZ: 0.12, lkX: 1.1, rhX: 0.15, rhZ: -0.1, rkX: 0.55, laX: -0.3, raX: 0.2, dy: -0.55}), // przechwyt: ręka do piłki
+  frus: P({spX: 0.16, nkX: 0.22, lsX: -2.3, lsZ: 0.62, leX: -2.25, rsX: -2.3, rsZ: -0.62, reX: -2.25, lhX: -0.06, lkX: 0.14, rhX: -0.06, rkX: 0.14, laX: -0.06, raX: -0.06}), // gra: ręce na głowie po nieudanym zagraniu
   celebrate: P({spX: -0.1, nkX: -0.35, lsX: -0.35, lsZ: 0.55, leX: -2.1, rsX: -2.9, rsZ: -0.35, reX: -0.6, lhX: -0.08, lkX: 0.12, rhX: -0.08, rkX: 0.12}),
 };
 export function blend(list) { // [[pose, w], ...]

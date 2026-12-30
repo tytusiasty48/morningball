@@ -197,3 +197,11 @@ Powtórki (`replay.js`): dwa albo trzy krótkie ujęcia. Przy koszu: jazda obok 
 końcowej, z góry, spod siatki albo przez szybę. Rzut z dystansu: twarz i dłonie, lot piłki zza pleców, siatka. Stronę wybiera rachunek
 zasłonięć na torach zawodników i sędziów, tempo zwalnia przy samym wykończeniu.
 Umowne w tej części: światło, nieostrość, lampy pod dachem, ujęcia, kolory i wzory butów, wysokość skarpet, wygląd i gesty sędziów.
+
+### Podstrony i gra (30.12)
+Poranny automat ich nie buduje i nie zmienia; strona główna zostaje na starym modelu. Kolejność budowania po zmianie silnika:
+`cd src/sim3d && npm run build`, potem `python3 src/proba.py` (`proba/`, pomiar płynności), `python3 src/model_strona.py` (`model/`, stała
+strona z własnymi kopiami plików) i `python3 src/gra_strona.py` (`gra/`, też z własnymi kopiami; dane akcji bierze z `proba/index.html`).
+Gra (`src/gra/`): jedna akcja, kontra Flagga z 29.12, sterowana dotknięciami. Silnik w trybie `opts.game` tylko rysuje podaną chwilę akcji,
+a zegar, znaki, punkty, rundy i dźwięk liczy `src/gra/gra.js`. Nieudane zagrania (`src/sim3d/gra.js`, `failPlan`) mają piłkę liczoną z fizyki
+(parkiet, tablica, obręcz). Są zmyślone, tak samo jak punkty, i strona mówi o tym w „Co tu jest prawdziwe?”. Wynik gry nie trafia do wydania.

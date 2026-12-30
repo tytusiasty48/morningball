@@ -116,11 +116,16 @@ vec3 rotX(vec3 v, float t) { float c = cos(t), s = sin(t); return vec3(v.x, v.y 
 export function makeFans(seats, opts) {
   const grp = new Group(), self = opts.self || [0.72, 0.62, 0.48]; // trybuny widoczne jak w transmisji (2K)
   const fr = (x) => x - Math.floor(x);
+  // 30.12: trybuny podzielone na sektory (co 20° dookoła boiska), więc karta graficzna liczy tylko te, które widać w kadrze; wcześniej w każdej klatce całą halę (~70% wszystkich trójkątów)
+  const NS = 18, sec = (s) => Math.floor(((Math.atan2(s.z - 25, (s.x - 47) * 0.75) / Math.PI + 1) / 2) * NS) % NS, share = (g0) => { const g = new BufferGeometry(); g.setIndex(g0.index); for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); return g; };
+  const cull = (im) => { im.computeBoundingSphere(); im.boundingSphere.radius += 2.5; im.frustumCulled = true; };
   for (const d of [0, 1, 2]) {
-    const list = seats.filter((s) => s.d === d);
+    const all = seats.filter((s) => s.d === d); if (!all.length) continue; const geo0 = figure(d), mt = mat(self[d]);
+    for (let q = 0; q < NS; q++) {
+    const list = all.filter((s) => sec(s) === q);
     if (!list.length) continue;
-    const geo = figure(d), n = list.length, A = [0, 1, 2, 3].map(() => new Float32Array(n * 4));
-    const im = new InstancedMesh(geo, mat(self[d]), n);
+    const geo = share(geo0), n = list.length, A = [0, 1, 2, 3].map(() => new Float32Array(n * 4));
+    const im = new InstancedMesh(geo, mt, n);
     list.forEach((s, i) => {
       const sc = s.sc || 1, bw = 0.93 + 0.16 * fr(s.ph * 5.31), bh = 0.95 + 0.1 * fr(s.ph * 3.17); // różna budowa i wzrost
       Q.setFromAxisAngle(UP, s.yaw); Pv.set(s.x, s.y, s.z); S.set(sc * bw, sc * bh, sc * bw);
@@ -129,14 +134,14 @@ export function makeFans(seats, opts) {
       put(A[0], s.shirt, s.ph); put(A[1], s.skin, s.fan); put(A[2], s.hair, (s.sleeve ? 1 : 0) + (s.bald ? 2 : 0)); put(A[3], s.pants, s.k);
     });
     A.forEach((a, j) => geo.setAttribute("c" + j, new InstancedBufferAttribute(a, 4)));
-    im.frustumCulled = false; im.castShadow = !!opts.shadow && d === 0; im.receiveShadow = false;
-    grp.add(im);
+    cull(im); im.castShadow = !!opts.shadow && d === 0; im.receiveShadow = false;
+    grp.add(im); }
   }
   if (opts.chairs) { // krzesła pod wszystkimi miejscami (także pustymi) w dolnej części
-    const ch = opts.chairs, geo = SEAT(), m = new MeshLambertMaterial({color: opts.chairCol || "#1a2030"});
-    const im = new InstancedMesh(geo, m, ch.length);
-    ch.forEach((s, i) => { Q.setFromAxisAngle(UP, s.yaw); Pv.set(s.x, s.y, s.z); S.set(1, 1, 1); im.setMatrixAt(i, M4.compose(Pv, Q, S)); });
-    im.frustumCulled = false; grp.add(im);
+    const geo = SEAT(), m = new MeshLambertMaterial({color: opts.chairCol || "#1a2030"});
+    for (let q = 0; q < NS; q++) { const ch = opts.chairs.filter((s) => sec(s) === q); if (!ch.length) continue; const im = new InstancedMesh(geo, m, ch.length);
+      ch.forEach((s, i) => { Q.setFromAxisAngle(UP, s.yaw); Pv.set(s.x, s.y, s.z); S.set(1, 1, 1); im.setMatrixAt(i, M4.compose(Pv, Q, S)); });
+      cull(im); grp.add(im); }
   }
   return grp;
 }

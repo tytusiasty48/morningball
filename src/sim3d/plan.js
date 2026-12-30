@@ -123,7 +123,8 @@ function bpose(pl){var pts=[pl.sP,pl.O,pl.sS,pl.C,pl.S,pl.F];if(pl.pre)pts.push(
 function TK(pl,w){return w==="P"?pl.PA:(w==="S"?pl.SC:(w==="O"?pl.OB:(w==="X"?pl.XA:pl.SC)))} /* akcje nocy: O rywal z piłką, X trzeci zawodnik */
 function hpos(pl,d,ho){if(Array.isArray(d))return d;var tr=TK(pl,d.w),q=tr.at(d.t),y=d.y!=null?d.y:4.9+(d.w==="S"?hop(pl.J,d.t):0);return[q.x+ho.x,y,q.z+ho.z]}
 function ballAt(pl,t,ho){ho=ho||HO0;var B=pl.B,s=B[0];for(var i=0;i<B.length;i++){if(t>=B[i].a)s=B[i];else break}
- var u=cl((t-s.a)/((s.b-s.a)||1));
+ var u=cl((t-s.a)/(((s.bb||s.b)-s.a)||1));
+ if(s.k==="path"){var x_=Math.max(0,(t-s.a)*120),i_=Math.min(s.pts.length-2,Math.floor(x_)),w_=Math.min(1,x_-i_),A_=s.pts[i_],B_=s.pts[i_+1];return[lerp(A_[0],B_[0],w_),lerp(A_[1],B_[1],w_),lerp(A_[2],B_[2],w_)]} /* gra: lot policzony z fizyki (gra.js) */
  if(s.k==="drib"||s.k==="hold"){var tr=TK(pl,s.w),q=tr.at(t),j=s.w==="S"?hop(pl.J,t):0;
   if(s.k==="hold")return[q.x+ho.x,4.9+j,q.z+ho.z];var ph=Math.abs(Math.sin(Math.PI*(t-s.a)/0.34));return[q.x+ho.x*1.4,0.45+3.4*ph,q.z+ho.z*1.4]}
  if(s.k==="air")return arc(hpos(pl,s.p,ho),hpos(pl,s.q,ho),s.h,u);

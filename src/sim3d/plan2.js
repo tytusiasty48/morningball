@@ -91,6 +91,18 @@ function detour(tr, other, t0, t1, minD) {
     tr.k.splice(i, 0, {t: tc, p: pt, e: es[0]}); tr.k[i + 1].e = es[1];
   }
 }
+/* omijanie w sprincie (30.12): tor z gęstymi kluczami odsuwa się łagodnym łukiem od drugiego zawodnika, gdy mija go bliżej niż minD (objazd z detour wymaga
+   rzadkich kluczy, więc po zmianie na ciągły sprint biegnący potrafił przebiec przez kolegę z piłką). Mija za jego plecami, a nie przed piłką */
+function veer(tr, other, t0, t1, minD) {
+  for (let it = 0; it < 8; it++) {
+    let tc = null, dm = 1e9; for (let t = t0; t <= t1; t += 0.02) { const d = len(sub(tr.at(t), other.at(t))); if (d < dm) { dm = d; tc = t; } }
+    if (tc == null || dm >= minD) return;
+    const q = tr.at(tc), o = other.at(tc), rv = sub(sub(tr.at(tc + 0.05), tr.at(tc - 0.05)), sub(other.at(tc + 0.05), other.at(tc - 0.05))), ov = sub(other.at(tc + 0.05), other.at(tc - 0.05));
+    let n = dm > 0.9 ? nrm(sub(q, o)) : (len(rv) > 1e-3 ? prp(nrm(rv)) : V(0, 1)); if (dm <= 0.9 && n.x * ov.x + n.z * ov.z > 0) n = mul(n, -1);
+    const need = minD + 0.25 - (dm > 0.9 ? dm : 0);
+    for (const k of tr.k) { const w = Math.exp(-Math.pow((k.t - tc) / 0.7, 2)) * sm((k.t - t0 + 0.1) / 0.3) * sm((t1 + 0.35 - k.t) / 0.35); if (w > 1e-3) k.p = inF(add(k.p, mul(n, need * w))); }
+  }
+}
 /* sprint w kontrze (30.12): prędkość rośnie od v0 do v ze stałą czasową TAU (jak u ludzi: mocny start, potem coraz mniejsze przyspieszenie),
    bez zatrzymań na punktach pośrednich. sprintD: droga po czasie t, sprintT: czas na drogę d, sprintV: prędkość, z którą droga d zajmie T sekund */
 const TAU = 0.62;
@@ -253,7 +265,7 @@ export function plan2(p, i, side) {
       { const q0 = PA.k[PA.k.length - 1].p, un = nrm(sub(DP, hP)); let d = ap ? 1.6 : 0.42 * vP, q1 = q0; // po podaniu wytraca rozpęd (30.12), z dala od strzelca
         for (; d >= 1.6; d -= 1.2) { q1 = inC(add(q0, mul(un, d))); if (len(sub(q1, C)) > 7) break; }
         PA.to(tP + (ap ? 0.6 : 0.9), q1, "o"); }
-      detour(SC, PA, SC.k[0].t + 0.1, tC - 0.3, 3.4); // 29.12: biegnący skrzydłem omija podającego (wcześniej potrafili przez siebie przebiec przy wyprowadzeniu)
+      veer(SC, PA, Math.max(SC.k[0].t + 0.1, tH), tC - 0.3, 3.2); // 29.12: biegnący skrzydłem omija podającego (wcześniej potrafili przez siebie przebiec przy wyprowadzeniu)
       tS = rS;
     } else { // sam wyprowadza piłkę i kończy (bez podania przed rzutem)
       SC = H0 === "S" ? stealTr() : new Tr(Spre);
