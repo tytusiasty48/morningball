@@ -1242,7 +1242,7 @@ export function init(box, D0, opts) {
     postInfo() { return post ? {depth: post.depthOk, q: qLvl} : null; }, // testy
     replays() { return SEG.filter((s) => s.k === "replay").map((s) => s.r); }, // testy
     rshots(i) { const s = SEG.find((s) => s.k === "replay" && s.r === i); if (!s) return null; const pl = segPl(s); return {f: pl.p.f, n: pl.p.n, tP: pl.tP, tC: pl.tC, tR: pl.tR, mk: pl.ev.make, dur: +segEnd(s).toFixed(2), s: rsh(s).map((q) => ({k: q.k, a: +q.a.toFixed(3), b: +q.b.toFixed(3), v: +((q.b - q.a) / q.d).toFixed(3), d: +q.d.toFixed(2), nm: q.c.nm, cost: q.cost}))}; }, // testy
-    force(i, nm) { const s = SEG.find((s) => s.k === "replay" && s.r === i), pl = segPl(s); pl.rsh = null; world(s.g).REP.only = nm; rsh(s); world(s.g).REP.only = null; }, // testy
+    force(i, nm) { const s = SEG.find((s) => s.k === "replay" && s.r === i), pl = segPl(s); pl.rsh = null; const R = world(s.g).REP; R.only = nm; R.log = true; rsh(s); R.only = null; R.log = false; return pl.rsh.map((q) => [q.k, q.all]); }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
     get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },

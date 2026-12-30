@@ -28,7 +28,7 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
     const ts = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map((u) => sh.a + (sh.b - sh.a) * u), Bs = ts.map((t) => others(pl, t, who)); let bc = 1e9;
     if (api.only && list.some((q) => q.nm === api.only)) list = list.filter((q) => q.nm === api.only); // testy
     for (const q of list) { const c = ts.reduce((s, t, i) => s + cost(pl, q.cam(t), tg(t), Bs[i]) * (i > 3 ? 1.4 : 0.7), 0) / ts.length + (q.pen || 0); // koniec ujęcia (podanie, wyjście w górę) waży więcej
-      if (c < bc) { bc = c; sh.c = q; } }
+      if (api.log) (sh.all = sh.all || []).push([q.nm, q.g, +c.toFixed(2), +(q.pen || 0).toFixed(2)]); if (c < bc) { bc = c; sh.c = q; } }
     sh.cost = +bc.toFixed(2); return sh;
   }
   const body = (pl, tr, me) => (t) => { const q = tr.at(t), j = me && t > pl.tR - 0.35 && t < pl.tR + 0.45 ? 1.6 : 0; return [[V3(q.x, 6.0 + j, q.z), 1.3], [V3(q.x, 4.4 + j, q.z), 1], [V3(q.x, 2.6 + j, q.z), 0.35]]; };
@@ -48,9 +48,9 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
       }
       const s0 = pl.SC.at(tR - 0.6), g0 = s0.z > P.RZ ? 1 : -1, dunk = f === "d", B = {k: "rim", a: o.length ? cut : tR - 0.9, b: mk + 0.78, who: "S", vf: ramp(mk, oop ? 0.42 : 0.34, 0.5, 0.50, dunk ? 0.27 : 0.32, 0.52)};
       const K = {low: (g) => [V3(97.4, 2.4, 25 + 12.4 * g), 36, 0.42], side: (g) => [V3(P.RX - 3.4, 6.4, 25 + 14.0 * g), 38, 0.36], jib: (g) => [V3(P.RX - 1.2, 15.4, 25 + 9.6 * g), 41, 0.42], under: (g) => [V3(95.4, 1.1, 25 + 8.8 * g), 49, 0.44], glass: (g) => [V3(P.RX + 6.6, 12.9, 25 + 2.3 * g), 46, 0.5]};
-      const seq = dunk ? [["low", "side", "jib"], ["jib", "side", "low"], ["side", "low", "jib"], ["under", "low", "side"], ["glass", "side", "low"]][r % 5] : [["side", "low", "jib"], ["low", "side", "jib"], ["jib", "side", "low"]][r % 3], L = [];
+      const seq = dunk ? [["side", "low", "jib"], ["jib", "side", "low"], ["low", "jib", "side"], ["under", "jib", "side"], ["glass", "side", "low"]][r % 5] : [["side", "low", "jib"], ["low", "side", "jib"], ["jib", "side", "low"]][r % 3], L = [];
       const s1 = pl.SC.at(tR - 0.1), fw = P.nrm(P.sub(R, P.len(P.sub(R, s1)) > 1 ? s1 : s0)), rt = P.V(-fw.z, fw.x); // kończy prawą ręką: z lewej strony ręka nie zasłania twarzy
-      seq.forEach((k, i) => { for (const g of [-g0, g0]) { const [C, fv, mx] = K[k](g), e = P.nrm(P.V(C.x - s1.x, C.z - s1.z)); L.push({nm: k, fv, mx, pen: i * 0.18 + (g === g0 ? 0.05 : 0) + (k === "jib" || k === "glass" ? 0.08 : 0.30) * Math.max(0, e.x * rt.x + e.z * rt.z), cam: () => C}); } });
+      seq.forEach((k, i) => { for (const g of [-g0, g0]) { const [C, fv, mx] = K[k](g), e = P.nrm(P.V(C.x - s1.x, C.z - s1.z)); L.push({nm: k, g, fv, mx, pen: i * 0.18 + (g === g0 ? 0.05 : 0) + (k === "jib" || k === "glass" ? 0.08 : k === "side" ? 0.30 : 0.44) * Math.max(0, e.x * rt.x + e.z * rt.z), cam: () => C}); } });
       const bd = body(pl, pl.SC, true); o.push(pick(pl, B, L, (t) => [...bd(t), [V3(P.RX, 10, P.RZ), 1.1]], "S"));
     } else {
       const s0 = pl.SC.at(tR), fl = mk - 0.30 - (tR + 0.14), d = P.nrm(P.sub(R, s0)), n = P.prp(d), A = {k: "face", a: Math.max(t0, tR - 1.12), b: fl > 0.3 ? tR + 0.14 : mk - 0.34, who: "S", vf: ramp(tR - 0.02, 0.4, 0.3, 0.52, 0.32, 0.4)};
@@ -87,7 +87,7 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
       f = P.lerp(pos.distanceTo(hd), pos.distanceTo(rw), P.sm(k * 1.3)); z = P.lerp(5, 9, k); rad = 7;
     } else { const rw = W(pl, P.RX, 9.45, P.RZ), bc = bw.clone().sub(rw); bc.setLength(Math.min(3.4, bc.length() || 0.01)); const e = P.sm((t - (pl.ev.make - 0.16)) / 0.2); look = rw.clone().addScaledVector(bc, P.lerp(0.42, 0.14, e) * (1 - P.sm((u - 0.6) / 0.3))); look.y -= 0.35 * e; fov = q.fv * P.lerp(1.24, 0.98, e) * (1 - 0.04 * u); f = pos.distanceTo(rw); z = 2.6; rad = 9; } // siatka z bliska
     pos.add(new Vector3(Math.sin(t * 5.1 + r) * 0.05, Math.sin(t * 6.7 + 2 * r) * 0.04, Math.sin(t * 4.3 + 3 * r) * 0.05)); // ręka operatora
-    return {pos, look, fov, rig: 1, who, kl, dof: {f, k: 1, z, r: rad}};
+    return {pos, look, fov, rig: q.nm === "low" || q.nm === "under" ? 1.5 : 1, who, kl, dof: {f, k: 1, z, r: rad}};
   }
-  const api = {shots, dur, at, cam, only: null}; return api;
+  const api = {shots, dur, at, cam, only: null, log: false}; return api;
 }
