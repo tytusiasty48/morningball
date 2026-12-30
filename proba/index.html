@@ -236,7 +236,7 @@ var m=B.querySelector(".rl3"),w=m.querySelector(".s3w"),D,FL;
 try{D=JSON.parse(B.getAttribute("data-j"));FL=JSON.parse(B.getAttribute("data-floors"))}catch(e){return}
 var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&c.getContext("webgl2"))}catch(e){}
 if(!ok||FL.some(function(u){return !u}))return;
-var base=/\/(archive|lab|proba)\/[^\/]*$/.test(location.pathname)?"../":"",V="2021c06b49",V2="60473b9ab2",VM="a038bf1d44",L={},OLD=!V2||!VM||!!window.__mbOld;
+var base=/\/(archive|lab|proba)\/[^\/]*$/.test(location.pathname)?"../":"",V="2021c06b49",V2="5d96e38b69",VM="a038bf1d44",L={},OLD=!V2||!VM||!!window.__mbOld;
 // nowy silnik i model zawodnika (vendor/mb3d2.js, vendor/zawodnik.js); gdy nie ruszy albo telefon nie wyrabia, dotychczasowy silnik (vendor/mb3d.js), zapamiętany na 7 dni
 try{if(+localStorage.getItem("mb3dold")>Date.now())OLD=true}catch(e){}
 function js(u){return L[u]||(L[u]=new Promise(function(res,rej){var s=document.createElement("script");s.src=base+u;s.async=true;s.onload=res;
