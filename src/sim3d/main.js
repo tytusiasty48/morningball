@@ -82,7 +82,7 @@ export function init(box, D0, opts) {
   opts = opts || {};
   const wrap = box.querySelector(".s3w"), canvas = wrap.querySelector("canvas");
   const renderer = new WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.capture});
-  canvas.addEventListener("webglcontextlost", (ev) => { ev.preventDefault(); vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (opts.onLost) opts.onLost(); });
+  canvas.addEventListener("webglcontextlost", (ev) => { ev.preventDefault(); vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (opts.onLost && !dead) opts.onLost(); });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = SRGBColorSpace;
@@ -93,28 +93,47 @@ export function init(box, D0, opts) {
   let pt = -0.35, paused = false, raf = 0, last = 0, vis = typeof IntersectionObserver !== "function", clock = 0;
   const onCap = opts.onCaption || (() => {}), onSeg = opts.onSeg || (() => {}), onTick = opts.onTick || (() => {});
   const scoreSt = {i: -1, made: null}; // tabliczka z wynikiem: przed koszem wynik sprzed akcji, po koszu nowy (onScore)
-  const camState = {pos: new Vector3(), look: new Vector3(), init: false};
+  const camState = {pos: new Vector3(), look: new Vector3(), init: false}, SAFE = new Vector3();
   const MC = {a: pose0(), b: pose0(), c: pose0(), d: pose0(), e: pose0()}; let curDt = 1 / 30, frameNo = 0;
-  let qLvl = opts.quality != null ? opts.quality : 2, RS = 0.5, fpsN = 0, fpsT = 0, warm = 0;
+  let qLvl = opts.quality != null ? opts.quality : 2, RS = 0.5, fpsN = 0, fpsT = 0, warm = 0, slow = 0;
   const REEL = !!D0.reel, GAMES = REEL ? D0.games : [D0], FT = Array.isArray(opts.floorTex) ? opts.floorTex : [opts.floorTex];
-  const WS = []; // sceny hal według meczu, budowane przy pierwszym użyciu
+  const WS = [], WIP = []; // sceny hal według meczu, budowane przy pierwszym użyciu; WIP: hala w budowie (generator)
   function world(g) {
-    if (!WS[g]) { WS[g] = buildWorld(GAMES[g], FT[g] || FT[0]); WS[g].refl.visible = qLvl >= 1; sizeRefl(WS[g]); }
+    if (!WS[g]) { const it = WIP[g] || buildWorld(GAMES[g], FT[g] || FT[0]); WIP[g] = null; let r; do r = it.next(); while (!r.done); done(g, r.value); }
     return WS[g];
+  }
+  function done(g, w) { WIP[g] = null; WS[g] = w; w.refl.visible = qLvl >= 1; sizeRefl(w); }
+  /* następna hala (30.12) powstaje po kawałku, jeden krok na klatkę: trybuny, postacie, shadery, na końcu tekstury na kartę graficzną. Wcześniej wszystko naraz
+     przy zmianie meczu zatrzymywało obraz. rp: powtórka bieżącej akcji (wybór ujęć też policzony zawczasu) */
+  function* prep(g, rp) {
+    if (!WS[g]) { const it = WIP[g] || (WIP[g] = buildWorld(GAMES[g], FT[g] || FT[0])); for (;;) { const r = it.next(); if (r.done) { done(g, r.value); break; } yield; if (WIP[g] !== it) return; } yield; }
+    const w = WS[g];
+    if (!w.prep) {
+      const tx = new Set(), add = (v) => { if (v && v.isTexture && !v.isRenderTargetTexture && v.image) tx.add(v); };
+      for (const o of [...w.scene.children]) {
+        renderer.setRenderTarget(post ? post.rt : null); const ms = renderer.compile(o, camera, w.scene); renderer.setRenderTarget(null); // światła tej hali liczą się przy okazji, więc cienie biorą gotowe shadery
+        for (const m of ms) { for (const k in m) add(m[k]); const u = renderer.properties.get(m).uniforms; for (const k in u) add(u[k] && u[k].value); }
+        if (ms.size > 2) { yield; if (WS[g] !== w) return; }
+      }
+      for (const t of tx) { renderer.initTexture(t); yield; if (WS[g] !== w) return; }
+      w.prep = true;
+    }
+    if (rp) { yield; rsh(rp); }
   }
   /* rolka: w pamięci karty graficznej tylko bieżąca i następna hala; pozostałe zwalniane (przy powrocie budowane od nowa) */
   function dropWorld(g) {
     const w = WS[g]; if (!w) return; WS[g] = null;
+    const keep = new Set(); for (const x of WS) if (x) x.scene.traverse((o) => { if (o.geometry) keep.add(o.geometry); }); // siatki ciał wspólne z halą, która zostaje
     const seen = new Set(), tex = (m) => { for (const k in m) { const v = m[k]; if (v && v.isTexture && !v.userData.shared && !seen.has(v)) { seen.add(v); v.dispose(); } } };
     w.scene.traverse((o) => {
-      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      if (o.geometry && !seen.has(o.geometry) && !keep.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
       for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); tex(m); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture && !u.value.userData.shared) u.value.dispose(); m.dispose(); }
       if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
     });
     w.refl.getRenderTarget().dispose();
     if (w.scene.environment) w.scene.environment.dispose();
   }
-  let post = null; // obraz jak z kamery (post.js): nieostre tło, poświata, kolory
+  let post = null, noPost = false; // obraz jak z kamery (post.js): nieostre tło, poświata, kolory; noPost: bufor nie działa na tym urządzeniu
   function applyQuality() {
     const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(qLvl >= 2 ? Math.min(2, dpr) : qLvl === 1 ? Math.min(1.5, dpr) : 1);
@@ -124,10 +143,10 @@ export function init(box, D0, opts) {
   if (opts.post !== false) post = makePost(renderer); if (post) post.level = qLvl;
 
   /* jedna hala: scena, światła, parkiet z odbiciem, kibice, zawodnicy, piłka i plan akcji tego meczu */
-  function buildWorld(D, floorTex) {
+  function* buildWorld(D, floorTex) { // generator: przerwy (yield) dla prep()
     const scene = new Scene();
     scene.background = new Color("#010204"); scene.fog = new Fog("#010204", 120, 300);
-    scene.environment = arenaEnv(renderer, D);
+    scene.environment = arenaEnv(renderer, D); yield;
     scene.add(new HemisphereLight("#9aabc9", "#3a2614", 0.34));
     // światło jak w transmisji: równo na całym parkiecie (szerszy stożek), spadek dopiero na trybunach; doświetlenie od strony kamery TV
     const key = new SpotLight("#fff1dc", 3.5, 0, 0.64, 0.32, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
@@ -136,7 +155,7 @@ export function init(box, D0, opts) {
     const rimL = new DirectionalLight("#c9dcff", 0.35); rimL.position.set(-40, 50, -60); scene.add(rimL);
     const tvL = new DirectionalLight("#fff4e6", 0.55); tvL.position.set(47, 40, 110); tvL.target.position.set(47, 0, 25); scene.add(tvL, tvL.target);
     if (opts.logos) { D = Object.assign({}, D); if (!D.la) D.la = opts.logos.a; if (!D.lh) D.lh = opts.logos.h; }
-    const arena = makeArena(D, floorTex, renderer.capabilities.getMaxAnisotropy());
+    const arena = yield* makeArena(D, floorTex, renderer.capabilities.getMaxAnisotropy());
     scene.add(arena.grp);
     // odbicie w parkiecie: druga kamera pod parkietem renderuje scenę do tekstury (warstwa 0), parkiet miesza ją z drewnem
     const refl = new Reflector(new PlaneGeometry(106, 60.8), {textureWidth: 256, textureHeight: 256, clipBias: 0.002, multisample: 0});
@@ -163,7 +182,8 @@ export function init(box, D0, opts) {
     const cA = D.t || "", cO = D.t === D.home ? D.away : D.home;
     const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, light: club === D.home, sid: lk.id ? "n" + lk.id : "", jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
       name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, build: lk.b, shoe, sole}); };
-    const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null, ds: mk(oc, "", onf, "", look(null, "#7a4e33"), tmO), dp: mk(oc, "", onf, "", look(null, "#b07a55"), tmO)};
+    const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null}; yield;
+    F.ds = mk(oc, "", onf, "", look(null, "#7a4e33"), tmO); yield; F.dp = mk(oc, "", onf, "", look(null, "#b07a55"), tmO); yield;
     for (const k of ["pa", "ds", "dp"]) scene.add(F[k].root);
     /* akcje nocy (28.12): podający zmienia się z akcją (asystujący z ESPN), w kontrze dochodzą rywal, który stracił piłkę,
        i trzeci zawodnik (przechwyt albo zbiórka); tworzeni od razu przy starcie, widoczni tylko w swojej akcji */
@@ -173,7 +193,7 @@ export function init(box, D0, opts) {
       if (!by[id]) { by[id] = mine ? mk(tc, d[0] || "", nf, d[1], look(d[2]), tmA) : mk(oc, d[0] || "", onf, d[1], look(d[2], dsk), tmO); by[id].root.visible = false; scene.add(by[id].root); }
       return by[id];
     };
-    D.plays.forEach((p) => { if (p.pa) roleFig(paBy, p.pa, true); if (p.tr && p.tr.o) roleFig(obBy, p.tr.o, false, "#7a4e33"); if (p.tr && p.tr.x) roleFig(xaBy, p.tr.x, true); });
+    for (const p of D.plays) { if (p.pa) { roleFig(paBy, p.pa, true); yield; } if (p.tr && p.tr.o) { roleFig(obBy, p.tr.o, false, "#7a4e33"); yield; } if (p.tr && p.tr.x) { roleFig(xaBy, p.tr.x, true); yield; } }
     function setRole(p, pl) {
       const pa = p.pa ? roleFig(paBy, p.pa, true) : pa0, ob = pl.OB && p.tr.o ? roleFig(obBy, p.tr.o, false, "#7a4e33") : null, xa = pl.XA && p.tr.x ? roleFig(xaBy, p.tr.x, true) : null;
       for (const by of [paBy, obBy, xaBy]) for (const k in by) { const f = by[k]; f.root.visible = f === pa || f === ob || f === xa; }
@@ -181,10 +201,11 @@ export function init(box, D0, opts) {
       F.pa = pa; F.ob = ob; F.xa = xa;
     }
     // sędziowie (jak w transmisji): szare koszulki z krótkim rękawem, czarne spodnie; chodzą za akcją. Postacie umowne: bez nazwisk, numerów i znaków
-    const REFS = [["#c98f66", "#77736e", 0.95], ["#6e452d", "#121010", 0.97], ["#dcae88", "", 0.93]].map(([sk, hr, sc]) => {
+    const REFS = [];
+    for (const [sk, hr, sc] of [["#c98f66", "#77736e", 0.95], ["#6e452d", "#121010", 0.97], ["#dcae88", "", 0.93]]) {
       const f = makePlayer({ref: true, jersey: "#8f949b", trim: "#202126", pants: "#141519", sock: "#101012", shoe: "#0d0d0f", sole: "#1d1d20", sleeve: true, skin: sk, hair: hr, num: "", scale: sc});
-      scene.add(f.root); return f;
-    });
+      scene.add(f.root); REFS.push(f); yield;
+    }
     // miękkie cienie kontaktowe pod zawodnikami i sędziami (jak okluzja w grach); słabną, gdy postać jest w powietrzu
     const blobTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
       g.addColorStop(0, "rgba(0,0,0,0.8)"); g.addColorStop(0.5, "rgba(0,0,0,0.38)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new CanvasTexture(c); })();
@@ -193,7 +214,7 @@ export function init(box, D0, opts) {
     // trenerzy przy ławkach (garnitury, stoją przy linii bocznej)
     for (const [x, col, sk] of [[31.6, "#1b1f28", "#e0b08a"], [62.4, "#23262e", "#7f5036"]]) {
       const f = makeFigure({jersey: col, num: "", numFill: "#ffffff", numEdge: "#000000", skin: sk, shoe: "#0c0c0e", suit: true});
-      f.root.position.set(x, 0, -3.0); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f));
+      f.root.position.set(x, 0, -3.0); apply(f, POSE.stand, {a: 0, ph: 0}); scene.add(bake(f)); yield;
     }
     const scBy = {};  // strzelcy według numeru (każdy tworzony raz)
     /* pełne piątki (28.12): pozostali zawodnicy, którzy w tej chwili byli na parkiecie (ESPN: piątki ze zmian w play-by-play) —
@@ -208,7 +229,7 @@ export function init(box, D0, opts) {
       }
       return xBy[id];
     };
-    D.plays.forEach((p) => { (p.tm || []).forEach((d) => xFig(d, true)); (p.op || []).forEach((d) => xFig(d, false)); });
+    for (const p of D.plays) { for (const d of p.tm || []) { xFig(d, true); yield; } for (const d of p.op || []) { xFig(d, false); yield; } }
     let XT = [], XO = [];
     function setExtra(p) {
       const nt = (p.tm || []).map((d) => xFig(d, true)), no = (p.op || []).map((d) => xFig(d, false));
@@ -520,7 +541,7 @@ export function init(box, D0, opts) {
         if (k > 0) { const sd = (f.mo && f.mo.hand === "L" ? 0.2 : -0.2) * s_; vA.set(spW.x + sy * 1.4 * s_ + cy * sd, spW.y - 0.05 * s_, spW.z + cy * 1.4 * s_ - sy * sd); out.lerp(vA, k); }
       }
       if (f === F.sc && oneW > 0) out.lerp(vA.set(v2.x + sy * 0.2, v2.y + 0.36, v2.z + cy * 0.2), oneW);
-      if (window.__hb) window.__hb.push([sep, out.toArray().map((x) => +x.toFixed(2)), [+f.yaw.toFixed(2), ...f.root.position.toArray().map((x) => +x.toFixed(2)), +oneW.toFixed(2)], f.nm]);
+      if (TEST && window.__hb) window.__hb.push([sep, out.toArray().map((x) => +x.toFixed(2)), [+f.yaw.toFixed(2), ...f.root.position.toArray().map((x) => +x.toFixed(2)), +oneW.toFixed(2)], f.nm]);
       return out;
     }
     /* kozioł z nagrania: zdarzenia [złapanie, ręka 0 L / 1 P, wypuszczenie]; w dłoni piłka pod dłonią, w locie od dłoni,
@@ -1085,7 +1106,7 @@ export function init(box, D0, opts) {
     }
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
     const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
-    function figs() { const o = {}; o.refs = REFS.map((f) => [f.root.position.x, f.root.position.z, f.yaw, !!f.hand, f.sg3 && +f.sg3.R.toFixed(2), f.sg3 && +f.sg3.L.toFixed(2)]); o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
+    const figs = !TEST ? null : () => { const o = {}; o.refs = REFS.map((f) => [f.root.position.x, f.root.position.z, f.yaw, !!f.hand, f.sg3 && +f.sg3.R.toFixed(2), f.sg3 && +f.sg3.L.toFixed(2)]); o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
       o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); o.nm = {S: F.sc && F.sc.nm, P: F.pa && F.pa.nm};
       { const hs = pl0 && pl0.B.find((x) => x.k === "drib" && lastT >= x.a && lastT < x.b); o.drib = hs ? hs.w : null; } // testy: kto kozłuje i którą ręką
       o.hands = {S: F.sc && F.sc.mo && F.sc.mo.hand, P: F.pa && F.pa.mo && F.pa.mo.hand, O: F.ob && F.ob.mo && F.ob.mo.hand};
@@ -1104,7 +1125,9 @@ export function init(box, D0, opts) {
       o.fp = [...figList(), ...REFS].filter((f) => f.root.visible && f.hand).map((f, i) => [f.nm || "sędzia" + i, ...["L", "R"].map((L) => [[0, -0.28, 0.45], [0, -0.27, -0.24]].map((q) => f.legs[L].an.localToWorld(hv.fromArray(q)).toArray().map((v) => +v.toFixed(3)))), f.root.position.x, f.root.position.z]); // testy: podbicie i pięta (położenie)
       o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
       o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
-      return o; }
+      return o; };
+    // strzelcy, obrońcy i tory biegu od razu, a nie dopiero w pierwszej klatce akcji
+    for (const pl of PL) { yield; const p = pl.p; setNum(p.j || "", p.n, p.id); yield; setDef(p.dd); yield; setRole(p, pl); simSec(pl); yield; xPos(pl, pl.t0 != null ? pl.t0 : -0.25); }
     return {D, scene, arena, refl, PL, pose, camTV, introCam, REP, baseCam, caption, figs, figList, refs: REFS};
   }
   /* — wspólne: rozmiar, kolejka ujęć (wstęp hali, akcja, powtórka), pętla, sterowanie — */
@@ -1133,7 +1156,7 @@ export function init(box, D0, opts) {
     SEG.push({k: "live", g, i, r: k});
     if (REEL) SEG.push({k: "replay", g, i, r: k});
   });
-  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, solo = null, pend = -1, curClk = null, dbgHN = null;
+  let CAM = opts.camera === "tv" || opts.camera === "base" ? opts.camera : "auto", si = 0, st = 0, dbg = null, solo = null, job = null, lastR = -1, curClk = null, dbgHN = null;
   const segPl = (s) => world(s.g).PL[s.i];
   const plT0 = (s) => { const t0 = segPl(s).t0; return t0 != null ? t0 : -0.25; };
   const segT0 = (s) => s.k === "replay" ? segPl(s).tR - 1.15 : (s.k === "live" ? plT0(s) - (si > 0 && SEG[si - 1].k === "intro" && SEG[si - 1].i === s.i ? 0.1 : 0) : plT0(s) - 0.1);
@@ -1147,10 +1170,10 @@ export function init(box, D0, opts) {
     while (skip(s) && guard++ < SEG.length) { si = (si + 1) % SEG.length; s = SEG[si]; }
     const w = world(s.g);
     if (!(s.k === "live" && prev && prev.k === "intro" && prev.i === s.i && prev.g === s.g)) camState.init = false;
-    if (REEL && (!prev || prev.r !== s.r)) { // nowa akcja: zwolnij hale poza bieżącą i następną, następną zbuduj w wolnej chwili
+    if (REEL && s.r !== lastR) { lastR = s.r; // nowa akcja: zwolnij hale poza bieżącą i następną, następną zbuduj w wolnej chwili
       const cur = ORDER[s.r][0], nxt = ORDER[(s.r + 1) % ORDER.length][0];
       for (let g = 0; g < WS.length; g++) if (WS[g] && g !== cur && g !== nxt) dropWorld(g);
-      if (!WS[nxt]) pend = nxt; // zbudowana tuż po cięciu (zaciemnienie przejścia zakrywa chwilę pracy)
+      job = prep(nxt, SEG.find((q) => q.k === "replay" && q.r === s.r)); // reszta dzieje się w step(), po jednym kroku na klatkę
     }
     w.caption(s.i);
     onCap({i: s.r, n: ORDER.length, p: w.PL[s.i].p, D: w.D, k: s.k});
@@ -1176,6 +1199,11 @@ export function init(box, D0, opts) {
     if (made !== scoreSt.made || s.r !== scoreSt.i) { scoreSt.made = made; scoreSt.i = s.r; if (opts.onScore) opts.onScore({i: s.r, p: pl.p, made, side: w.D.side, D: w.D}); }
     const cut = !camState.init || dt == null; if (cut) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
     else { const k = 1 - Math.exp(-dt * (c.kl || 2.6)); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
+    if (rs && c.safe && c.who) { // bohater powtórki nie wychodzi z kadru, gdy nagle ruszy w bok: głowa i tułów najdalej w c.safe szerokości od środka
+      const hw = Math.tan((c.fov || baseFov) * Math.PI / 360) * camera.aspect, L = camState.look, C = camState.pos; let dx = L.x - C.x, dz = L.z - C.z; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n; let lo = 0, hi = 0;
+      for (const b of [c.who.head, c.who.pelvis]) { b.getWorldPosition(SAFE); const X = SAFE.x - C.x, Z = SAFE.z - C.z, z = X * dx + Z * dz, x = -X * dz + Z * dx, m = c.safe * hw * z; if (z > 1) { lo = Math.min(lo, (x + m) / z); hi = Math.max(hi, (x - m) / z); } }
+      const e = (hi + lo) * n; if (e) { L.x -= dz * e; L.z += dx * e; }
+    }
     camera.position.copy(camState.pos); camera.lookAt(camState.look); const dof = camState.dof || (camState.dof = {f: 30, k: 0, z: 13, r: 3.5}), dt_ = c.dof || {f: c.pos.distanceTo(c.look), k: s.k === "intro" ? 0 : 0.9, z: 22, r: 3.5}, dk = cut ? 1 : 1 - Math.exp(-dt * 5), fv = c.fov || baseFov; for (const q of ["f", "k", "z", "r"]) dof[q] += (dt_[q] - dof[q]) * dk; /* nieostrość: w transmisji lekka, w powtórkach wyraźna, po wstępie narasta płynnie */ if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); } camState.rig = camState.rig == null || cut ? (c.rig || 0) : camState.rig + ((c.rig || 0) - camState.rig) * (1 - Math.exp(-dt * 4)); setRig(camState.rig, w.D.hc);
     // sędzia tuż przed obiektywem niskiej kamery znika na tę chwilę, bo zasłaniałby akcję (stoi przy linii, skąd kamera często patrzy)
     for (const f of w.refs) { const d = Math.hypot(f.root.position.x - camera.position.x, f.root.position.z - camera.position.z); f.hid = !dbg && camera.position.y < 16 && d < (f.hid ? 15 : 12); f.root.visible = !f.hid; }
@@ -1188,51 +1216,60 @@ export function init(box, D0, opts) {
     const hid = []; // testy: zbliżenie jednej postaci (pozostałe chwilowo ukryte)
     if (rs && !dbg) for (const f of w.figList()) if (f !== c.who && f.root.visible && Math.hypot(f.root.position.x - camera.position.x, f.root.position.z - camera.position.z) < 2.6 && camera.position.y < 8.5) { f.root.visible = false; hid.push(f); } // nikt nie stoi w obiektywie
     if (solo != null) for (const f of w.figList()) if (f.root.visible && f.nm !== solo) { f.root.visible = false; hid.push(f); }
-    if (post) post.render(w.scene, camera, dof); else renderer.render(w.scene, camera);
+    if (post) { post.render(w.scene, camera, dof); if (!post.imageOk) { post.dispose(); post = null; noPost = true; } } if (!post) renderer.render(w.scene, camera);
     camState.hid = hid.map((f) => f.nm); for (const f of hid) f.root.visible = true;
   }
-  function step(ts) {
+  function step(ts) { try { step1(ts); } catch (e) { if (!opts.onError) throw e; vis = false; opts.onError(e); } } // błąd w trakcie: strona przechodzi na silnik zapasowy
+  function step1(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
     clock += dt;
     // płynność: gdy telefon nie wyrabia (średnio < 28 kl./s), obniżamy jakość o stopień (rozdzielczość, potem bez odbicia);
     // próg poniżej 30 kl./s, bo tryb oszczędzania baterii w iPhonie sam ogranicza animację do 30 kl./s
-    if (opts.quality == null && qLvl > 0) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { if (fpsT / fpsN > 0.036) { qLvl--; applyQuality(); size(); } fpsN = 0; fpsT = 0; } } }
+    // na najniższym stopniu poniżej 20 kl./s przez ok. 10 s: strona dostaje znać i przechodzi na lżejszy, dotychczasowy silnik (onSlow)
+    if (opts.quality == null) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { const a = fpsT / fpsN; if (a > 0.036 && qLvl > 0) { qLvl--; applyQuality(); size(); slow = 0; } else if (qLvl === 0) { slow = a > 0.0495 ? slow + 1 : 0; if (slow === 2 && opts.onSlow) opts.onSlow(); } fpsN = 0; fpsT = 0; } } }
     if (!paused) { st += dt; if (st > segEnd(SEG[si])) enter(si + 1); }
     const s = SEG[si]; pt = segTime(s);
     frameAt(s, pt, camState.init ? dt : null);
     onTick({k: s.k, st, r: s.r, clk: curClk});
-    if (pend >= 0 && live && st > 0.04) { const g = pend; pend = -1; if (!WS[g]) world(g); }
+    if (job && live && st > 0.04 && job.next().done) job = null;
     if (vis && !RM && !paused) raf = requestAnimationFrame(step); // pauza: ostatni kadr zostaje, bez rysowania w kółko
   }
-  let live = false; // rysujemy dopiero po kompilacji shaderów w tle (KHR_parallel_shader_compile), bez zacięcia strony
-  function kick() { if (!raf && vis && live) { last = performance.now(); raf = requestAnimationFrame(step); } }
-  new ResizeObserver(() => { size(); if (!raf && live) frameAt(SEG[si], pt, null); }).observe(wrap);
+  let dead = false, live = false; // rysujemy dopiero po kompilacji shaderów w tle (KHR_parallel_shader_compile), bez zacięcia strony
+  function kick() { if (!raf && vis && live && !dead) { last = performance.now(); raf = requestAnimationFrame(step); } }
+  const OBS = [new ResizeObserver(() => { if (dead) return; size(); if (!raf && live) frameAt(SEG[si], pt, null); })]; OBS[0].observe(wrap);
   size();
-  if (typeof IntersectionObserver === "function") new IntersectionObserver((es) => { vis = es[0].isIntersecting; if (vis) kick(); }, {threshold: 0.05}).observe(wrap);
+  if (typeof IntersectionObserver === "function") { const io = new IntersectionObserver((es) => { vis = es[0].isIntersecting; if (vis) kick(); }, {threshold: 0.05}); OBS.push(io); io.observe(wrap); }
   document.addEventListener("visibilitychange", () => { vis = !document.hidden; if (vis) kick(); });
   si = 0; enter(0);
   const w0 = world(SEG[0].g);
   const MA = window.MB3D_ATH; // mapa fałd strojów ładuje się razem ze shaderami
   if (post) renderer.setRenderTarget(post.rt); // te same odmiany shaderów, których użyje rysowanie do bufora
-  const comp = renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera).catch(() => null) : null; renderer.setRenderTarget(null);
-  const ready = Promise.all([comp, MA && MA.fold ? folds(MA.fold).ready : null])
+  const comp = renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera).catch(() => null) : null, compP = comp && post ? post.compile() : null; renderer.setRenderTarget(null);
+  const ready = Promise.all([comp, compP, MA && MA.fold ? folds(MA.fold).ready : null])
     .then(() => { live = true; if (REEL) enter(si); if (!opts.capture) kick(); else frameAt(SEG[si], 0, null); }); // rolka: plansza tytułowa od pierwszej klatki
   const liveSeg = (i) => SEG.findIndex((s) => s.k === "live" && s.r === i);
-  return {
+  const api = {
     pause(v) { paused = v == null ? !paused : v; if (!paused) kick(); return paused; },
     next() { // do następnej akcji (z wstępem hali, jeśli zmienia się mecz)
       const r = (SEG[si].r + (SEG[si].k === "intro" ? 0 : 1)) % ORDER.length;
       const j = SEG.findIndex((s) => s.r === r && (s.k === "intro" || s.k === "live"));
       enter(SEG[si].k === "intro" ? liveSeg(SEG[si].r) : j); if (paused) frameAt(SEG[si], segTime(SEG[si]), null);
     },
+    go(r) { const j = SEG.findIndex((s) => s.r === r && !skip(s)); if (j >= 0) { enter(j); if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } },
+    camera(m) { if (m) { CAM = m; if (skip(SEG[si])) enter(si + 1); camState.init = false; if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } return CAM; },
+    quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
+    resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready, info() { return {q: qLvl, dof: post ? post.depthOk : false, img: !!post, bad: noPost}; },
+    destroy() { // zwolnienie wszystkiego (strona przechodzi na silnik zapasowy)
+      dead = true; vis = false; paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; for (const o of OBS) o.disconnect(); for (let g = 0; g < WS.length; g++) dropWorld(g); if (post) post.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    },
+  };
+  if (TEST) Object.defineProperties(api, Object.getOwnPropertyDescriptors({ // tylko w laboratorium (esbuild --define:TEST=true)
     tick(dt) { // film: krok pętli o dt sekund (bez requestAnimationFrame), z wywołaniami jak w zwykłej pętli
       clock += dt; st += dt; if (st > segEnd(SEG[si])) enter(si + 1);
       const s = SEG[si]; pt = segTime(s); frameAt(s, pt, camState.init ? dt : null); onTick({k: s.k, st, r: s.r, clk: curClk});
-      if (pend >= 0 && st > 0.04) { const g = pend; pend = -1; if (!WS[g]) world(g); }
+      if (job && st > 0.04 && job.next().done) job = null;
     },
     get segs() { return SEG.map((s) => ({k: s.k, r: s.r, dur: segEnd(s)})); },
-    go(r) { const j = SEG.findIndex((s) => s.r === r && !skip(s)); if (j >= 0) { enter(j); if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } },
-    camera(m) { if (m) { CAM = m; if (skip(SEG[si])) enter(si + 1); camState.init = false; if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } return CAM; },
     debugCam(pos, look, only) { dbg = pos ? [pos, look] : null; solo = pos && only != null ? only : null; },
     renderAt(i, t, dt) { si = liveSeg(i); const s = SEG[si]; st = 0; clock = i * 10 + t; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     renderReplay(i, t, dt) { const j = SEG.findIndex((s) => s.k === "replay" && s.r === i); if (j < 0) return; si = j; const s = SEG[si]; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
@@ -1246,9 +1283,8 @@ export function init(box, D0, opts) {
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
     get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
-    quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
-    resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready,
-  };
+  }));
+  return api;
 }
 
 /* start ze strony: wczytuje parkiet(y) (WebP; w akcjach nocy jeden na halę) i uruchamia scenę; bez WebGL2 zwraca null */
@@ -1260,7 +1296,7 @@ export function start(box, D, floorUrl, opts) {
   const urls = Array.isArray(floorUrl) ? floorUrl : [floorUrl], L = new TextureLoader();
   return Promise.all(urls.map((u) => new Promise((ok, no) => L.load(u, ok, undefined, no)))).then((ts) => {
     let api = null;
-    try { api = init(box, D, Object.assign({}, opts, {floorTex: Array.isArray(floorUrl) ? ts : ts[0]})); } catch (e) { if (typeof console !== "undefined") console.error(e); return null; }
+    try { api = init(box, D, Object.assign({}, opts, {floorTex: Array.isArray(floorUrl) ? ts : ts[0]})); } catch (e) { if (typeof console !== "undefined") console.error(e); if (opts && opts.onError) opts.onError(e); return null; }
     return api.ready.then(() => api, () => api);  // shadery kompilowane w tle (bez zacięcia strony przy przewijaniu)
   }, () => null);
 }

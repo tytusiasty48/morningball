@@ -253,7 +253,8 @@ function jumbo(D, ledMat) {
   return {g, update};
 }
 
-export function makeArena(D, floorTex, maxAniso) {
+/* generator: przerwy (yield) pozwalają budować następną halę po kawałku, bez zacięcia obrazu (main.js: prep) */
+export function* makeArena(D, floorTex, maxAniso) {
   const grp = new Group(), home = [D.hc, D.hc2], seed = (D.arena || "MB").split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
   // parkiet: obraz 2048x1024 obejmuje x -6..100, z -6.4..54.4 (jak w wersji 2,5D)
   floorTex.colorSpace = SRGBColorSpace; floorTex.anisotropy = Math.min(8, maxAniso || 8);
@@ -268,18 +269,18 @@ export function makeArena(D, floorTex, maxAniso) {
     skin: ["#f1c7a5", "#e0b08a", "#c68f66", "#a8714c", "#7f5036", "#5a3825", "#3f271a"],
     hair: ["#14110f", "#14110f", "#2a1d14", "#4a3222", "#8a6a3a", "#c9b48a", "#6b6b6b"],
     pants: ["#1d2129", "#2a3446", "#3b4e72", "#5a5f69", "#c2b59b", "#1d2129"]};
-  const lowB = bowlLayout({hw: 70, hd: 48, rad: 16, depth: 52, y0: 0.6, y1: 27, rows: 18, sp: 2.5, occ: [0.9, 0.72], detail: [7, 13], k0: 1.0, k1: 0.72, chairs: 18}, r, pal);
-  const upB = bowlLayout({hw: 126, hd: 104, rad: 72, depth: 50, y0: 35, y1: 74, rows: 16, sp: 3.2, occ: [0.6, 0.45], detail: [0, 0], k0: 0.55, k1: 0.14}, r, pal);
+  const lowB = bowlLayout({hw: 70, hd: 48, rad: 16, depth: 52, y0: 0.6, y1: 27, rows: 18, sp: 2.5, occ: [0.9, 0.72], detail: [7, 13], k0: 1.0, k1: 0.72, chairs: 18}, r, pal); yield;
+  const upB = bowlLayout({hw: 126, hd: 104, rad: 72, depth: 50, y0: 35, y1: 74, rows: 16, sp: 3.2, occ: [0.6, 0.45], detail: [0, 0], k0: 0.55, k1: 0.14}, r, pal); yield;
   // trybuny tylko w kamerze głównej (warstwa 1); w odbiciu parkietu zastępuje je tania pochyła wstęga z plamkami (warstwa 2)
-  const stands = [stepsMesh(lowB.steps, "#121722"), makeFans(lowB.seats, {chairs: lowB.chairs, chairCol: "#161c2a"}), stepsMesh(upB.steps, "#0b0e15"), makeFans(upB.seats, {})];
+  const stands = [stepsMesh(lowB.steps, "#121722"), stepsMesh(upB.steps, "#0b0e15")]; yield; stands.push(makeFans(lowB.seats, {chairs: lowB.chairs, chairCol: "#161c2a"})); yield; stands.push(makeFans(upB.seats, {})); yield;
   for (const o of stands) { o.traverse((q) => q.layers.set(1)); grp.add(o); }
   const imp = new Mesh(slope(70, 48, 16, 52, 0.6, 27, 10), new MeshBasicMaterial({map: crowdImpostor(pal, r), color: new Color(0.55, 0.55, 0.6), side: DoubleSide}));
-  imp.layers.set(2); grp.add(imp);
+  imp.layers.set(2); grp.add(imp); yield;
   // przy parkiecie: dwa rzędy wzdłuż boiska (naprzeciw stolika) i rząd za każdym koszem
   const cs = [], csCh = [];
   for (const [z, lift] of [[57.4, 0], [60.4, 1.4]]) for (let x = 1.2; x <= 93; x += 2.3) { if (r() > 0.1) cs.push(person(x, lift, z, Math.PI, 0, 1, r, pal)); csCh.push({x, y: lift, z, yaw: Math.PI}); }
   for (const sd of [-1, 1]) for (let z = 3; z <= 47; z += 2.3) { if (Math.abs(z - 25) < 4.5) continue; const x = 47 + sd * 58, yaw = sd > 0 ? -Math.PI / 2 : Math.PI / 2; if (r() > 0.18) cs.push(person(x, 0, z, yaw, 0, 1, r, pal)); csCh.push({x, y: 0, z, yaw}); }
-  grp.add(makeFans(cs, {chairs: csCh, chairCol: "#10141d", shadow: true}));
+  grp.add(makeFans(cs, {chairs: csCh, chairCol: "#10141d", shadow: true})); yield;
   // fotoreporterzy na parkiecie za linią końcową, po obu stronach kosza: siedzą nisko, aparat z obiektywem przy twarzy (neutralni); 4–5 stóp za linią, przed nimi przechodzi sędzia
   const ph = [], camM = [];
   for (const sd of [-1, 1]) for (const z of [9.6, 12.4, 15.2, 34.8, 37.6, 40.4]) {
@@ -289,7 +290,7 @@ export function makeArena(D, floorTex, maxAniso) {
     ph.push(Object.assign(s, {shirt: r() < 0.7 ? "#15171c" : "#3a3f4a", pants: "#15171c", sleeve: true, fan: 2}));
     camM.push(new Matrix4().compose(new Vector3(x, -1.05, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(1, 1, 1)));
   }
-  grp.add(makeFans(ph, {}));
+  grp.add(makeFans(ph, {})); yield;
   const cb = new BoxGeometry(0.42, 0.34, 0.3).translate(0.05, 3.32, 0.42), lens = new CylinderGeometry(0.11, 0.13, 0.62, 10).rotateX(Math.PI / 2).translate(0.05, 3.3, 0.86);
   const camI = new InstancedMesh(cb, new MeshStandardMaterial({color: "#0c0d10", roughness: 0.45, metalness: 0.3}), camM.length);
   const lensI = new InstancedMesh(lens, new MeshStandardMaterial({color: "#16181d", roughness: 0.3, metalness: 0.5}), camM.length);
@@ -299,7 +300,7 @@ export function makeArena(D, floorTex, maxAniso) {
   const fas = new Mesh(band(121.5, 99.5, 67.5, 26.5, 35.2, 10), new MeshBasicMaterial({color: "#05070b", side: DoubleSide})); grp.add(fas); // ciemny pas między misami
   const words = ["MORNINGBALL", (D.arena || "").toUpperCase(), (D.city || "").toUpperCase()].filter(Boolean);
   const ledT = ledTexture(home, words), ledM = new MeshBasicMaterial({map: ledT, toneMapped: false, side: DoubleSide});
-  const glowT = glowTexture();
+  const glowT = glowTexture(); yield;
   const glowM = new MeshBasicMaterial({map: glowT, color: new Color(home[0]).lerp(new Color("#ffffff"), 0.3), transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide});
   const leds = [];
   for (const [ya, yb, inset] of [[28.2, 31.6, 0], [76.5, 79.0, 0]]) {
@@ -327,11 +328,11 @@ export function makeArena(D, floorTex, maxAniso) {
     const lm = new InstancedMesh(new PlaneGeometry(2.5, 1.5), new MeshBasicMaterial({color: new Color(11, 10.2, 8.8), side: DoubleSide, fog: false}), L.length), q = new Object3D(); L.forEach(([x, y, z], i) => { q.position.set(x, y, z); q.lookAt(47 + (x - 47) * 0.35, 0, 25 + (z - 25) * 0.2); q.updateMatrix(); lm.setMatrixAt(i, q.matrix); }); lm.layers.set(1); lm.frustumCulled = false; grp.add(lm);
     for (const [x, y, z, a, b, c] of tr) { const m = new Mesh(new BoxGeometry(a, b, c), new MeshBasicMaterial({color: "#0b0d12"})); m.position.set(x, y, z); m.layers.set(1); grp.add(m); }
   }
-  const baskets = [basket(false, D.hc), basket(true, D.hc)];
+  yield; const baskets = [basket(false, D.hc), basket(true, D.hc)]; yield;
   baskets.forEach((b) => grp.add(b.g));
   // telebim (pierścienie LED z tą samą przewijaną teksturą co pasy wokół hali)
   const ledJ = new MeshBasicMaterial({map: ledT.clone(), toneMapped: false}); leds.push({material: ledJ});
-  const jb = jumbo(D, ledJ); grp.add(jb.g);
+  const jb = jumbo(D, ledJ); grp.add(jb.g); yield;
   // ławki rezerwowych przy stoliku sędziowskim (gospodarze z lewej), rezerwowi w dresach w barwach klubu wstają po koszu swojej drużyny
   const bench = (x0, col, col2, fan) => {
     const seats = [], chairs = [];
@@ -343,7 +344,7 @@ export function makeArena(D, floorTex, maxAniso) {
     }
     return makeFans(seats, {chairs, chairCol: col, shadow: true});
   };
-  grp.add(bench(12.2, D.hc, D.hc2, 1), bench(62.8, D.vc, D.vc2, 0));
+  grp.add(bench(12.2, D.hc, D.hc2, 1)); yield; grp.add(bench(62.8, D.vc, D.vc2, 0)); yield;
   // stolik sędziowski: sędziowie stolikowi i spiker (neutralni, nie wstają)
   const off = [];
   for (let k = 0; k < 6; k++) { const s = person(35 + k * 4.8, 0, -13.7, 0, 0, 1, r, pal); off.push(Object.assign(s, {shirt: k % 3 === 1 ? "#7a7f89" : "#1b1e25", pants: "#1b1e25", sleeve: true, fan: 2})); }

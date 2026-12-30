@@ -61,6 +61,7 @@ const lum = (c) => 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
 /* brzeg sylwetki i światło odbite od parkietu (jasne, oświetlone z góry drewno doświetla od dołu; siła z natężenia świateł hali) */
 const RIM = (k, occ, gl) => "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * " + k + " * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0);\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.34, 0.275, 0.20) * (0.5 - 0.5 * inverseTransformDirection(normalize(normal), viewMatrix).y) * " + (occ || "1.0") + "; }" + RIG_GLSL(occ, gl);
 const NOISE = RIG_PARS + `
+float bel_(float x) { return exp(-x * x); } // zamiast pow(x, 2.0): potęga liczby ujemnej jest w GLSL nieokreślona i na iPhonie dałaby czarne plamy
 float hsh3(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
  return mix(mix(mix(hsh3(i), hsh3(i + vec3(1,0,0)), f.x), mix(hsh3(i + vec3(0,1,0)), hsh3(i + vec3(1,1,0)), f.x), f.y),
@@ -140,7 +141,7 @@ function player(o) {
   const bm = bodyMat([skin, lip, hairC, C("#d9d6cf"), C("#1b120c"), C(o.sock || "#f1f1f1"), C(o.shoe || "#141414"), C(o.sole || "#e9e9e9"), C("#2a2d34"), palm], [0.46, 0.4, 0.8, 0.2, 0.1, 0.9, 0.5, 0.6, 0.85, 0.55], HR, A.face, A.hc);
   { let h = 7; for (const ch of String(o.name || "") + (o.num || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; bm.userData.sdd.value.set(5 + (h % 97) * 0.37, 9 + ((h >> 7) % 89) * 0.41, 2 + ((h >> 14) % 83) * 0.43); }
   const add = (g, mat) => { const m = new SkinnedMesh(g, mat); m.castShadow = true; m.frustumCulled = false; root.add(m); m.bind(skel, I4); return m; };
-  const dbg = window.__ath2dbg || ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
+  const dbg = TEST ? window.__ath2dbg || "" : ""; // laboratorium: "cialo" bez stroju, "stroj" bez ciała
   const body = dbg === "stroj" ? new Group() : add(o.ref && dbg !== "cialo" ? refBody() : geo(dbg === "cialo" ? "cialo_pelne" : "cialo", 0, k), bm); if (dbg === "stroj") root.add(body);
   const sp = kitSpec(o.club || "", o.light != null ? o.light : lum(C(o.jersey || "#888888")) > 0.6, {c: o.jersey, s: o.trim}), sst = o.shoes || o.ref && REF_SHOE || shoeSet(o.sid || (o.name || "") + (o.num || ""), sp);
   if (dbg !== "stroj") P.buty.forEach((g, i) => add(geo("buty", i, 0), shoeMat(sst, NOISE, RIM)));

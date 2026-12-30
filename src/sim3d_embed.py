@@ -13,7 +13,9 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-LIB = os.path.join(ROOT, "vendor", "mb3d.js")
+LIB = os.path.join(ROOT, "vendor", "mb3d.js")  # dotychczasowy silnik: asysty jednego meczu i zapas dla akcji nocy
+LIB2 = os.path.join(ROOT, "vendor", "mb3d2.js")  # akcje nocy: nowy silnik (od 30.12)
+MODEL = os.path.join(ROOT, "vendor", "zawodnik.js")  # model zawodnika i strojów
 
 CSS = """
 .mvw{display:flex;align-items:center;gap:6px;margin:0 0 8px;font:700 12px Figtree,sans-serif;color:var(--mut)}
@@ -50,9 +52,9 @@ NOTE = ("Animacja poglądowa w 3D. Z ESPN: podający, strzelec, numery koszulek 
         "Przycisk 2D włącza poprzednią wersję animacji.")
 
 
-def version():
+def version(path=None):
     try:
-        return hashlib.sha1(open(LIB, "rb").read()).hexdigest()[:10]
+        return hashlib.sha1(open(path or LIB, "rb").read()).hexdigest()[:10]
     except OSError:
         return ""
 
@@ -155,15 +157,17 @@ REEL_CSS = """
 REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu meczów ESPN: wsady, alley-oopy, kontry po przechwycie, "
              "rzuty z daleka, końcówki i rzuty równo z syreną, najwyżej jedna akcja z meczu i różne rodzaje zagrań. Z ESPN: kto trafił, kto podał, "
              "kto przechwycił albo zebrał piłkę i kto ją stracił, numery koszulek i nazwiska, miejsce i rodzaj rzutu, czas i wynik (także na "
-             "telebimie), hala, miejsce straty przy przechwycie, wzrost zawodników i dziesięciu zawodników na parkiecie (piątki ze zmian w zapisie "
+             "telebimie), hala, miejsce straty przy przechwycie, wzrost i waga zawodników oraz dziesięciu zawodników na parkiecie (piątki ze zmian w zapisie "
              "meczu). Kolor skóry i włosów, objętość i długość fryzury oraz zarost (wąsy, broda, żuchwa, policzki) odczytane automatycznie z sylwetki "
-             "na oficjalnym zdjęciu ESPN i pokazane w uproszczeniu (samego zdjęcia nie pokazujemy ani nie zapisujemy; możliwe pomyłki). Umowne: twarze, kolor butów, "
-             "miejsce zbiórki przed szybkim atakiem, tory i tempo biegu, kozioł (także którą ręką), zwody i kontakt z obrońcą przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie, ławki, "
-             "kibice i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze się zmieniają). Stroje w barwach "
-             "drużyn, bez dokładnych wzorów; parkiety to nasze własne wzory hal gospodarzy. Ruchy (kozioł, crossover, bieg, podanie, rzut, "
+             "na oficjalnym zdjęciu ESPN i pokazane w uproszczeniu (samego zdjęcia nie pokazujemy ani nie zapisujemy; możliwe pomyłki). Umowne: twarze, "
+             "sylwetka dobrana do wzrostu i wagi, kolory i wzory butów, skarpety, jasny albo ciemny komplet strojów, miejsce zbiórki przed szybkim atakiem, "
+             "tory i tempo biegu, kozioł (także którą ręką), zwody i kontakt z obrońcą przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie i ich gesty, "
+             "ławki, kibice, światło, nieostre tło, ujęcia powtórek i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze "
+             "się zmieniają). Stroje w barwach drużyn z uproszczonym wzorem, bez znaków sponsorów i producenta; parkiety to nasze własne wzory hal gospodarzy. "
+             "Ciało zawodnika pochodzi z otwartego modelu MakeHuman. Ruchy (kozioł, crossover, bieg, podanie, rzut, "
              "lay-up, wsad, krok obronny) to nagrania motion capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; "
-             "sięgnięcie po piłkę przy przechwycie oraz wysokość wyskoku i ruch rąk przy wsadzie są umowne. Po każdej akcji powtórka w zwolnionym tempie z innego "
-             "ujęcia. Kamera: przycisk 🎥 (Auto z powtórkami, jak w TV, zza kosza). Dotknij akcji na liście, żeby do niej przejść.")
+             "sięgnięcie po piłkę przy przechwycie oraz wysokość wyskoku i ruch rąk przy wsadzie są umowne. Po każdej akcji powtórka w zwolnionym tempie "
+             "z bliska. Kamera: przycisk 🎥 (Auto z powtórkami, jak w TV, zza kosza). Dotknij akcji na liście, żeby do niej przejść.")
 
 
 REEL_NOPHOTO = "Bez zdjęcia w ESPN, więc z umownym kolorem skóry i krótkimi włosami:"
@@ -226,11 +230,13 @@ var m=B.querySelector(".rl3"),w=m.querySelector(".s3w"),D,FL;
 try{D=JSON.parse(B.getAttribute("data-j"));FL=JSON.parse(B.getAttribute("data-floors"))}catch(e){return}
 var ok=false;try{var c=document.createElement("canvas");ok=!!(window.IntersectionObserver&&window.Promise&&c.getContext("webgl2"))}catch(e){}
 if(!ok||FL.some(function(u){return !u}))return;
-var base=/\/(archive|lab)\/[^\/]*$/.test(location.pathname)?"../":"",V="@@VER@@",L=null;
-function lib(){if(window.MB3D)return Promise.resolve(window.MB3D);
- if(!L)L=new Promise(function(res,rej){var s=document.createElement("script");s.src=base+"vendor/mb3d.js?v="+V;s.async=true;
-  s.onload=function(){window.MB3D?res(window.MB3D):rej(new Error("brak MB3D"))};s.onerror=function(){L=null;rej(new Error("mb3d.js"))};document.head.appendChild(s)});
- return L}
+var base=/\/(archive|lab|proba)\/[^\/]*$/.test(location.pathname)?"../":"",V="@@VER@@",V2="@@VER2@@",VM="@@VERM@@",L={},OLD=!V2||!VM||!!window.__mbOld;
+// nowy silnik i model zawodnika (vendor/mb3d2.js, vendor/zawodnik.js); gdy nie ruszy albo telefon nie wyrabia, dotychczasowy silnik (vendor/mb3d.js), zapamiętany na 7 dni
+try{if(+localStorage.getItem("mb3dold")>Date.now())OLD=true}catch(e){}
+function js(u){return L[u]||(L[u]=new Promise(function(res,rej){var s=document.createElement("script");s.src=base+u;s.async=true;s.onload=res;
+ s.onerror=function(){delete L[u];rej(new Error(u))};document.head.appendChild(s)}))}
+function lib(){return OLD?js("vendor/mb3d.js?v="+V).then(function(){return window.MB3D}):
+ Promise.all([js("vendor/mb3d2.js?v="+V2),js("vendor/zawodnik.js?v="+VM)]).then(function(){return window.MB3D2})}
 function bg(el){if(!el)return null;var u=/url\(["']?([^"')]+)/.exec(getComputedStyle(el).backgroundImage||"");return u?u[1]:null}
 var LG={};B.querySelectorAll(".rlgs .lgo").forEach(function(el){var t=el.getAttribute("aria-label"),u=bg(el);if(t&&u)LG[t]=u});
 D.games.forEach(function(g){if(LG[g.away])g.la=LG[g.away];if(LG[g.home])g.lh=LG[g.home]});
@@ -251,7 +257,7 @@ function seg(o){var p=o.p,g=o.D;CUR=p;
 // plansza tytułowa i przejścia liczone czasem animacji (tak samo w zwykłej pętli i przy nagrywaniu filmu)
 var FX=null;
 function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-function tick(o){var f=q(".fx3"),s=o.st;
+function tick(o){var f=q(".fx3"),s=o.st;if(window.__mbT)window.__mbT(o);
  if(o.clk!=null&&CUR){var tx=qq(CUR.q)+" 0:"+(o.clk<10?"0":"")+o.clk.toFixed(1).replace(".",","),e3=q(".q3");if(e3.textContent!==tx)e3.textContent=tx}
  if(FX==="cut")f.style.opacity=Math.max(0,0.9*(1-s/0.45)).toFixed(3);
  else if(FX==="wipe"){var u=Math.min(1,s/0.55);f.style.opacity=u<1?"1":"0";f.style.backgroundPosition=(100-100*u).toFixed(1)+"% 0"}
@@ -264,21 +270,27 @@ function score(o){var p=o.p,k=o.made?0:(p.p||0),a=q(".sa"),h=q(".sh"),sd=o.side;
 function fail(e){if(window.console)console.warn("MorningBall 3D:",e);st=2;m.hidden=true;if(api)api.pause(true)}
 q(".cam3").textContent=CL[cam];
 m.hidden=false;
-function go(){if(st)return;st=1;if(io)io.disconnect();
- var to=setTimeout(function(){if(!api)fail("za długie ładowanie")},60000);
- lib().then(function(MB){return MB.start(m,D,FL.map(function(u){return base+u}),{onCaption:cap,onScore:score,onSeg:seg,onTick:tick,camera:cam,onLost:function(){fail("utrata kontekstu WebGL")}})})
- .then(function(c){clearTimeout(to);if(!c)return fail("WebGL");api=c;window.__mb3d=c;
+var RUN=0;
+function bad(n,why,keep){ // n: numer próby; kłopot z nowym silnikiem → raz jeszcze, dotychczasowym
+ if(n!==RUN)return;if(OLD)return fail(why);
+ if(window.console)console.warn("MorningBall 3D → dotychczasowy silnik:",why);OLD=true;if(keep)try{localStorage.setItem("mb3dold",Date.now()+6048e5)}catch(e){}
+ try{if(api&&api.destroy)api.destroy()}catch(e){}api=null;var cv=q("canvas");cv.replaceWith(cv.cloneNode(false));q(".ld").classList.remove("off");if(window.__mbWhy)window.__mbWhy(why);run()}
+function go(){if(st)return;st=1;if(io)io.disconnect();run()}
+function run(){var n=++RUN,to=setTimeout(function(){if(!api)bad(n,"za długie ładowanie")},OLD?60000:45000);
+ lib().then(function(MB){return n!==RUN?null:MB.start(m,D,FL.map(function(u){return base+u}),{onCaption:cap,onScore:score,onSeg:seg,onTick:tick,camera:cam,
+  onLost:function(){bad(n,"utrata kontekstu WebGL",1)},onSlow:function(){bad(n,"za mało klatek",1)},onError:function(e){bad(n,"błąd: "+String(e&&e.message||e).slice(0,120))}})})
+ .then(function(c){clearTimeout(to);if(n!==RUN){try{if(c&&c.destroy)c.destroy()}catch(e){}return}if(!c)return bad(n,"WebGL");api=c;window.__mb3d=c;
   requestAnimationFrame(function(){requestAnimationFrame(function(){q(".ld").classList.add("off")})});
   q(".pp").onclick=function(){var p=c.pause();this.textContent=p?"▶":"❚❚"};
   q(".nx").onclick=function(){c.next()};
   q(".fsb").onclick=function(){w.classList.toggle("fs");document.body.style.overflow=w.classList.contains("fs")?"hidden":"";c.resize()};
   q(".cam3").onclick=function(ev){ev.stopPropagation();cam=CAMS[(CAMS.indexOf(cam)+1)%CAMS.length];c.camera(cam);this.textContent=CL[cam];try{localStorage.setItem("mbcam3",cam)}catch(e){}};
   li.forEach(function(x,k){x.onclick=function(){c.go(k);w.scrollIntoView({block:"nearest",behavior:"smooth"})}})})
- .catch(function(e){clearTimeout(to);fail(e)})}
+ .catch(function(e){clearTimeout(to);bad(n,String(e&&e.message||e))})}
 var io=new IntersectionObserver(function(es){if(es[0].isIntersecting)go()},{rootMargin:"300px"});
 io.observe(w);
 })();</script>"""
 
 
 def reel_boot():
-    return REEL_BOOT.replace("@@VER@@", version())
+    return REEL_BOOT.replace("@@VER@@", version()).replace("@@VER2@@", version(LIB2)).replace("@@VERM@@", version(MODEL))

@@ -1,9 +1,10 @@
 {
   "name": "mb3d",
   "private": true,
-  "description": "MorningBall: animacja asyst w 3D (three.js). Zbudowany plik trafia do vendor/mb3d.js (commitowany, automat nie buduje).",
+  "description": "MorningBall: akcje nocy w 3D (three.js). Zbudowany plik trafia do vendor/mb3d2.js, model do vendor/zawodnik.js (oba commitowane, automat nie buduje). vendor/mb3d.js: dotychczasowy silnik, tylko awaryjnie.",
   "scripts": {
-    "build": "esbuild main.js --bundle --minify --format=iife --global-name=MB3D --target=es2019,safari14 --outfile=../../vendor/mb3d.js"
+    "build": "esbuild main.js --bundle --minify --define:TEST=false --format=iife --global-name=MB3D2 --target=es2019,safari14 --outfile=../../vendor/mb3d2.js",
+    "lab": "esbuild main.js --bundle --minify --define:TEST=true --format=iife --global-name=MB3D --target=es2019,safari14 --outfile=../../lab/mb3d_m2.js"
   },
   "devDependencies": {
     "esbuild": "0.24.2",

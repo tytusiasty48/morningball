@@ -26,9 +26,9 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
   }
   function pick(pl, sh, list, tg, who) { // najmniej zasłonięty kandydat; pen: kara za gorszy kąt (kolejność upodobań)
     const ts = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map((u) => sh.a + (sh.b - sh.a) * u), Bs = ts.map((t) => others(pl, t, who)); let bc = 1e9;
-    if (api.only && list.some((q) => q.nm === api.only)) list = list.filter((q) => q.nm === api.only); // testy
+    if (TEST && api.only && list.some((q) => q.nm === api.only)) list = list.filter((q) => q.nm === api.only); // testy
     for (const q of list) { const c = ts.reduce((s, t, i) => s + cost(pl, q.cam(t), tg(t), Bs[i]) * (i > 3 ? 1.4 : 0.7), 0) / ts.length + (q.pen || 0); // koniec ujęcia (podanie, wyjście w górę) waży więcej
-      if (api.log) (sh.all = sh.all || []).push([q.nm, q.g, +c.toFixed(2), +(q.pen || 0).toFixed(2)]); if (c < bc) { bc = c; sh.c = q; } }
+      if (TEST && api.log) (sh.all = sh.all || []).push([q.nm, q.g, +c.toFixed(2), +(q.pen || 0).toFixed(2)]); if (c < bc) { bc = c; sh.c = q; } }
     sh.cost = +bc.toFixed(2); return sh;
   }
   /* kadr z piłką: stałe przesunięcie w bok i kąt widzenia dobrane do całego ujęcia (bez „oddychania” obiektywu), żeby kozłowana piłka nie uciekała za brzeg */
@@ -87,16 +87,16 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
     if (sh.k === "ride" || sh.k === "pass") { // sylwetka od kolan po głowę, miejsce przed biegnącym
       const pa = sh.k === "pass", D = q.D; look = new Vector3(pv.x, P.lerp(3.95, pv.y + 0.65, 0.6), pv.z); if (!pa) look.add(new Vector3(D.x * (pl.left ? -1 : 1), 0, D.z * (pl.left ? -1 : 1)).multiplyScalar(q.nm === "chase" ? 2.5 : 0.25)); else { look.lerp(bw, 0.12); look.y += 0.4 * P.sm((t - pl.tP + 0.5) / 0.4); } if (q.nm === "chase") look.y += 0.9; f = pos.distanceTo(pv); look.y = Math.max(look.y, hd.y + 0.72 - 0.78 * f * Math.tan(fov * Math.PI / 360)); kl = 14; // miejsce nad głową, także u najwyższych
     } else if (sh.k === "rim") {
-      const rw = W(pl, P.RX, 9.7, P.RZ), k = P.sm((t - (pl.tR - 0.45)) / 0.4), bc = bw.clone(); bc.y = P.cl((bc.y - 4) / 7) * 7 + 4; look = new Vector3(pv.x, pv.y + 1.3, pv.z).lerp(rw, q.mx * (0.5 + 0.5 * k)).lerp(bc, 0.12); fov = q.fv * (1 - 0.06 * P.sm(u * 1.2)); f = pos.distanceTo(pv); z = Math.max(5, pos.distanceTo(rw) - f + 3); kl = 7;
+      const rw = W(pl, P.RX, 9.7, P.RZ), k = P.sm((t - (pl.tR - 0.45)) / 0.4), bc = bw.clone(); bc.y = P.cl((bc.y - 4) / 7) * 7 + 4; look = new Vector3(pv.x, pv.y + 1.3, pv.z).lerp(rw, q.mx * (0.5 + 0.5 * k)); look.add(bc.sub(look).multiplyScalar(0.12).clampLength(0, 1.0)); fov = q.fv * (1 - 0.06 * P.sm(u * 1.2)); f = pos.distanceTo(pv); z = Math.max(5, pos.distanceTo(rw) - f + 3); kl = 7;
     } else if (sh.k === "face") {
-      const k = P.sm((t - (pl.tR - 0.6)) / 0.4); look = new Vector3(pv.x, P.lerp(pv.y + 1.35, hd.y + 0.75, k), pv.z).lerp(bw, 0.08 + 0.10 * k * (t < pl.tR + 0.05 ? 1 : 0.4)); f = pos.distanceTo(hd); z = 3.5; rad = 9;
+      const k = P.sm((t - (pl.tR - 0.6)) / 0.4); look = new Vector3(pv.x, P.lerp(pv.y + 1.35, hd.y + 0.75, k), pv.z); look.add(bw.clone().sub(look).multiplyScalar(0.08 + 0.10 * k * (t < pl.tR + 0.05 ? 1 : 0.4)).clampLength(0, 0.62)); /* piłka w rękach podającego, daleko z boku, nie wypycha strzelca z kadru */ f = pos.distanceTo(hd); z = 3.5; rad = 9;
     } else if (sh.k === "fly") { // strzelec u dołu, kosz i lot piłki nad nim
       const s0 = q.s0, rw = W(pl, P.RX, 9.6, P.RZ), k = P.sm(u * 1.25), x = P.lerp(s0.x, P.RX, 0.42), y = P.lerp(s0.z, P.RZ, 0.42), h = Math.hypot(x - c.x, y - c.z), el = Math.atan2(b[1] - c.y, Math.hypot(b[0] - c.x, b[2] - c.z)); fov = q.fv - 5 * k; look = W(pl, x, c.y + h * Math.tan(Math.max(0.09, Math.min(0.24, el + 0.10 - fov * Math.PI / 360))), y); // piłka w najwyższym punkcie lotu zostaje w kadrze
       f = P.lerp(pos.distanceTo(hd), pos.distanceTo(rw), P.sm(k * 1.3)); z = P.lerp(5, 9, k); rad = 7;
     } else { const rw = W(pl, P.RX, 9.45, P.RZ), bc = bw.clone().sub(rw); bc.setLength(Math.min(3.4, bc.length() || 0.01)); const e = P.sm((t - (pl.ev.make - 0.16)) / 0.2); look = rw.clone().addScaledVector(bc, P.lerp(0.42, 0.14, e) * (1 - P.sm((u - 0.6) / 0.3))); look.y -= 0.35 * e; fov = q.fv * P.lerp(1.24, 0.98, e) * (1 - 0.04 * u); f = pos.distanceTo(rw); z = 2.6; rad = 9; } // siatka z bliska
     if (sh.off) { const X = pv.x - pos.x, Z = pv.z - pos.z, d = Math.hypot(X, Z) || 1; look.x -= Z / d * sh.off; look.z += X / d * sh.off; } // miejsce na piłkę z boku
     pos.add(new Vector3(Math.sin(t * 5.1 + r) * 0.05, Math.sin(t * 6.7 + 2 * r) * 0.04, Math.sin(t * 4.3 + 3 * r) * 0.05)); // ręka operatora
-    return {pos, look, fov, rig: q.nm === "low" || q.nm === "under" ? 1.5 : 1, who, kl, dof: {f, k: 1, z, r: rad}};
+    return {pos, look, fov, safe: sh.k === "ride" || sh.k === "pass" || sh.k === "face" ? 0.60 : sh.k === "rim" ? 0.80 : 0, rig: q.nm === "low" || q.nm === "under" ? 1.5 : 1, who, kl, dof: {f, k: 1, z, r: rad}};
   }
   const api = {shots, dur, at, cam, only: null, log: false}; return api;
 }

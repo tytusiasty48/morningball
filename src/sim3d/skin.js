@@ -39,7 +39,7 @@ if (gSkn > 0.01) {
   vec3 ps = p + sdd; float n1 = vn3(ps * 2.1), n2 = vn3(ps * 5.7), n3 = vn3(ps * 15.0), L_ = dot(c0, vec3(0.3, 0.6, 0.1)), lt = smoothstep(0.10, 0.42, L_);
   float R = 0.55, oil = 0.0, rd = 0.0, dk = 0.0; // R: jak bardzo poci się miejsce, oil: połysk, rd: cieplejszy odcień, dk: ciemniej
   if (p.y > HC.y - 0.62) {
-    vec3 d_ = p - HC; float th = degrees(asin(d_.y / length(d_))), ph = degrees(abs(atan(d_.x, d_.z)));
+    vec3 d_ = p - HC; float th = degrees(asin(clamp(d_.y / length(d_), -1.0, 1.0))), ph = degrees(abs(atan(d_.x, d_.z)));
     float fh = smoothstep(1.0, 9.0, th) * smoothstep(84.0, 62.0, ph), no = exp(-ph * ph / 90.0 - (th + 19.0) * (th + 19.0) / 90.0), ck = exp(-(ph - 37.0) * (ph - 37.0) / 260.0 - (th + 20.0) * (th + 20.0) / 150.0), nk = smoothstep(-52.0, -66.0, th);
     R = 0.62 + 0.36 * fh + 0.3 * no + 0.25 * nk; oil = 0.6 * fh + 0.9 * no + 0.3 * ck;
     rd = 0.75 * ck + 0.9 * no + 0.8 * smoothstep(80.0, 88.0, ph) * smoothstep(-32.0, -22.0, th) * smoothstep(16.0, 6.0, th);
