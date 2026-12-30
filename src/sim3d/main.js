@@ -18,6 +18,9 @@ import {CLIPS, sample, mix, put, pose0, mirror, copyPose} from "./mocap.js";
 const DUNK_H0 = 9.1; // wysokość piłki w dłoniach przy wsadzie (skala 1, bez dodatkowego skoku), zmierzona w teście 26.12
 import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
 import {CROWD} from "./crowd.js";
+import {makePost} from "./post.js";
+import {setRig} from "./rig.js";
+import {makeReplay} from "./replay.js";
 
 const SPD = 1.0, HOLD = 0.9, INTRO = 4.0;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -111,12 +114,14 @@ export function init(box, D0, opts) {
     w.refl.getRenderTarget().dispose();
     if (w.scene.environment) w.scene.environment.dispose();
   }
+  let post = null; // obraz jak z kamery (post.js): nieostre tło, poświata, kolory
   function applyQuality() {
     const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(qLvl >= 2 ? Math.min(2, dpr) : qLvl === 1 ? Math.min(1.5, dpr) : 1);
-    RS = qLvl >= 2 ? 0.5 : 0.36; for (const w of WS) if (w) w.refl.visible = qLvl >= 1; REFL.k.value = qLvl >= 1 ? 0.92 : 0;
+    RS = qLvl >= 2 ? 0.5 : 0.36; for (const w of WS) if (w) w.refl.visible = qLvl >= 1; REFL.k.value = qLvl >= 1 ? 0.92 : 0; if (post) post.level = qLvl;
   }
   applyQuality();
+  if (opts.post !== false) post = makePost(renderer); if (post) post.level = qLvl;
 
   /* jedna hala: scena, światła, parkiet z odbiciem, kibice, zawodnicy, piłka i plan akcji tego meczu */
   function buildWorld(D, floorTex) {
@@ -126,7 +131,7 @@ export function init(box, D0, opts) {
     scene.add(new HemisphereLight("#9aabc9", "#3a2614", 0.34));
     // światło jak w transmisji: równo na całym parkiecie (szerszy stożek), spadek dopiero na trybunach; doświetlenie od strony kamery TV
     const key = new SpotLight("#fff1dc", 3.5, 0, 0.64, 0.32, 0); key.position.set(47, 95, 30); key.target.position.set(47, 0, 25);
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 40; key.shadow.camera.far = 140; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 40; key.shadow.camera.far = 140; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 2.4; key.shadow.intensity = 0.84; /* 30.12: miększy brzeg i jaśniejszy środek cienia, bo w hali świeci wiele lamp naraz */
     scene.add(key, key.target);
     const rimL = new DirectionalLight("#c9dcff", 0.35); rimL.position.set(-40, 50, -60); scene.add(rimL);
     const tvL = new DirectionalLight("#fff4e6", 0.55); tvL.position.set(47, 40, 110); tvL.target.position.set(47, 0, 25); scene.add(tvL, tvL.target);
@@ -392,10 +397,13 @@ export function init(box, D0, opts) {
     function separate(cont, fixed) {
       const dt = curDt, D0 = 1.8; sepL.length = 0;
       for (const f of figList()) { if (!f.root.visible || !f.nm) continue; const m = f.mo || (f.mo = {}); if (!cont || m.ox == null) m.ox = m.oz = 0; const e = Math.exp(-dt / 0.45), c = Math.cos(f.yaw), s = Math.sin(f.yaw), p = f.pelvis.position, k = f.root.scale.x;
-        sepL.push({f, m, w: fixed.indexOf(f) >= 0 ? 0 : 1, x: f.root.position.x + (p.x * c + p.z * s) * k, z: f.root.position.z + (p.z * c - p.x * s) * k, ox: m.ox * e, oz: m.oz * e}); }
+        sepL.push({f, m, w: fixed.indexOf(f) >= 0 ? 0 : 1, x: f.root.position.x + (p.x * c + p.z * s) * k, z: f.root.position.z + (p.z * c - p.x * s) * k, ox: m.ox * e, oz: m.oz * e, h: f.head.getWorldPosition(new Vector3())}); }
       for (let it = 0; it < 3; it++) for (let i = 0; i < sepL.length; i++) for (let j = i + 1; j < sepL.length; j++) {
         const a = sepL[i], b = sepL[j]; if (!a.w && !b.w) continue; let dx = a.x + a.ox - b.x - b.ox, dz = a.z + a.oz - b.z - b.oz; const d = Math.hypot(dx, dz); if (d >= D0) continue;
         if (d < 0.05) { dx = Math.cos(i * 2.4); dz = Math.sin(i * 2.4); } else { dx /= d; dz /= d; } const q = (D0 - d) / (a.w + b.w); a.ox += dx * q * a.w; a.oz += dz * q * a.w; b.ox -= dx * q * b.w; b.oz -= dz * q * b.w; }
+      for (let it = 0; it < 2; it++) for (let i = 0; i < sepL.length; i++) for (let j = i + 1; j < sepL.length; j++) { // pochyleni ku sobie: głowy co najmniej 1,2 stopy od siebie
+        const a = sepL[i], b = sepL[j]; if (!a.w && !b.w) continue; const dy = a.h.y - b.h.y, D1 = 1.44 - dy * dy; if (D1 <= 0) continue; let dx = a.h.x + a.ox - b.h.x - b.ox, dz = a.h.z + a.oz - b.h.z - b.oz; const d = Math.hypot(dx, dz), D = Math.sqrt(D1); if (d >= D) continue;
+        if (d < 0.05) { dx = a.x - b.x; dz = a.z - b.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; } else { dx /= d; dz /= d; } const q = (D - d) / (a.w + b.w); a.ox += dx * q * a.w; a.oz += dz * q * a.w; b.ox -= dx * q * b.w; b.oz -= dz * q * b.w; }
       for (const a of sepL) { const lim = cont ? 8 * dt : 9, ux = a.ox - a.m.ox, uz = a.oz - a.m.oz, u = Math.hypot(ux, uz), g = u > lim ? lim / u : 1; a.m.ox += ux * g; a.m.oz += uz * g; a.f.root.position.x += a.m.ox; a.f.root.position.z += a.m.oz; if (!a.w && a.f === sepH) { ball.position.x += a.m.ox; ball.position.z += a.m.oz; } } // przejmuje piłkę w trakcie ustępowania: piłka idzie razem z nim
     }
     /* obrót w miejscu (30.12): drobne kroki zamiast stóp sunących po łuku; tylko nogi, gdy zawodnik stoi na parkiecie */
@@ -994,7 +1002,7 @@ export function init(box, D0, opts) {
     function camFor(pl, t, b) {
       // kadr mieści podającego, strzelca, piłkę i obręcz: kamera za akcją, odsuwana aż wszystko wejdzie w kadr
       const pa = pl.PA.at(t), sc = pl.SC.at(t), pts = [pa, sc, P.V(b[0], b[2]), P.V(P.RX, P.RZ)];
-      const hf = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 0.86;
+      const hf = Math.atan(Math.tan(baseFov * Math.PI / 360) * camera.aspect) * 0.86;
       const cz = 0.3 * b[2] + 0.25 * sc.z + 0.2 * pa.z + 0.25 * P.RZ, minX = Math.min(...pts.map((q) => q.x));
       let back = 22, px = 0;
       for (let it = 0; it < 14; it++) {
@@ -1040,7 +1048,7 @@ export function init(box, D0, opts) {
         F.y += (pl.p.f === "d" ? 2.4 : 1.4) * fin; F.x += (c3x - F.x) * 0.45 * fin; F.z += (c3z - F.z) * 0.45 * fin;
         if (fin > 0.2) need = [...need.filter((q) => q !== pts[1] || fin < 0.5), top]; // przy wykończeniu podający już nie musi być w kadrze
       }
-      const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
+      const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = baseFov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
       const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);
       let D = 23;
       for (let it = 0; it < 10; it++) { // od ~23 stóp: zawodnicy duzi jak w grze; oddala się tylko, gdy ważni nie mieszczą się w kadrze
@@ -1069,20 +1077,7 @@ export function init(box, D0, opts) {
       const pos = new Vector3().lerpVectors(sp, end.pos, e); pos.y = sp.y + (end.pos.y - sp.y) * Math.pow(e, py);
       return {pos, look: new Vector3().lerpVectors(sl, end.look, e)};
     }
-    /* powtórka: niżej i bliżej niż transmisja — przy koszu spod linii końcowej (z drugiej strony niż nadbiega zawodnik),
-       przy rzucie z dystansu zza pleców strzelca, z boku; obraz idzie za piłką */
-    function replayCam(pl, t, b) {
-      const rim = P.V(P.RX, P.RZ), sc = pl.SC.at(Math.min(t, pl.tR)), rimF = "dlfh".indexOf(pl.p.f) >= 0;
-      const bw = new Vector3(fx(pl, b[0]), b[1], fz(pl, b[2]));
-      if (rimF) { // spod linii końcowej, z boku przeciwnego niż dobieg; obraz za strzelcem, przy wykończeniu na obręczy
-        const sgn = sc.z > P.RZ ? -1 : 1, s0 = pl.SC.at(t), k = P.sm((t - (pl.tR - 0.4)) / 0.4);
-        const sw = new Vector3(fx(pl, s0.x), 5.2 + P.hop(pl.J, t) * 0.8, fz(pl, s0.z)), rw = new Vector3(fx(pl, P.RX), 9.6, fz(pl, P.RZ));
-        const bc = bw.clone(); bc.y = Math.min(bc.y, 10.5);
-        return {pos: new Vector3(fx(pl, P.RX + 4.2), 6.0, fz(pl, P.RZ + sgn * 13.5)), look: sw.lerp(rw, 0.3 + 0.45 * k).lerp(bc, 0.2)};
-      }
-      const u = P.nrm(P.sub(sc, rim)), sd = P.prp(u), q = P.add(sc, P.add(P.mul(u, 9.5), P.mul(sd, 3.2))), mid = P.add(sc, P.mul(P.sub(rim, sc), 0.42));
-      return {pos: new Vector3(fx(pl, q.x), 6.2, fz(pl, q.z)), look: new Vector3(fx(pl, mid.x), 7.5, fz(pl, mid.z)).lerp(bw, 0.5)};
-    }
+    const REP = makeReplay({P, F, fx, fz, simSec, simAt, refPath}); // powtórki: replay.js
     /* kamera „za koszem” (przełącznik): wysoko za tablicą atakowanego kosza, patrzy w głąb boiska za piłką */
     function baseCam(pl, t, b) {
       const bw = new Vector3(fx(pl, b[0]), 0, fz(pl, b[2]));
@@ -1091,7 +1086,7 @@ export function init(box, D0, opts) {
     function caption(i) { const p = PL[i].p; arena.jumbo.update(p, false); setShotClock(p); }
     const figList = () => [...["pa", "sc", "ds", "dp", "ob", "xa"].map((k) => F[k]), ...XT, ...XO].filter(Boolean);
     function figs() { const o = {}; o.refs = REFS.map((f) => [f.root.position.x, f.root.position.z, f.yaw, !!f.hand, f.sg3 && +f.sg3.R.toFixed(2), f.sg3 && +f.sg3.L.toFixed(2)]); o.rim = pl0 ? [fx(pl0, P.RX), fz(pl0, P.RZ)] : null; o.arm = []; for (const f of figList()) if (f.hand && f.root.visible) for (const L of ["L", "R"]) { const h = f.hand[L], a = new Vector3(), b = new Vector3(), c = new Vector3(); f.root.updateMatrixWorld(true); h.sh.getWorldPosition(a); h.el.getWorldPosition(b); H.palm(f, L, c); o.arm.push([f.nm, a.toArray(), b.toArray(), c.toArray(), L]); } for (const k of ["pa", "sc", "ds", "dp", "ob", "xa"]) if (F[k] && F[k].root.visible) o[k] = F[k].root.position.toArray().map((v) => +v.toFixed(2));
-      o.ball = ball.position.toArray().map((v) => +v.toFixed(2));
+      o.ball = ball.position.toArray().map((v) => +v.toFixed(2)); o.nm = {S: F.sc && F.sc.nm, P: F.pa && F.pa.nm};
       { const hs = pl0 && pl0.B.find((x) => x.k === "drib" && lastT >= x.a && lastT < x.b); o.drib = hs ? hs.w : null; } // testy: kto kozłuje i którą ręką
       o.hands = {S: F.sc && F.sc.mo && F.sc.mo.hand, P: F.pa && F.pa.mo && F.pa.mo.hand, O: F.ob && F.ob.mo && F.ob.mo.hand};
       if (pl0 && pl0._sim) o.con = [+simCon(pl0._sim, 0, lastT).s.toFixed(2), +simCon(pl0._sim, pl0._sim.nA, lastT).s.toFixed(2)]; /* testy: kontakt obrońcy i strzelca */
@@ -1110,7 +1105,7 @@ export function init(box, D0, opts) {
       o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
       o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
       return o; }
-    return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs, figList, refs: REFS};
+    return {D, scene, arena, refl, PL, pose, camTV, introCam, REP, baseCam, caption, figs, figList, refs: REFS};
   }
   /* — wspólne: rozmiar, kolejka ujęć (wstęp hali, akcja, powtórka), pętla, sterowanie — */
   function sizeRefl(w) {
@@ -1118,10 +1113,12 @@ export function init(box, D0, opts) {
     const rw = Math.max(64, Math.round(Math.max(10, r.width) * pr * RS)), rh = Math.max(64, Math.round(Math.max(10, r.height) * pr * RS));
     w.refl.getRenderTarget().setSize(rw, rh); REFL.texel.value.set(1 / rw, 1 / rh);
   }
+  let baseFov = 42;
   function size() {
     const r = wrap.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
     if (w < 10 || h < 10) return; // sekcja zamknięta (wczesne ładowanie): rozmiar ustawi ResizeObserver po otwarciu
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.7 ? 50 : 42; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; baseFov = w / h < 0.7 ? 50 : 42; camera.fov = baseFov; camera.updateProjectionMatrix();
+    if (post) { const pr = renderer.getPixelRatio(); post.setSize(w * pr, h * pr); }
     for (const x of WS) if (x) sizeRefl(x);
   }
   // kolejność: akcje nocy (rolka) — każda akcja: wstęp nowej hali, akcja na żywo, powtórka z innego ujęcia w zwolnionym tempie;
@@ -1140,8 +1137,9 @@ export function init(box, D0, opts) {
   const segPl = (s) => world(s.g).PL[s.i];
   const plT0 = (s) => { const t0 = segPl(s).t0; return t0 != null ? t0 : -0.25; };
   const segT0 = (s) => s.k === "replay" ? segPl(s).tR - 1.15 : (s.k === "live" ? plT0(s) - (si > 0 && SEG[si - 1].k === "intro" && SEG[si - 1].i === s.i ? 0.1 : 0) : plT0(s) - 0.1);
-  const segEnd = (s) => s.k === "intro" ? s.dur : (s.k === "replay" ? (segPl(s).ev.make + 0.75 - segT0(s)) / RSPD : (segPl(s).dur + HOLD - segT0(s)) / SPD);
-  const segTime = (s) => s.k === "intro" ? Math.max(plT0(s) - P2.LEAD + 0.15, plT0(s) - 0.1 - (s.dur - st)) : segT0(s) + st * (s.k === "replay" ? RSPD : SPD);
+  const rsh = (s) => world(s.g).REP.shots(segPl(s), s.r); // ujęcia powtórki
+  const segEnd = (s) => s.k === "intro" ? s.dur : (s.k === "replay" ? world(s.g).REP.dur(rsh(s)) : (segPl(s).dur + HOLD - segT0(s)) / SPD);
+  const segTime = (s) => s.k === "intro" ? Math.max(plT0(s) - P2.LEAD + 0.15, plT0(s) - 0.1 - (s.dur - st)) : s.k === "replay" ? world(s.g).REP.at(rsh(s), st) : segT0(s) + st * SPD;
   const skip = (s) => s.k === "replay" && CAM !== "auto";
   function enter(n) {
     const prev = SEG[si]; si = (n + SEG.length) % SEG.length; st = 0;
@@ -1159,12 +1157,13 @@ export function init(box, D0, opts) {
     onSeg({k: s.k, r: s.r, n: ORDER.length, p: w.PL[s.i].p, D: w.D, after: !!(prev && prev.k === "intro" && prev.r === s.r)});
   }
   function frameAt(s, t, dt) {
-    curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt)) * (s.k === "replay" ? RSPD : SPD); frameNo++; // krok w czasie akcji: w zwolnionej powtórce nogi, ręce i kozioł też zwalniają
+    const rs = s.k === "replay" ? rsh(s) : null; let ri = 0; if (rs) { ri = rs.findIndex((q) => t < q.b - 1e-6); if (ri < 0) ri = rs.length - 1; if (s.ri !== ri) { s.ri = ri; camState.init = false; } } // nowe ujęcie powtórki: cięcie
+    curDt = dt == null ? 1 / 30 : Math.max(0.001, Math.min(0.1, dt)) * (rs ? rs[ri].vf(t) : SPD); frameNo++; // krok w czasie akcji: w zwolnionej powtórce nogi, ręce i kozioł też zwalniają
     const w = world(s.g), pl = w.PL[s.i], tq = s.k === "intro" ? -99 : (pl.t0 != null ? pl.t0 : -0.25) - 0.1, b = w.pose(pl, Math.max(tq, t));
     let c;
     if (dbg) c = {pos: new Vector3(...dbg[0]), look: new Vector3(...dbg[1])};
     else if (s.k === "intro") c = w.introCam(pl, Math.min(1, st / s.dur), b, s.ik);
-    else if (s.k === "replay") c = w.replayCam(pl, t, b);
+    else if (rs) c = w.REP.cam(pl, t, b, rs[ri], s.r);
     else if (CAM === "base") c = w.baseCam(pl, Math.max(tq, t), b);
     else c = w.camTV(pl, Math.max(tq, t), b);
     if (dbg || s.k === "intro") dt = null;
@@ -1175,9 +1174,9 @@ export function init(box, D0, opts) {
       for (const bk of w.arena.baskets) bk.led.visible = ck <= 0;
     } else { w.arena.jumbo.update(null, made); curClk = null; for (const bk of w.arena.baskets) bk.led.visible = false; }
     if (made !== scoreSt.made || s.r !== scoreSt.i) { scoreSt.made = made; scoreSt.i = s.r; if (opts.onScore) opts.onScore({i: s.r, p: pl.p, made, side: w.D.side, D: w.D}); }
-    if (!camState.init || dt == null) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
-    else { const k = 1 - Math.exp(-dt * (s.k === "replay" ? 5 : 2.6)); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
-    camera.position.copy(camState.pos); camera.lookAt(camState.look);
+    const cut = !camState.init || dt == null; if (cut) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
+    else { const k = 1 - Math.exp(-dt * (c.kl || 2.6)); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
+    camera.position.copy(camState.pos); camera.lookAt(camState.look); const dof = camState.dof || (camState.dof = {f: 30, k: 0, z: 13, r: 3.5}), dt_ = c.dof || {f: c.pos.distanceTo(c.look), k: s.k === "intro" ? 0 : 0.9, z: 22, r: 3.5}, dk = cut ? 1 : 1 - Math.exp(-dt * 5), fv = c.fov || baseFov; for (const q of ["f", "k", "z", "r"]) dof[q] += (dt_[q] - dof[q]) * dk; /* nieostrość: w transmisji lekka, w powtórkach wyraźna, po wstępie narasta płynnie */ if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); } camState.rig = camState.rig == null || cut ? (c.rig || 0) : camState.rig + ((c.rig || 0) - camState.rig) * (1 - Math.exp(-dt * 4)); setRig(camState.rig, w.D.hc);
     // sędzia tuż przed obiektywem niskiej kamery znika na tę chwilę, bo zasłaniałby akcję (stoi przy linii, skąd kamera często patrzy)
     for (const f of w.refs) { const d = Math.hypot(f.root.position.x - camera.position.x, f.root.position.z - camera.position.z); f.hid = !dbg && camera.position.y < 16 && d < (f.hid ? 15 : 12); f.root.visible = !f.hid; }
     REFL.tex.value = w.refl.getRenderTarget().texture; REFL.mat.value = w.refl.material.uniforms.textureMatrix.value;
@@ -1187,9 +1186,10 @@ export function init(box, D0, opts) {
     CROWD.time.value = clock; CROWD.home.value = w.D.side === "h" ? 1 : 0;
     CROWD.cheer.value = dm > 0 ? Math.min(1, 0.35 + pl.I) * P.sm(dm / 0.25) * (1 - P.sm((dm - 1.3) / 0.9)) : 0;
     const hid = []; // testy: zbliżenie jednej postaci (pozostałe chwilowo ukryte)
+    if (rs && !dbg) for (const f of w.figList()) if (f !== c.who && f.root.visible && Math.hypot(f.root.position.x - camera.position.x, f.root.position.z - camera.position.z) < 2.6 && camera.position.y < 8.5) { f.root.visible = false; hid.push(f); } // nikt nie stoi w obiektywie
     if (solo != null) for (const f of w.figList()) if (f.root.visible && f.nm !== solo) { f.root.visible = false; hid.push(f); }
-    renderer.render(w.scene, camera);
-    for (const f of hid) f.root.visible = true;
+    if (post) post.render(w.scene, camera, dof); else renderer.render(w.scene, camera);
+    camState.hid = hid.map((f) => f.nm); for (const f of hid) f.root.visible = true;
   }
   function step(ts) {
     raf = 0; const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000)); last = ts;
@@ -1213,7 +1213,9 @@ export function init(box, D0, opts) {
   si = 0; enter(0);
   const w0 = world(SEG[0].g);
   const MA = window.MB3D_ATH; // mapa fałd strojów ładuje się razem ze shaderami
-  const ready = Promise.all([renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera).catch(() => null) : null, MA && MA.fold ? folds(MA.fold).ready : null])
+  if (post) renderer.setRenderTarget(post.rt); // te same odmiany shaderów, których użyje rysowanie do bufora
+  const comp = renderer.compileAsync && !opts.capture ? renderer.compileAsync(w0.scene, camera).catch(() => null) : null; renderer.setRenderTarget(null);
+  const ready = Promise.all([comp, MA && MA.fold ? folds(MA.fold).ready : null])
     .then(() => { live = true; if (REEL) enter(si); if (!opts.capture) kick(); else frameAt(SEG[si], 0, null); }); // rolka: plansza tytułowa od pierwszej klatki
   const liveSeg = (i) => SEG.findIndex((s) => s.k === "live" && s.r === i);
   return {
@@ -1235,6 +1237,12 @@ export function init(box, D0, opts) {
     renderAt(i, t, dt) { si = liveSeg(i); const s = SEG[si]; st = 0; clock = i * 10 + t; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     renderReplay(i, t, dt) { const j = SEG.findIndex((s) => s.k === "replay" && s.r === i); if (j < 0) return; si = j; const s = SEG[si]; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     figs() { return world(SEG[si].g).figs(); }, // testy
+    skel(nm) { const f = world(SEG[si].g).figList().find((q) => q.nm === nm); if (!f || !f.cloth) return null; f.root.updateMatrixWorld(true); let k = null; f.root.traverse((o) => { if (o.isSkinnedMesh && !k) k = o.skeleton; }); k.update(); const u = (c) => ({pw: c.pw.value.toArray(), lagL: c.lagL.value.toArray(), lagR: c.lagR.value.toArray(), flu: c.flu.value.toArray(), fat: c.fat.value}); return {bm: Array.from(k.boneMatrices), j: u(f.cloth.j), s: u(f.cloth.s), sc: f.root.scale.x}; }, // testy
+    cam() { camera.updateMatrixWorld(); return {p: camera.position.toArray(), m: camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).toArray(), hid: camState.hid || [], fov: camera.fov}; }, // testy
+    postInfo() { return post ? {depth: post.depthOk, q: qLvl} : null; }, // testy
+    replays() { return SEG.filter((s) => s.k === "replay").map((s) => s.r); }, // testy
+    rshots(i) { const s = SEG.find((s) => s.k === "replay" && s.r === i); if (!s) return null; const pl = segPl(s); return {f: pl.p.f, n: pl.p.n, tP: pl.tP, tC: pl.tC, tR: pl.tR, mk: pl.ev.make, dur: +segEnd(s).toFixed(2), s: rsh(s).map((q) => ({k: q.k, a: +q.a.toFixed(3), b: +q.b.toFixed(3), v: +((q.b - q.a) / q.d).toFixed(3), d: +q.d.toFixed(2), nm: q.c.nm, cost: q.cost}))}; }, // testy
+    force(i, nm) { const s = SEG.find((s) => s.k === "replay" && s.r === i), pl = segPl(s); pl.rsh = null; world(s.g).REP.only = nm; rsh(s); world(s.g).REP.only = null; }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
     get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },

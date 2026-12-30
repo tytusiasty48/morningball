@@ -9,6 +9,7 @@ import {kitSpec, teamKit, plate, relief, refKit, refRelief} from "./kits.js";
 import {clothGeo, clothMat, depthMat, deltas, folds, uniforms} from "./cloth.js";
 import {SKIN_VERT, SKIN_PARS, SKIN_COLOR, SKIN_NORMAL, SKIN_LIGHTS, SOCK_COLOR} from "./skin.js";
 import {shoeMat, shoeSet, REF_SHOE} from "./shoes.js";
+import {RIG, RIG_PARS, RIG_GLSL} from "./rig.js";
 
 const model = () => (typeof window !== "undefined" && window.MB3D_ATH) || null;
 let RAW = null, RAW_A = null;
@@ -58,8 +59,8 @@ function refBody() {
 }
 const lum = (c) => 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
 /* brzeg sylwetki i światło odbite od parkietu (jasne, oświetlone z góry drewno doświetla od dołu; siła z natężenia świateł hali) */
-const RIM = (k, occ) => "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * " + k + " * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0);\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.34, 0.275, 0.20) * (0.5 - 0.5 * inverseTransformDirection(normalize(normal), viewMatrix).y) * " + (occ || "1.0") + "; }";
-const NOISE = `
+const RIM = (k, occ, gl) => "#include <emissivemap_fragment>\n{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n  totalEmissiveRadiance += diffuseColor.rgb * " + k + " * pow(fr, 3.0) + vec3(0.05, 0.048, 0.045) * pow(fr, 4.0);\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.34, 0.275, 0.20) * (0.5 - 0.5 * inverseTransformDirection(normalize(normal), viewMatrix).y) * " + (occ || "1.0") + "; }" + RIG_GLSL(occ, gl);
+const NOISE = RIG_PARS + `
 float hsh3(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
  return mix(mix(mix(hsh3(i), hsh3(i + vec3(1,0,0)), f.x), mix(hsh3(i + vec3(0,1,0)), hsh3(i + vec3(1,1,0)), f.x), f.y),
@@ -72,7 +73,7 @@ function bodyMat(pal, rough, hr, F, hc) {
   const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}, skh: {value: new Vector4(1.03, 1, 0, 0)}, skc: {value: new Color("#888888")}};
   const D = "const vec3 HC = vec3(" + hc.map((v) => v.toFixed(4)).join(",") + "); const float LT = " + F.lipT.toFixed(2) + ", LB = " + F.lipB.toFixed(2) + ", LP = " + F.lipP.toFixed(2) + ", NB = " + F.noseB.toFixed(2) + ", BY = " + F.brow.toFixed(2) + ";\n";
   m.onBeforeCompile = function (sh) {
-    const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd; sh.uniforms.skh = u.skh; sh.uniforms.skc = u.skc;
+    Object.assign(sh.uniforms, RIG); const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd; sh.uniforms.skh = u.skh; sh.uniforms.skc = u.skc;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying float vSkn;\nvarying vec3 vRest;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; " + SKIN_VERT + " vRest = position; }");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;\nuniform vec3 pal[10];\nuniform vec3 hCol, bCol;\nuniform float hOn, hFade, HLK[17];\nuniform vec4 bdv;\n" + D + NOISE + SKIN_PARS)
@@ -97,7 +98,7 @@ if (vRest.y > HC.y - 0.62) {
   float bu = clamp((ph - 8.0) / 29.0, 0.0, 1.0), bc_ = BY + 1.0 * sin(3.1416 * min(1.0, bu * 1.1)) - 4.0 * max(0.0, bu - 0.7), bw = mix(1.75, 0.75, bu), mbr = smoothstep(bw + 0.5, bw - 0.5, abs(th + (n_ - 0.5) * 1.4 - bc_)) * smoothstep(6.5, 9.0, ph) * smoothstep(38.0, 34.0, ph);
   diffuseColor.rgb = mix(diffuseColor.rgb, bCol * (0.75 + 0.5 * n_), max(be * (0.82 + 0.3 * n_), mbr * 0.85)); diffuseColor.rgb = mix(diffuseColor.rgb, hCol * (0.7 + 0.6 * n_), mh * (0.86 + 0.2 * n_)); rgh_ = mix(rgh_, 0.92, max(be, mh));
   gBmp *= 1.0 - 0.9 * max(be, mh); gDrp *= 1.0 - max(be, mh);
-}`).replace("#include <roughnessmap_fragment>", "float roughnessFactor = rgh_;").replace("#include <normal_fragment_maps>", SKIN_NORMAL).replace("#include <lights_physical_pars_fragment>", SKIN_LIGHTS).replace("#include <emissivemap_fragment>", RIM("0.5"));
+}`).replace("#include <roughnessmap_fragment>", "float roughnessFactor = rgh_;").replace("#include <normal_fragment_maps>", SKIN_NORMAL).replace("#include <lights_physical_pars_fragment>", SKIN_LIGHTS).replace("#include <emissivemap_fragment>", RIM("0.5", null, "1.0"));
   };
   m.customProgramCacheKey = () => "ath2-cialo"; return m;
 }
@@ -105,7 +106,7 @@ if (vRest.y > HC.y - 0.62) {
 function hairMat(nz) {
   const m = new MeshStandardMaterial({vertexColors: true, roughness: 0.92, metalness: 0}); m.userData = {nz};
   m.onBeforeCompile = function (sh) {
-    sh.uniforms.nz = {value: this.userData.nz};
+    Object.assign(sh.uniforms, RIG); sh.uniforms.nz = {value: this.userData.nz};
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float fz;\nvarying float vFz;\nvarying vec3 vRest;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFz = fz; vRest = position;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFz;\nvarying vec3 vRest;\nuniform vec3 nz;\n" + NOISE)
       .replace("#include <color_fragment>", "#include <color_fragment>\nfloat hn_ = vn3(vRest * nz.x), hm_ = vn3(vRest * nz.x * 0.43 + 7.0); diffuseColor.rgb *= mix(1.0, 1.0 + nz.z * (hn_ * 0.6 + hm_ * 0.8 - 0.7), vFz);")
@@ -154,7 +155,7 @@ function player(o) {
   } else if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
     const F = folds(A.fold), num = o.num !== undefined && o.num !== "";
     const com = {kit: teamKit(A.cut, sp, o.team, o.club), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
-    const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u); return u; };
+    const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u, 0, !J); return u; };
     cloth = {j: mk("koszulka", true), s: mk("spodenki", false), ready: F.ready};
   }
   if (dbg !== "stroj") { add(headMesh(o, A, HR), hairMat(HR.nz)); }

@@ -1,6 +1,7 @@
 /* Buty (30.12, etap 3): własny model koszykarski bez znaków firmowych (model/shoe.py). Wzór cholewki, szwy, siateczka, pianka i bieżnik malowane
    w cieniowaniu ze współrzędnych buta: u od czubka do pięty (bok zewnętrzny > 0), v od podeszwy do górnej krawędzi. Kolory umowne, stałe dla zawodnika. */
 import {MeshStandardMaterial, Color, Vector4, DoubleSide} from "three";
+import {RIG} from "./rig.js";
 /* zestawy: [cholewka, panel, podeszwa, spód i dodatki, sznurówki, wzór]; "T" barwa klubu, "S" druga barwa. Wzory: 0 pięta i nosek, 1 siodło, 2 dolny pas, 3 podział po skosie, 4 warstwice, 5 gładki */
 const SETS = [["#f4f4f2", "#d9dadc", "#f6f6f4", "T", "#f4f4f2", 0], ["#17171a", "#2c2d32", "#f3f3f1", "T", "#17171a", 2], ["#f4f4f2", "T", "#f6f6f4", "#dfe1e4", "#f4f4f2", 1], ["#1a1a1d", "S", "#1c1c20", "S", "#e9e9e7", 3], ["T", "#f2f2f0", "#f5f5f3", "T", "#f2f2f0", 0],
   ["#eceae4", "#b9b2a4", "#f3f0e8", "#a87b4f", "#eceae4", 2], ["T", "T", "#f4f4f2", "S", "#f2f2f0", 4], ["#8f959c", "#5f656d", "#f0f0ee", "#2a2c31", "#d7dade", 1], ["#f4f4f2", "S", "#f6f6f4", "T", "#f4f4f2", 3], ["#c8102e", "#8d0b20", "#f4f4f2", "#c8102e", "#f1f1ef", 0],
@@ -13,7 +14,7 @@ export const REF_SHOE = ["#121214", "#1c1d20", "#17171a", "#0e0e10", "#1a1b1e", 
 export function shoeMat(s, NOISE, RIM) {
   const m = new MeshStandardMaterial({roughness: 0.6, metalness: 0, side: DoubleSide}); m.userData = {c: s.slice(0, 5).map((c) => new Color(c)), p: s[5]};
   m.onBeforeCompile = function (sh) {
-    sh.uniforms.sc = {value: this.userData.c}; sh.uniforms.sp = {value: this.userData.p};
+    Object.assign(sh.uniforms, RIG); sh.uniforms.sc = {value: this.userData.c}; sh.uniforms.sp = {value: this.userData.p};
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone; attribute vec2 suv; varying vec2 vS; varying float vZ; varying vec3 vRest;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvS = vec2(suv.x * 2.0 - 1.0, suv.y * 1.2); vZ = zone; vRest = position;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vS; varying float vZ; varying vec3 vRest; uniform vec3 sc[5]; uniform float sp;\n" + NOISE)
       .replace("#include <color_fragment>", `#include <color_fragment>

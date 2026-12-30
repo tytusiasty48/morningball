@@ -2,7 +2,7 @@
    z tekstury, pasy LED w barwach gospodarzy. Jednostki: stopy; boisko x 0-94, z 0-50, y w górę. */
 import {makeFans, bowlLayout, stepsMesh, person} from "./crowd.js";
 import {Group, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, TorusGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
-  InstancedMesh, Matrix4, Quaternion, Vector3, Vector2, Points, PointsMaterial,
+  InstancedMesh, Object3D, Matrix4, Quaternion, Vector3, Vector2, Points, PointsMaterial,
   MeshStandardMaterial, MeshBasicMaterial, LineSegments, LineBasicMaterial, CanvasTexture, SRGBColorSpace,
   RepeatWrapping, AdditiveBlending, DoubleSide, Color} from "three";
 
@@ -322,6 +322,11 @@ export function makeArena(D, floorTex, maxAniso) {
   for (const [hw, hd, y] of [[96, 74, 104], [132, 108, 112], [60, 42, 98]]) for (let k = 0; k < 140; k++) { const a = k / 140 * Math.PI * 2; lp.push(47 + hw * Math.cos(a), y + 2 * Math.sin(a * 3), 25 + hd * Math.sin(a)); }
   const lg = new BufferGeometry(); lg.setAttribute("position", new Float32BufferAttribute(lp, 3));
   grp.add(new Points(lg, new PointsMaterial({color: "#fff6e0", size: 3.2, sizeAttenuation: false, toneMapped: false})));
+  { // 30.12: reflektory na kratownicach nad parkietem (układ umowny); jasność ponad biel, żeby w rozmyciu i poświacie świeciły jak lampy
+    const L = [], tr = []; for (const z of [-7, 57]) { for (let x = -10; x <= 104; x += 5.7) L.push([x, 84, z]); tr.push([47, 85.4, z, 122, 1.1, 1.6]); } for (const x of [-16, 110]) { for (let z = -4; z <= 54; z += 5.8) L.push([x, 82, z]); tr.push([x, 83.4, 25, 1.6, 1.1, 72]); } for (const z of [11, 39]) for (const x of [6, 14, 80, 88]) L.push([x, 90, z]);
+    const lm = new InstancedMesh(new PlaneGeometry(2.5, 1.5), new MeshBasicMaterial({color: new Color(11, 10.2, 8.8), side: DoubleSide, fog: false}), L.length), q = new Object3D(); L.forEach(([x, y, z], i) => { q.position.set(x, y, z); q.lookAt(47 + (x - 47) * 0.35, 0, 25 + (z - 25) * 0.2); q.updateMatrix(); lm.setMatrixAt(i, q.matrix); }); lm.layers.set(1); lm.frustumCulled = false; grp.add(lm);
+    for (const [x, y, z, a, b, c] of tr) { const m = new Mesh(new BoxGeometry(a, b, c), new MeshBasicMaterial({color: "#0b0d12"})); m.position.set(x, y, z); m.layers.set(1); grp.add(m); }
+  }
   const baskets = [basket(false, D.hc), basket(true, D.hc)];
   baskets.forEach((b) => grp.add(b.g));
   // telebim (pierścienie LED z tą samą przewijaną teksturą co pasy wokół hali)
