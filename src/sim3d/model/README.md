@@ -13,6 +13,9 @@
    strój (`cloth.py`: rzadka siatka, poprawki póz, mapa fałd) i strój sędziego. Bez ostatniego argumentu model powstaje bez sędziego, a silnik
    pokazuje wtedy dotychczasową postać sędziego.
 
+`python udo.py body4.npz` mierzy kształt uda (liczby są wpisane w `cloth.js`, funkcja `thigh`: nogawka nie wchodzi w udo). Trzeba je przeliczyć
+tylko po zmianie sylwetki.
+
 `garment.py` zawiera wykrój i układanie na ciele, z których korzysta `garment2.py`.
 `shoe.py` to własny but bez znaków firmowych (`python shoe.py podglad.jpg` rysuje podgląd). Kolory butów, skarpet i strojów maluje silnik
 (`shoes.js`, `skin.js`, `kits.js`), więc nie zwiększają pliku modelu.

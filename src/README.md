@@ -185,3 +185,15 @@ Kibice (`crowd.js`): każda postać to jedna geometria z numerem koloru i grupą
 atrybuty instancji — jedno wywołanie rysowania na poziom szczegółów; po koszu wstają (udo obraca się wokół kolana),
 podnoszą ręce albo klaszczą. Zawodnicy: mięśnie w przekroju rąk i łydek, boczne paski koszulki i spodenek, chropowatość
 materiałów z wierzchołków (skóra, koszulka, spodenki, buty), miękkie cienie kontaktowe pod postaciami.
+
+### Nowy model i obraz (30.12)
+Zawodnik (`athlete2.js`, model budowany skryptami z `src/sim3d/model/`): trzy sylwetki mieszane według wzrostu i wagi z ESPN (`wt` w
+`data/people.json`), dłonie z palcami (`hands.js`), strój jako osobna tkanina (`cloth.js`, wzory `kits.js`), buty i skarpety (`shoes.js`),
+skóra i pot (`skin.js`), stopy na parkiecie (`feet.js`). Sędziowie mają ten sam model.
+Obraz jak z kamery (`post.js`): scena rysuje się do bufora z głębią, potem nieostre tło, lekka poświata i kolory. Słabszy telefon sam
+schodzi o stopień (rozdzielczość, potem bez nieostrości i odbić). Gdy przeglądarka nie oddaje prawdziwej głębi, obraz zostaje ostry.
+Światło na postaciach (`rig.js`): dwa światła krawędziowe i doświetlenie od strony kamery, w transmisji słabe, w powtórkach mocniejsze.
+Powtórki (`replay.js`): dwa albo trzy krótkie ujęcia. Przy koszu: jazda obok zawodnika (alley-oop: podający), potem kosz z boku, z linii
+końcowej, z góry, spod siatki albo przez szybę. Rzut z dystansu: twarz i dłonie, lot piłki zza pleców, siatka. Stronę wybiera rachunek
+zasłonięć na torach zawodników i sędziów, tempo zwalnia przy samym wykończeniu.
+Umowne w tej części: światło, nieostrość, lampy pod dachem, ujęcia, kolory i wzory butów, wysokość skarpet, wygląd i gesty sędziów.
