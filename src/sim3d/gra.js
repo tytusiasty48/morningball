@@ -26,14 +26,21 @@ const hold = (tr, c) => tr && {at: (t) => tr.at(Math.min(t, c))}; // tor zatrzym
 const cut = (B, te) => B.filter((s) => s.a < te).map((s) => (s.b > te ? Object.assign({}, s, {b: te, bb: s.b}) : s));
 
 /* plan po nieudanym zagraniu k w chwili te; pos: położenie piłki na ekranie w tej chwili (układ planu) */
-export function failPlan(pl, k, te, pos, side) {
+export function failPlan(pl, k, te, pos, side, j) {
   const f = Object.assign({}, pl, {fk: k, tF: te, ev: {make: 999}, mkP: pl.tR + 0.15, JD: []}), X = pl.X, cz = side || 1; let fl;
   if (k === "steal") { // podanie przechodzi: leci dalej w tę samą stronę do kolegi pod koszem, przechwytujący trafia w powietrze
     const q = X.G, L = P.nrm(P.sub(q, X.Go)), c = X.react - 0.02, SC = pl.SC, s0 = SC.at(te), sv = P.nrm(P.sub(s0, SC.at(te - 0.05))), s1 = P.add(s0, P.mul(sv, 2.0)); // sv: kierunek doskoku; piłka mija dłoń z przodu
     fl = flight(pos, aim(pos, [q.x + L.x * 10 + sv.x * 2.4, 4.4, q.z + L.z * 10 + sv.z * 2.4], 0.37), 3);
     f.SC = {at: (t) => { if (t <= te) return SC.at(t); const u = P.sm(Math.min(1, (t - te) / 0.55)), w = 1 - (1 - u) * (1 - u); return P.V(P.lerp(s0.x, s1.x, w), P.lerp(s0.z, s1.z, w)); }};
-    for (const n of ["PA", "DS", "DPt"]) f[n] = hold(pl[n], c); f.OB = hold(pl.OB, te + 0.3);
+    for (const n of ["PA", "DS", "DPt"]) f[n] = hold(pl[n], c); f.OB = hold(pl.OB, te + 0.3); f.dr = null;
     f.X = Object.assign({}, X, {react: 99}); f._sim = Object.assign({}, pl._sim, {ct: c}); f._xt = pl._xt && {T: pl._xt.T.map((s) => hold(s, c)), O: pl._xt.O.map((s) => hold(s, c))};
+  } else if (k === "drb") { // zwód się nie udał: rywal wybija piłkę w bok i biegnie za nią, prowadzący wytraca rozpęd
+    const d = pl.dr.D[j], w = pl.dr.fw.at(te), n = P.prp(w), sd = d.side, q0 = pl.PA.at(te), v0 = P.mul(P.sub(q0, pl.PA.at(te - 0.05)), 20), e0 = d.tk.at(te), u0 = P.mul(P.sub(e0, d.tk.at(te - 0.05)), 20);
+    fl = flight(pos, [w.x * 2.5 + n.x * sd * 12.5, 3.2, w.z * 2.5 + n.z * sd * 12.5], 4); f.nb = f.nd = true; f.J = []; f.fi = j;
+    f.PA = {at: (t) => (t <= te ? pl.PA.at(t) : P.add(q0, P.mul(v0, 0.5 * (1 - Math.exp(-(t - te) / 0.5)))))};
+    const dd = Object.assign({}, d, {at: (t) => { const x = t - te; if (x <= 0) return d.tk.at(t); const r = Math.max(0, x - 0.22); return P.add(P.add(e0, P.mul(u0, 0.25 * (1 - Math.exp(-x / 0.25)))), P.add(P.mul(n, sd * (1.1 * P.sm(x / 0.26) + (r < 0.889 ? 9 * r * r : 16 * r - 7.11))), P.mul(w, -1.2 * P.sm(x / 0.3)))); }});
+    const c0 = pl.dr.cam.at(te), cv = P.mul(P.sub(c0, pl.dr.cam.at(te - 0.05)), 20), cam = {at: (t) => (t <= te ? pl.dr.cam.at(t) : P.add(c0, P.mul(cv, 0.42 * (1 - Math.exp(-(t - te) / 0.42)))))}; // kamera hamuje razem z nim
+    f.dr = Object.assign({}, pl.dr, {cam, D: pl.dr.D.map((x, i) => (i === j ? dd : x))}); if (j === 0) f.OB = dd; else f.DPt = dd;
   } else if (k === "pass") { // podanie nad kolegą, piłka wychodzi za linię boczną
     const to = pl.PA.at(X.tO), d = P.sub(to, P.V(pos[0], pos[2])), L = P.len(d), n = P.nrm(d), T = L / 27, v = aim(pos, [to.x, 9.7, to.z], T);
     fl = flight(pos, v, 4, {wall: n.z < 0 ? -3.6 : null}); f.nb = true;

@@ -202,6 +202,9 @@ Umowne w tej części: światło, nieostrość, lampy pod dachem, ujęcia, kolor
 Poranny automat ich nie buduje i nie zmienia; strona główna zostaje na starym modelu. Kolejność budowania po zmianie silnika:
 `cd src/sim3d && npm run build`, potem `python3 src/proba.py` (`proba/`, pomiar płynności), `python3 src/model_strona.py` (`model/`, stała
 strona z własnymi kopiami plików) i `python3 src/gra_strona.py` (`gra/`, też z własnymi kopiami; dane akcji bierze z `proba/index.html`).
-Gra (`src/gra/`): jedna akcja, kontra Flagga z 29.12, sterowana dotknięciami. Silnik w trybie `opts.game` tylko rysuje podaną chwilę akcji,
+Gra (`src/gra/`): jedna akcja, kontra Flagga z 29.12, sterowana dotknięciami. Znaki: łuk jak wskaźnik rzutu (biel ucieka w górę, zielone pole to
+okno na „Idealnie” w prawdziwej skali czasu; po idealnym wsadzie obraz jest czarno-biały, aż piłka przejdzie przez obręcz), strzałki w bok to zwód,
+strzałka w górę to podanie, wyskok to przytrzymanie, wsad to puszczenie palca. Zwody (`src/sim3d/drybling.js`): ciało z nagrań CMU 102 (klipy `goL`,
+`goR`, `spinL` w `mocap/clips.py`, druga strona to lustro), piłka i dłonie za plecami i między nogami umowne, dwaj rywale na drodze zmyśleni. Silnik w trybie `opts.game` tylko rysuje podaną chwilę akcji,
 a zegar, znaki, punkty, rundy i dźwięk liczy `src/gra/gra.js`. Nieudane zagrania (`src/sim3d/gra.js`, `failPlan`) mają piłkę liczoną z fizyki
 (parkiet, tablica, obręcz). Są zmyślone, tak samo jak punkty, i strona mówi o tym w „Co tu jest prawdziwe?”. Wynik gry nie trafia do wydania.

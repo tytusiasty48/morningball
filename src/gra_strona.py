@@ -27,11 +27,11 @@ for a, b in ((E.LIB2, "silnik.js"), (E.MODEL, "zawodnik.js"), (os.path.join(ROOT
 css = re.search(r"(\.lgo\{[^}]*\})", src)
 logos = "".join(re.search(r"\.L%s\{[^}]*\}" % t, src).group(0) for t in ("DAL", "MIA"))
 LEAD = "29 grudnia, Miami w Dallas, 1. kwarta. W meczu skończyło się wsadem na 32:15. Teraz ty prowadzisz tę akcję."
-NOTE = ("<p><b>To jest gra.</b> Punkty, rundy i nieudane zagrania są zmyślone i nie mają nic wspólnego z wynikiem meczu.</p>"
+NOTE = ("<p><b>To jest gra.</b> Punkty, rundy, zwody Marshalla, rywale na jego drodze i nieudane zagrania są zmyślone i nie mają nic wspólnego z przebiegiem meczu.</p>"
         "<p><b>Prawdziwe, z zapisu ESPN:</b> w 1. kwarcie meczu Miami w Dallas (29 grudnia, 2:33 do końca) Flagg przechwycił podanie Conwella, a cztery sekundy później skończył wsadem podanie nad obręcz od Marshalla. "
         "Dallas prowadziło po tym 32:15. Z danych są też nazwiska, numery, wzrost i waga, zawodnicy na parkiecie i hala.</p>"
         "<p><b>Umowne:</b> tory i tempo biegu, pierwsze podanie Flagga do Marshalla, to, kto kogo krył, twarze, fryzury w uproszczeniu, buty, publiczność i dźwięk. Stroje są w barwach drużyn i z logo klubu, ale z naszym wzorem, bez znaków producenta i sponsorów.</p>"
-        "<p>Ruchy to nagrania motion capture z bazy CMU, ciało zawodnika pochodzi z modelu MakeHuman, a wzór piłki i siatka kosza z modeli Mint (CC0). Rekord zapisuje się tylko w tej przeglądarce.</p>")
+        "<p>Ruchy, także zwody, to nagrania motion capture z bazy CMU, ciało zawodnika pochodzi z modelu MakeHuman, a wzór piłki i siatka kosza z modeli Mint (CC0). Rekord zapisuje się tylko w tej przeglądarce.</p>")
 s = open(os.path.join(HERE, "gra.html"), encoding="utf-8").read()
 js = open(os.path.join(HERE, "gra.js"), encoding="utf-8").read().replace("@@V@@", E.version(E.LIB2)).replace("@@VM@@", E.version(E.MODEL))
 for k, v in {"FONTS": "".join(re.findall(r'<link[^>]*fonts\.g[^>]*>', src)), "LOGOS": logos, "CSS": open(os.path.join(HERE, "gra.css"), encoding="utf-8").read(), "LG": "".join('<i class="L%s" data-t="%s"></i>' % (t, t) for t in ("DAL", "MIA")),

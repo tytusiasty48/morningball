@@ -119,8 +119,13 @@ export const POSE = {
   contest: P({spX: -0.05, nkX: -0.3, lsX: -0.6, lsZ: 0.7, leX: -0.4, rsX: -3.0, rsZ: -0.1, reX: -0.08, lhX: -0.15, lkX: 0.3, rhX: -0.15, rkX: 0.3, laX: 0.5, raX: 0.5}),
   reach: P({spX: 0.55, nkX: -0.4, lsX: -0.45, lsZ: 0.85, leX: -0.6, rsX: -1.4, rsZ: -0.2, reX: -0.08, lhX: -0.95, lhZ: 0.12, lkX: 1.1, rhX: 0.15, rhZ: -0.1, rkX: 0.55, laX: -0.3, raX: 0.2, dy: -0.55}), // przechwyt: ręka do piłki
   frus: P({spX: 0.16, nkX: 0.22, lsX: -2.3, lsZ: 0.62, leX: -2.25, rsX: -2.3, rsZ: -0.62, reX: -2.25, lhX: -0.06, lkX: 0.14, rhX: -0.06, rkX: 0.14, laX: -0.06, raX: -0.06}), // gra: ręce na głowie po nieudanym zagraniu
+  lungeL: P({spX: 0.5, spZ: -0.34, nkX: -0.35, lsX: -0.95, lsZ: 0.95, leX: -0.12, rsX: -0.2, rsZ: -0.95, reX: -0.55, lhX: -0.8, lhZ: 0.55, lkX: 1.3, rhX: -0.2, rhZ: -0.5, rkX: 0.5, laX: -0.4, raX: -0.25, dy: -0.95}), // gra: obrońca rusza w złą stronę (jego lewą)
+  slipL: P({spX: 0.95, spZ: -0.42, nkX: -0.55, lsX: -0.75, lsZ: 0.62, leX: -0.05, rsX: 0.25, rsZ: -1.35, reX: -0.35, lhX: -1.35, lhZ: 0.5, lkX: 2.05, rhX: 0.25, rhZ: -0.55, rkX: 0.7, laX: -0.55, raX: 0.3, dy: -1.7}), // gra: po idealnym zwodzie podpiera się ręką
   celebrate: P({spX: -0.1, nkX: -0.35, lsX: -0.35, lsZ: 0.55, leX: -2.1, rsX: -2.9, rsZ: -0.35, reX: -0.6, lhX: -0.08, lkX: 0.12, rhX: -0.08, rkX: 0.12}),
 };
+/* lustro pozy: lewa strona zamieniona z prawą */
+function mir(p) { const o = {}; K.forEach((k, i) => { o[k] = p[i]; }); const q = {spX: o.spX, spZ: -o.spZ, nkX: o.nkX, dy: o.dy}; for (const [a, b] of [["l", "r"], ["r", "l"]]) { q[a + "sX"] = o[b + "sX"]; q[a + "sZ"] = -o[b + "sZ"]; q[a + "eX"] = o[b + "eX"]; q[a + "hX"] = o[b + "hX"]; q[a + "hZ"] = -o[b + "hZ"]; q[a + "kX"] = o[b + "kX"]; q[a + "aX"] = o[b + "aX"]; } return P(q); }
+POSE.lungeR = mir(POSE.lungeL); POSE.slipR = mir(POSE.slipL); POSE.reachL = mir(POSE.reach);
 export function blend(list) { // [[pose, w], ...]
   const o = new Float32Array(K.length);
   let ws = 0;

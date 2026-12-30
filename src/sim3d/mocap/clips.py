@@ -26,7 +26,6 @@ CLIPS = {
     "jumpShot": ("124/124_05", 2.10, 4.40, False, "rzut z wyskoku"),
     "layup": ("124/124_06", 1.90, 4.40, False, "lay-up"),
     "slide": ("102/102_27", 0.083, 1.217, True, "krok obronny w bok"),
-    "spin": ("102/102_11", 0.0, 1.45, False, "piruet z piłką"),
     "pass": ("015/15_12", 18.5, 19.65, False, "podanie oburącz sprzed klatki"),
 }
 
@@ -38,6 +37,14 @@ GAITS = {
     "walk": ("007/07_01", [(0.305, 0.870, "R"), (0.870, 1.382, "L"), (1.382, 1.950, "R"), (1.950, 2.440, "L")], (0.55, 1.0), "marsz"),
     "jog": ("009/09_02", [(0.385, 0.765, "R")], (0.55, 1.0), "trucht"),
     "run": ("102/102_10", [(0.510, 0.883, "R")], (0.50, 0.82), "bieg bez piłki"),
+}
+# zwody w biegu (30.12, gra): prawdziwe zagrania ofensywne z nagrań CMU 102 (koszykówka). Zostaje obrót całego ciała względem kierunku biegu (y),
+# szybkość (v) i skręt toru (d), bo tor daje plan gry, a z nagrania są tułów, nogi i ręce. Strona ruchu z nagrania, druga strona to lustro.
+# nazwa: (plik, początek s, koniec s, opis)
+MOVES = {
+    "goL": ("102/102_14", 0.02, 1.52, "zmiana kierunku w lewo, piłka z prawej ręki do lewej"),
+    "goR": ("102/102_13", 0.02, 1.20, "zmiana kierunku w prawo, piłka z lewej ręki do prawej"),
+    "spinL": ("102/102_12", 0.03, 1.36, "obrót przez plecy w lewo"),
 }
 GFPS = 60  # chód zapisany gęściej (nogi w sprincie obracają się o 30° na klatkę przy 30 kl./s)
 
@@ -114,8 +121,8 @@ def limb(Mparent, a, b, c, hinge_sign, fallback):
     return Mw, loc, th
 
 
-def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False):
-    """straight: stały kierunek (droga miednicy), bez usuwania drogi — do cykli chodu"""
+def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False, win=0.6, info=None):
+    """straight: stały kierunek (droga miednicy), bez usuwania drogi — do cykli chodu; win: wygładzenie kierunku i drogi (s); info: słownik na kierunek i drogę"""
     FPS = fps or globals()["FPS"]
     J, data, ft = bvh.parse(path)
     P, _ = bvh.fk(J, data)
@@ -130,7 +137,7 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False):
     Mc = basis(G["LeftArm"] - G["RightArm"], G["Neck"] - G["Spine"])
     # kierunek nagrania (przód miednicy na podłodze), wygładzony; wszystko obracamy, żeby średnio patrzył w +Z
     fz = Mp[:, :, 2].copy(); fz[:, 1] = 0; h = np.arctan2(fz[:, 0], fz[:, 2]); h = np.unwrap(h)
-    k = max(1, int(0.6 * FPS)); ker = np.ones(k) / k
+    k = max(1, int(win * FPS)); ker = np.ones(k) / k
     hs = np.convolve(np.pad(h, (k, k), mode="edge"), ker, mode="same")[k:-k]
     if straight:
         d = G["Hips"][-1] - G["Hips"][0]; hs = np.full(N, np.arctan2(d[0], d[2]))
@@ -146,6 +153,7 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False):
     sm = np.stack([np.convolve(np.pad(hip[:, i], (k, k), mode="edge"), ker, mode="same")[k:-k] for i in range(3)], -1)
     off = hip - sm; off[:, 1] = hip[:, 1]
     speed = float(np.mean(np.linalg.norm(np.diff(sm[:, [0, 2]], axis=0), axis=1)) * FPS)
+    if info is not None: info["hs"] = hs
     if straight: off = hip.copy()
     Q = {}
     Q["pelvis"] = Mp
@@ -184,6 +192,15 @@ def build(path, t0, t1, loop, up=0.0, hu=0.0, fps=None, straight=False):
             if back: k = N - m + i; quats[k] = mixq(quats[k], qx[pad - m + i], w); off[k] = off[k] * (1 - w) + ox[pad - m + i] * w
             else: quats[i] = mixq(qx[pad + N + i], quats[i], w); off[i] = ox[pad + N + i] * (1 - w) + off[i] * w
     return off, quats, speed, {k: v for k, v in G.items() if k in ("LeftHand", "RightHand", "Hips")}
+
+
+def move(path, t0, t1):
+    """zwód w biegu: pozy względem wygładzonego kierunku bioder, do tego obrót bioder względem kierunku biegu (y, rad), szybkość (v) i skręt toru (d, rad)"""
+    info = {}; J, data, ft = bvh.parse(path); off, q, _, G = build(path, t0, t1, False, 0.0, 0.35, GFPS, False, 0.14, info); n = len(q)
+    P, _ = bvh.fk(J, data); H = P["Hips"] * (3.3 / P["Hips"][0, 1]); F = 1 / ft; k = int(0.16 * F); ker = np.ones(k) / k
+    s = np.stack([np.convolve(np.pad(H[:, i], (k, k), mode="reflect", reflect_type="odd"), ker, mode="same")[k:-k] for i in (0, 2)], -1); v = np.gradient(s, axis=0) * F
+    i = np.clip(np.round((t0 + np.arange(n) / GFPS) * F).astype(int), 2, len(H) - 3); vd = np.unwrap(np.arctan2(v[:, 0], v[:, 1]))[i]; y = info["hs"][:n] - vd; y -= 2 * np.pi * np.round(y[0] / (2 * np.pi))
+    return off, q, y, np.hypot(*v[i].T), vd - vd[:6].mean(), G
 
 
 MIR = [0, 1, 2, 3, 6, 7, 4, 5, 11, 12, 13, 8, 9, 10]
@@ -285,6 +302,10 @@ def main(root):
         out["clips"][name] = {"n": len(q), "loop": loop, "speed": round(speed, 2), "ev": ev, "desc": desc, "file": f,
                               "p": enc(off, 1000), "q": enc(q, 32767)}
         print("%-10s %3d kl. %.2fs  prędkość %.1f ft/s  %s" % (name, len(q), len(q) / FPS, speed, ev))
+    for name, (f, t0, t1, desc) in MOVES.items():
+        off, q, y, v, d, G = move(os.path.join(root, f + ".bvh"), t0, t1); r3 = lambda a: [round(float(x), 3) for x in a[::3]]
+        out["clips"][name] = {"n": len(q), "loop": False, "fps": GFPS, "speed": round(float(v.mean()), 2), "ev": {}, "mv": {"y": r3(y), "v": r3(v), "d": r3(d)}, "desc": desc, "file": f, "p": enc(off, 1000), "q": enc(q, 32767)}
+        print("%-10s %3d kl. %.2fs  %.1f–%.1f ft/s  obrót %.0f…%.0f°  skręt %.0f…%.0f°" % (name, len(q), len(q) / GFPS, v.min(), v.max(), np.degrees(y[0]), np.degrees(y[-1]), np.degrees(d.min()), np.degrees(d.max())))
     json.dump(out, open(OUT, "w"), separators=(",", ":"))
     print("zapisano", OUT, os.path.getsize(OUT), "B")
 

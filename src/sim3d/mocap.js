@@ -13,7 +13,7 @@ function dec(b64, scale) {
   return f;
 }
 export const CLIPS = {};
-for (const [k, c] of Object.entries(CL.clips)) CLIPS[k] = {name: k, n: c.n, loop: c.loop, speed: c.speed, ev: c.ev, fps: c.fps || CL.fps, dur: c.n / (c.fps || CL.fps), p: dec(c.p, 1000), q: dec(c.q, 32767)};
+for (const [k, c] of Object.entries(CL.clips)) CLIPS[k] = {name: k, n: c.n, loop: c.loop, speed: c.speed, ev: c.ev, fps: c.fps || CL.fps, dur: c.n / (c.fps || CL.fps), p: dec(c.p, 1000), q: dec(c.q, 32767), mv: c.mv};
 
 const qa = new Quaternion(), qb = new Quaternion();
 export function pose0() { return {q: Array.from({length: NB}, () => new Quaternion()), p: new Vector3(0, 3.3, 0)}; }

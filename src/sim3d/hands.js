@@ -58,9 +58,9 @@ export function solve(f, L, o) {
   h.al = (h.al || 0) + clamp((al0 - (h.al || 0)) * kk, -lim, lim); h.be = (h.be || 0) + clamp((be0 - (h.be || 0)) * kk, -lim, lim);
   setWrist(h, h.al, h.be);
   // sięgnięcie i puszczenie piłki trwa ~0,15 s: waga i przesunięcie dłoni (o.P: dłoń z nagrania) zmieniają się z ograniczoną szybkością
-  const wT = o.T ? o.wt : 0, wt = h.wr = o.cont ? (h.wr || 0) + clamp(wT - (h.wr || 0), -o.dt / 0.18, o.dt / 0.13) : wT, dv = h.dv || (h.dv = new Vector3());
+  const wT = o.T ? o.wt : 0, wt = h.wr = o.cont ? (h.wr || 0) + clamp(wT - (h.wr || 0), -o.dt / (o.quick ? 0.10 : 0.18), o.dt / (o.quick ? 0.06 : 0.13)) : wT, dv = h.dv || (h.dv = new Vector3());
   if (wT > 0) u.subVectors(o.T, o.P); else u.set(0, 0, 0);
-  u.sub(dv); const mx = (wT > 0.5 ? 18 : 11) * o.dt, ul = u.length(); if (o.cont && ul > mx) u.multiplyScalar(mx / ul); dv.add(u);
+  u.sub(dv); const mx = (o.quick ? 42 : wT > 0.5 ? 18 : 11) * o.dt, ul = u.length(); if (o.cont && ul > mx) u.multiplyScalar(mx / ul); dv.add(u);
   h.sh.getWorldQuaternion(qS); S.setFromMatrixPosition(h.sh.matrixWorld); E.setFromMatrixPosition(h.el.matrixWorld); W.setFromMatrixPosition(h.hd.matrixWorld); h.sp.getWorldQuaternion(qP);
   inv.copy(qP).invert(); SP.setFromMatrixPosition(h.sp.matrixWorld);
   const act = wt > 0.001, k = f.build || 0, qSp = inv.clone(), la = a1.subVectors(E, S).length(), lb = b1.subVectors(W, E).length();
