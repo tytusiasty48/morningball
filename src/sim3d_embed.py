@@ -163,7 +163,7 @@ REEL_NOTE = ("Animacja poglądowa w 3D. Akcje nocy wybiera automat z zapisu mecz
              "sylwetka dobrana do wzrostu i wagi, kolory i wzory butów, skarpety, jasny albo ciemny komplet strojów, miejsce zbiórki przed szybkim atakiem, "
              "tory i tempo biegu, kozioł (także którą ręką), zwody i kontakt z obrońcą przed rzutem, ustawienie zawodników i to, kto kogo krył, sędziowie i ich gesty, "
              "ławki, kibice, światło, nieostre tło, ujęcia powtórek i strona boiska w 1. połowie (ESPN jej nie podaje; tu 1. połowa idzie w prawo, po przerwie kosze "
-             "się zmieniają). Stroje w barwach drużyn z uproszczonym wzorem, bez znaków sponsorów i producenta; parkiety to nasze własne wzory hal gospodarzy. "
+             "się zmieniają). Stroje w barwach drużyn i z logo klubu na spodenkach, ale z naszym własnym, uproszczonym wzorem i krojem liter, bez znaków sponsorów i producenta; parkiety to nasze własne wzory hal gospodarzy. "
              "Ciało zawodnika pochodzi z otwartego modelu MakeHuman, wzór piłki i siatka kosza z modeli Mint (mint.gg, licencja CC0). Ruchy (kozioł, crossover, bieg, podanie, rzut, "
              "lay-up, wsad, krok obronny) to nagrania motion capture z bazy CMU (mocap.cs.cmu.edu) przeniesione na tor akcji; "
              "sięgnięcie po piłkę przy przechwycie oraz wysokość wyskoku i ruch rąk przy wsadzie są umowne. Po każdej akcji powtórka w zwolnionym tempie "

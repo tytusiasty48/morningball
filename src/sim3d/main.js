@@ -11,6 +11,7 @@ import * as P2 from "./plan2.js";
 import {makeFigure, POSE, blend, apply} from "./figure.js";
 import {makeAthlete} from "./athlete.js";
 import {makePlayer, build} from "./athlete2.js";
+import {logoImg} from "./kits.js";
 import * as H from "./hands.js";
 import {moveCloth, folds} from "./cloth.js";
 import {ground} from "./feet.js";
@@ -167,7 +168,7 @@ export function init(box, D0, opts) {
     const tmA = NICK[D.t] || "", tmO = NICK[D.t === D.home ? D.away : D.home] || ""; // klub podającego i rywala
     // strój (29.12, etap 2): własny wzór klubu; komplet umowny (ESPN go nie podaje): gospodarze jasny, goście ciemny
     const cA = D.t || "", cO = D.t === D.home ? D.away : D.home;
-    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, light: club === D.home, sid: lk.id ? "n" + lk.id : "", jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
+    const mk = (col, num, fill, name, lk, team) => { const [shoe, sole] = shoeOf(lk, col), club = (team === tmA ? cA : cO) || ""; return makePlayer({club, logo: club === D.home ? D.lh : D.la, light: club === D.home, sid: lk.id ? "n" + lk.id : "", jersey: col, num, numFill: fill, numEdge: lum(fill) > 0.5 ? "#0b0d12" : "#ffffff", trim: fill,
       name, team, skin: lk.sk || "#8a5a3c", hair: D.reel && lk.hs === "b" ? "" : lk.hr, hs: D.reel ? lk.hs : null, hb: D.reel ? lk.hb : null, hp: D.reel ? lk.hp : null, bd: D.reel ? lk.bd : null, scale: lk.sc, build: lk.b, shoe, sole}); };
     const F = {pa: mk(tc, D.j || "", nf, D.short, look(D.id), tmA), sc: null}; yield;
     F.ds = mk(oc, "", onf, "", look(null, "#7a4e33"), tmO); yield; F.dp = mk(oc, "", onf, "", look(null, "#b07a55"), tmO); yield;
@@ -1311,6 +1312,7 @@ export function start(box, D, floorUrl, opts) {
     if (!c.getContext("webgl2")) return Promise.resolve(null); // three.js wymaga WebGL2
   } catch (e) { return Promise.resolve(null); }
   const urls = Array.isArray(floorUrl) ? floorUrl : [floorUrl], L = new TextureLoader();
+  for (const g of D.games || [D]) for (const u of [g.la, g.lh]) logoImg(u); // loga na stroje gotowe przed budową pierwszej hali
   return Promise.all(urls.map((u) => new Promise((ok, no) => L.load(u, ok, undefined, no)))).then((ts) => {
     let api = null;
     try { api = init(box, D, Object.assign({}, opts, {floorTex: Array.isArray(floorUrl) ? ts : ts[0]})); } catch (e) { if (typeof console !== "undefined") console.error(e); if (opts && opts.onError) opts.onError(e); return null; }

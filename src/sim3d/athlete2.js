@@ -183,7 +183,7 @@ function player(o) {
     cloth = {j: mk("koszulka", 1), s: mk("spodnie", 2), ref: true, ready: F.ready};
   } else if (dbg !== "cialo") { // strój: arkusz drużyny wspólny, numer i nazwisko osobno, fałdy i kształty póz z symulacji (cloth.js)
     const F = folds(A.fold), num = o.num !== undefined && o.num !== "";
-    const com = {kit: teamKit(A.cut, sp, o.team, o.club), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
+    const com = {kit: teamKit(A.cut, sp, o.team, o.club, o.logo), rel: {value: relief(A.cut)}, fA: F.a, fB: F.b, fC: F.c, cF: {value: C(sp.text)}, cE: {value: C(sp.edge)}, swt: bm.userData.swt, sds: {value: bm.userData.sdd.value.x * 3.1}};
     const mk = (nm, J) => { const g = P[nm][0], u = Object.assign(uniforms(J ? 0 : k), com, {dTex: {value: deltas(g)}, ov: {value: J && num ? plate(o.num, o.name, sp.ft) : null}, par: {value: new Vector2(J && num ? 1 : 0, 1.2)}}), m = add(geo(nm, 0, k), clothMat(u, J, NOISE, RIM)); m.customDepthMaterial = depthMat(u, 0, !J); return u; };
     cloth = {j: mk("koszulka", true), s: mk("spodenki", false), ready: F.ready};
   }

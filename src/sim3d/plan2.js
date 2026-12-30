@@ -349,9 +349,9 @@ export function plan2(p, i, side) {
     // obrońca strzelca: przed stratą rywal w ataku (krył go strzelec), potem wraca i staje między strzelcem a koszem
     const ds0 = inF(add(H0 === "S" ? add(X.G, V(5, X.sL * 9)) : X.Spre, mul(nrm(sub(H0 === "S" ? add(X.G, V(5, X.sL * 9)) : X.Spre, LR)), 3.4)));
     X.ds0 = ds0;
-    const dsT = (tt) => { if (tt < X.react + 0.22) return ds0; const s = SC.at(tt), dr = len(sub(R, s)); if (rimF && tt > tR - 0.15) return add(s, mul(nrm(sub(V(47, 25), s)), 4.4)); /* przy wykończeniu zostaje krok z tyłu, nie wpada w lądującego */ return add(s, mul(nrm(sub(R, s)), Math.min(4.6, Math.max(2.4, dr * 0.22)))); };
+    const dsT = (tt) => { if (tt < X.react + 0.22) return ds0; const s = SC.at(tt), dr = len(sub(R, s)); if (rimF && tt > tR - 0.5) return add(s, mul(nrm(sub(V(47, 25), s)), 4.8)); /* przy wykończeniu zostaje krok z tyłu, nie wpada w lądującego */ return add(s, mul(nrm(sub(R, s)), Math.min(4.6, Math.max(2.4, dr * 0.22)))); };
     const others = (tt) => { const o = [PA.at(tt)]; if (pl.OB) o.push(pl.OB.at(tt)); if (pl.XA) o.push(pl.XA.at(tt)); return o; };
-    pl.DS = steer(tA - 0.1, end, ds0, dsT, (tt) => tt < tR - 0.2 ? 22.5 : 13, 26, (tt) => [SC.at(tt), ...others(tt)]);
+    pl.DS = steer(tA - 0.1, end, ds0, dsT, (tt) => tt < tR - (rimF ? 0.55 : 0.2) ? 22.5 : 12, 30, (tt) => [SC.at(tt), ...others(tt)]);
     if (ast) {
       const dp0 = inF(add(X.Ppre, mul(nrm(sub(X.Ppre, LR)), 3.4)));
       const dpT = (tt) => { if (tt < X.react + 0.28) return dp0; const a = PA.at(tt); let q = add(add(a, mul(nrm(sub(R, a)), 3.0)), V(0, -cz * 2.2 * sm((tt - tH) / 0.6))); if (tt > tP) q = V(lerp(q.x, (a.x + SC.at(tt).x) / 2, 0.4), lerp(q.z, (a.z + SC.at(tt).z) / 2, 0.4)); return q; };

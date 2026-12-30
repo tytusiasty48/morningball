@@ -19,3 +19,5 @@ tylko po zmianie sylwetki.
 `garment.py` zawiera wykrój i układanie na ciele, z których korzysta `garment2.py`.
 `shoe.py` to własny but bez znaków firmowych (`python shoe.py podglad.jpg` rysuje podgląd). Kolory butów, skarpet i strojów maluje silnik
 (`shoes.js`, `skin.js`, `kits.js`), więc nie zwiększają pliku modelu.
+
+`prosty.py` (wołany na końcu `pack.py`): rozkłada współrzędne wykroju równo po ułożonej tkaninie, żeby pasy, numery i litery na strojach nie falowały.
