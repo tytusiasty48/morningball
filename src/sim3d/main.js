@@ -263,10 +263,10 @@ export function init(box, D0, opts) {
         const preT = P2.spread(tm.map((_, k) => { const j = xs.A.indexOf(k), o = j >= 0 ? preO[j] : mir(xs.T[k] || P.V(70, 25)); return P.add(o, P.mul(P.nrm(P.sub(LR, o)), 3)); }),
           [...main0, ...preO.map((q) => [q, 2.8])], 5);
         const av = (tt) => { const o = [pl.PA.at(tt), pl.SC.at(tt), dSf(pl, tt), dPf(pl, tt)]; if (pl.OB) o.push(pl.OB.at(tt)); if (pl.XA) o.push(pl.XA.at(tt)); return o; };
-        const nT = preT.length, rk = [...preT.map((_, k) => X.react + 0.2 + 0.25 * k), ...preO.map((_, j) => X.react + 0.12 + 0.2 * j)];
+        const nT = preT.length, rk = [...preT.map((_, k) => X.react + 0.3 + 0.25 * k), ...preO.map((_, j) => X.react + 0.25 + 0.22 * j)];
         const all = P2.steerAll(t0, end, [...preT, ...preO], (tt) => { const h = xHalf(pl, tt), S0 = [...preT, ...preO];
           return S0.map((q, j) => tt < rk[j] ? q : (j < nT ? h.T[j] : h.O[j - nT]) || q); },
-          [...preT.map((_, k) => 16 + (k % 2)), ...preO.map((_, j) => 16.5 + (j % 2) * 0.8)], 22, av, 3.0);
+          [...preT.map((_, k) => 19 + 1.5 * (k % 2)), ...preO.map((_, j) => 19.5 + (j % 2) * 1.5)], 24, av, 3.0); // 30.12: biegną szybciej (było 16–17 stóp/s), ale wolniej od piłki, więc grupa rozciąga się za akcją
         pl._xt = {T: all.slice(0, nT), O: all.slice(nT)};
       }
       return {T: pl._xt.T.map((s) => s.at(t)), O: pl._xt.O.map((s) => s.at(t))};
@@ -322,7 +322,7 @@ export function init(box, D0, opts) {
       const pos = new Float32Array(N * nA * 2), vis = new Uint8Array(N * nA), con = new Float32Array(N * (nA + 1) * 3);
       const px = [], pz = [], vx = new Array(nA).fill(0), vz = new Array(nA).fill(0), on = [];
       for (let k = 0; k < nA; k++) { const q = tg(X0, k, t0); px.push(q ? q.x : 0); pz.push(q ? q.z : 0); on.push(!!q); }
-      const VMAX = 20, AMAX = 32, MIN = 1.9, MINF = 2.0;
+      const VMAX = pl.tr ? 28 : 20, AMAX = pl.tr ? 42 : 32, MIN = 1.9, MINF = 2.0;
       const fixAt = (t) => [pl.SC.at(t), ...(pl.solo ? [] : [pl.PA.at(t)]), ...(pl.OB ? [pl.OB.at(t)] : []), ...(pl.XA ? [pl.XA.at(t)] : [])];
       const fTm = [0, ...(pl.solo ? [] : [0]), ...(pl.OB ? [1] : []), ...(pl.XA ? [0] : [])], aTm = (k) => (k >= 2 && k < 2 + nT ? 0 : 1); // drużyny: 0 = atakujący (strzelec), 1 = rywale
       let Xc = X0, Xn = X0, Fc = fixAt(t0);
@@ -464,6 +464,7 @@ export function init(box, D0, opts) {
       if (res) copyPose(m.lpc || (m.lpc = pose0()), res); else m.lpc = null;
       return res;
     }
+    const qS = new Quaternion(), eS = new Euler(), NBN = CLIPS.run.mean.q.length;
     const GAIT = ["walk", "jog", "run"].map((k) => { const c = CLIPS[k]; return {c, v: c.speed, f: 1 / c.dur, l: c.speed * c.dur}; }); // szybkość stopy podporowej, częstość, długość cyklu
     function legPose0(f, v, m, vw, dt) {
       const vx = vw ? vw[0] : Math.sin(f.yaw) * v, vz = vw ? vw[1] : Math.cos(f.yaw) * v, s = Math.hypot(vx, vz);
@@ -473,10 +474,13 @@ export function init(box, D0, opts) {
       /* krok (30.12): marsz, trucht i bieg mają wspólną fazę (0: środek podparcia lewej stopy, 0,5: prawej), więc przejście między nimi nie plącze nóg.
          Częstość kroków jak u ludzi (marsz ~1 cykl/s, trucht 1,3, sprint do 1,7), a długość kroku z szybkości: stopa podporowa stoi w miejscu */
       const u = s / f.root.scale.x, back = vf < 0 && s < 9, G3 = GAIT; let i = u < G3[1].v || back ? 0 : 1; const a = G3[i], b = G3[i + 1];
-      const fq = u <= a.v ? a.f * Math.sqrt(u / a.v) : u >= b.v ? Math.max(b.f, u / b.l) : a.f + (b.f - a.f) * (u - a.v) / (b.v - a.v), l = u / fq, w = back ? 0 : P.cl((l - a.l) / (b.l - a.l));
+      const sp = u > b.v && !back && i ? Math.min(1.16, Math.pow(u / b.v, 0.45)) : 1; // sprint (30.12): szybciej niż w nagraniu biegu, więc krok dłuższy (do 16%) i częstszy
+      const fq = u <= a.v ? a.f * Math.sqrt(u / a.v) : u >= b.v ? b.f * u / (b.v * sp) : a.f + (b.f - a.f) * (u - a.v) / (b.v - a.v), l = Math.min(b.l, u / fq), w = back ? 0 : P.cl((l - a.l) / (b.l - a.l));
       m.ph = (m.ph || 0) + dt * (back ? -fq : fq); m.rcyc = m.ph - Math.floor(m.ph); m.rd0 = back ? 0 : P.sm((u - 5.2) / 2.6);
       const am = Math.min(1, l / a.l); if (am < 1) mix(copyPose(out, a.c.mean), sample(a.c, m.rcyc * a.c.dur, MC.e), am); else sample(a.c, m.rcyc * a.c.dur, out);
       if (w > 0) mix(out, sample(b.c, m.rcyc * b.c.dur, MC.e), w);
+      if (sp > 1) { const kA = 1 + (sp - 1) * 1.7; for (let j = 4; j < NBN; j++) { qS.copy(b.c.mean.q[j]); if (qS.dot(out.q[j]) < 0) qS.set(-qS.x, -qS.y, -qS.z, -qS.w); out.q[j].copy(qS.slerp(out.q[j], j < 8 ? kA : sp)); } } // zamach nóg i rąk szerszy niż w nagraniu
+      m.spr = P.sm((u - 16) / 9) * (back ? 0 : 1); if (m.spr > 0) { eS.set(0.13 * m.spr, 0, 0); out.q[1].multiply(qS.setFromEuler(eS)); eS.set(-0.09 * m.spr, 0, 0); out.q[2].multiply(qS.setFromEuler(eS)); } // sprint: tułów pochylony do przodu, głowa patrzy przed siebie
       // w bok: krok odstawno-dostawny obrońcy (kto nie broni, idzie przodem); udział zmienia się płynnie (~0,2 s), bo nagły spadek bioder wyglądał jak przysiad
       const tS = wL > 0.04 && s < 12 && !m.nosl ? P.sm((wL - 0.15) / 0.55) : 0; m.wS = m.wS == null || faceMax > 1e8 ? tS : m.wS + (tS - m.wS) * (1 - Math.exp(-dt / 0.2));
       if (m.wS > 0.01) {
@@ -560,7 +564,7 @@ export function init(box, D0, opts) {
     }
     function dribBallRun(f, out) {
       f.root.updateMatrixWorld(true); palm(f, f.mo.hand || "R", v2);
-      const bp = f.mo.rbp || 0, lead = 0.2 + 1.15 * bp;
+      const bp = f.mo.rbp || 0, lead = 0.2 + (1.15 + 1.5 * (f.mo.spr || 0)) * bp; // w sprincie piłka wypychana dalej do przodu (30.12)
       return out.set(v2.x + Math.sin(f.yaw) * lead, 0.4 + Math.max(0, v2.y - drp(f) - 0.4) * (1 - bp), v2.z + Math.cos(f.yaw) * lead);
     }
     /* skąd piłka bierze rytm kozła: nagranie w marszu, nagranie crossoverów w miejscu albo krok w biegu. Zmiana rytmu (i początek kozła)
@@ -1025,6 +1029,17 @@ export function init(box, D0, opts) {
     }
     /* kamera jak w transmisji / NBA 2K: zawsze z tej samej strony hali (naprzeciw ławek), wysoko (~29°), lekko za akcją;
        środek kadru między piłką, zawodnikami i obręczą; odsuwa się, aż piłka, podający, strzelec i obręcz wejdą w kadr */
+    /* kontra (30.12): kamera jedzie z akcją. Do wyboru: pogoń zza pleców, z boku nisko, z przodu (zawodnicy biegną na kamerę); raz na akcję wybiera się tę,
+       w której piłkę i zawodnika najmniej zasłaniają inni; drugi wybór przy podobnym wyniku zależy od akcji, żeby kontry nie wyglądały tak samo */
+    const RAIL = [["pogon", -0.80, 0.36, 0.48], ["skos", -0.52, 0.30, 0.80], ["bok", -0.12, 0.26, 0.96], ["przod", 0.40, 0.25, 0.88], ["gora", -0.62, 0.62, 0.48]];
+    function railPick(pl) {
+      if (pl._rc) return pl._rc; const cz = pl.left ? -1 : 1, a = pl.tH + 0.1, e = pl.tC - 0.4; let bc = 1e9;
+      RAIL.forEach((q, k) => { let c = 0, n = 0; const l = Math.hypot(q[1], q[2], q[3]);
+        for (let t = a; t <= e + 0.01; t += 0.12) { const w = t < pl.tP + 0.1 ? pl.CH : "S", h = P2.trk(pl, w).at(t), D = 20, C = {x: h.x + 3 + q[1] / l * D, y: 3.4 + q[2] / l * D, z: h.z + cz * q[3] / l * D};
+          c += REP.occ(pl, t, w, C, [[{x: h.x, y: 6, z: h.z}, 1.2], [{x: h.x, y: 4.2, z: h.z}, 1], [{x: h.x + 2, y: 2.2, z: h.z}, 0.6]]); n++; }
+        c = c / Math.max(1, n) + (k === 4 ? 0.35 : 0) + 0.08 * ((k + (pl.i || 0) + (pl.p.s | 0)) % 4); if (TEST) (pl._ra = pl._ra || []).push([q[0], +c.toFixed(2)]); if (c < bc) { bc = c; pl._rc = q; } });
+      return pl._rc;
+    }
     function camTV(pl, t, b) {
       // kamera jak w 2K: blisko akcji, za piłką. Przed podaniem kadr na kozłującym, przy podaniu obaj, po złapaniu strzelec i obręcz
       const d = pl.left ? -1 : 1, pa = pl.PA.at(t), sc = pl.SC.at(t);
@@ -1035,15 +1050,19 @@ export function init(box, D0, opts) {
       const F = new Vector3(); W.forEach((w, i) => F.addScaledVector(pts[i], w)); F.y = 3.4;
       let need = [pts[0], pts[1], pts[2]].filter((_, i) => i === 0 || (i === 1 ? pre + mid > 0.3 : post + mid > 0.3));
       if (pl.solo) need = [pts[0], pts[2]];
+      let kS = 0;
       if (pl.heave && t > pl.tR + 0.2) { // rzut zza połowy: po wypuszczeniu kamera leci z piłką do kosza (strzelec zostaje z tyłu)
         const k = P.sm((t - pl.tR - 0.2) / 0.6);
         F.lerp(new Vector3().addScaledVector(pts[0], 0.45).addScaledVector(pts[3], 0.55), k); F.y = 3.4 + 3.2 * k;
         need = k > 0.5 ? [pts[0], pts[3]] : need;
+      } else if (pl.p.f === "j" && t > pl.tR + 0.02) { // rzut z dystansu (30.12): po wypuszczeniu kamera idzie za piłką i pokazuje kosz (wcześniej piłka uciekała z kadru)
+        kS = P.sm((t - pl.tR - 0.02) / 0.4); F.lerp(new Vector3().addScaledVector(pts[0], 0.2).addScaledVector(pts[2], 0.18).addScaledVector(pts[3], 0.62), kS); F.y = 3.4 + 2.6 * kS;
+        need = kS > 0.35 ? [pts[0], pts[3]] : need;
       }
       if (pl.tr) { // kontra: najpierw piłka i ten, kto ją ma (rywal przed przechwytem), kadr lekko do przodu w stronę ataku
         const wT = 1 - P.sm((t - pl.tH) / 0.6), hw = t < pl.tSt && pl.OB ? pl.OB.at(t) : P2.trk(pl, pl.H0).at(t);
         const hv = new Vector3(fx(pl, hw.x), 3, fz(pl, hw.z)), b0 = P.ballAt(pl, t - 0.1), b1 = P.ballAt(pl, t + 0.1);
-        const lead = Math.max(-5, Math.min(5, (b1[0] - b0[0]) / 0.2 * 0.28)) * d;
+        const lead = Math.max(-5, Math.min(7, (b1[0] - b0[0]) / 0.2 * 0.28)) * d;
         if (wT > 0) { F.lerp(new Vector3().addScaledVector(pts[0], 0.7).addScaledVector(hv, 0.3), wT); F.y = 3.4; need = wT > 0.5 ? [pts[0], hv] : need; }
         if (t < pl.tC) F.x += lead;
       }
@@ -1055,16 +1074,18 @@ export function init(box, D0, opts) {
         F.y += (pl.p.f === "d" ? 2.4 : 1.4) * fin; F.x += (c3x - F.x) * 0.45 * fin; F.z += (c3z - F.z) * 0.45 * fin;
         if (fin > 0.2) need = [...need.filter((q) => q !== pts[1] || fin < 0.5), top]; // przy wykończeniu podający już nie musi być w kadrze
       }
-      const u = new Vector3(-0.3 * d, 0.47, 0.83).normalize(), vf = baseFov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
+      // kontra (30.12): kamera w pogoni za akcją, niżej i bliżej, z szerszym kątem; parkiet ucieka spod obiektywu, z przodu widać kosz. Przy wykończeniu wraca do ujęcia z boku
+      const rail = pl.tr ? P.sm((t - (pl.tH - 0.2)) / 0.7) * (1 - P.sm((t - (pl.tC - 0.6)) / 0.75)) : 0, fov = baseFov + 9 * rail, rc = rail > 0 ? railPick(pl) : RAIL[0];
+      const u = new Vector3(P.lerp(-0.3, rc[1], rail) * d, P.lerp(0.47, rc[2], rail), P.lerp(0.83, rc[3], rail)).normalize(), vf = fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
       const pos = new Vector3(), fwd = new Vector3(), rt = new Vector3(), up = new Vector3(), v = new Vector3(), Y = new Vector3(0, 1, 0);
-      let D = 23;
+      let D = 23 - 7.5 * rail;
       for (let it = 0; it < 10; it++) { // od ~23 stóp: zawodnicy duzi jak w grze; oddala się tylko, gdy ważni nie mieszczą się w kadrze
         pos.copy(F).addScaledVector(u, D); fwd.subVectors(F, pos).normalize(); rt.crossVectors(fwd, Y).normalize(); up.crossVectors(rt, fwd);
         let ok = true;
         for (const q of need) { v.subVectors(q, pos); const z = v.dot(fwd); if (Math.abs(v.dot(rt) / z) > Math.tan(hf) * 0.78 || Math.abs(v.dot(up) / z) > Math.tan(vf) * 0.74) { ok = false; break; } }
         if (ok) break; D += 3;
       }
-      return {pos: pos.clone(), look: F.clone()};
+      return {pos: pos.clone(), look: F.clone(), fov, kl: Math.max(pl.tr ? 2.6 + 2.6 * rail : 2.6, 2.6 + 3.4 * kS)};
     }
     /* ujęcie otwierające (akcje nocy: różne, żeby nie zaczynać każdej akcji tak samo):
        top — wysoko za przeciwległym koszem (telebim i cała hala), zjazd do kamery za akcją; base — wysoko za atakowanym koszem,
@@ -1278,7 +1299,7 @@ export function init(box, D0, opts) {
     force(i, nm) { const s = SEG.find((s) => s.k === "replay" && s.r === i), pl = segPl(s); pl.rsh = null; const R = world(s.g).REP; R.only = nm; R.log = true; rsh(s); R.only = null; R.log = false; return pl.rsh.map((q) => [q.k, q.all]); }, // testy
     stop() { vis = false; if (raf) cancelAnimationFrame(raf); raf = 0; },  // testy: zatrzymuje pętlę (kadr zostaje)
     renderIntro(i, u) { const j = SEG.findIndex((s) => s.k === "intro" && s.r === i); si = j >= 0 ? j : 0; const s = SEG[si]; st = u * (s.dur || INTRO); clock = st; world(s.g).caption(s.i); frameAt(s, segTime(s), null); },
-    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
+    get plays() { return ORDER.map(([g, i]) => { const pl = world(g).PL[i]; return {dur: pl.dur, make: pl.ev.make, m: pl.p.m, f: pl.p.f, p: pl.p.p, tR: pl.tR, tC: pl.tC, tP: pl.tP, g, t0: pl.t0 != null ? pl.t0 : -0.25, tr: !!pl.tr, rail: pl._rc && pl._rc[0], ra: pl._ra, solo: !!pl.solo, n: pl.p.n, B: pl.B.map((x) => [x.k || (x.pass ? "pass" : x.poke ? "poke" : "?"), x.w || "", +x.a.toFixed(2), +x.b.toFixed(2)])}; }); },
   }));
   return api;
 }

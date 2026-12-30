@@ -98,5 +98,5 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
     pos.add(new Vector3(Math.sin(t * 5.1 + r) * 0.05, Math.sin(t * 6.7 + 2 * r) * 0.04, Math.sin(t * 4.3 + 3 * r) * 0.05)); // ręka operatora
     return {pos, look, fov, safe: sh.k === "ride" || sh.k === "pass" || sh.k === "face" ? 0.60 : sh.k === "rim" ? 0.80 : 0, rig: q.nm === "low" || q.nm === "under" ? 1.5 : 1, who, kl, dof: {f, k: 1, z, r: rad}};
   }
-  const api = {shots, dur, at, cam, only: null, log: false}; return api;
+  const api = {shots, dur, at, cam, occ: (pl, t, who, C, tg) => cost(pl, C, tg, others(pl, t, who)), only: null, log: false}; return api;
 }
