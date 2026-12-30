@@ -1,8 +1,9 @@
 /* Hala 3D, etap 1: parkiet gospodarzy (ten sam obraz co w wersji 2,5D), kosze, ciemne trybuny z tłumem
    z tekstury, pasy LED w barwach gospodarzy. Jednostki: stopy; boisko x 0-94, z 0-50, y w górę. */
 import {makeFans, bowlLayout, stepsMesh, person} from "./crowd.js";
+import NETJ from "./net.json";
 import {Group, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, TorusGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
-  InstancedMesh, Object3D, Matrix4, Quaternion, Vector3, Vector2, Points, PointsMaterial,
+  InstancedMesh, Object3D, Matrix4, Quaternion, Vector3, Vector2, Vector4, Uint16BufferAttribute, Points, PointsMaterial,
   MeshStandardMaterial, MeshBasicMaterial, LineSegments, LineBasicMaterial, CanvasTexture, SRGBColorSpace,
   RepeatWrapping, AdditiveBlending, DoubleSide, Color} from "three";
 
@@ -103,37 +104,28 @@ function floorMat(map) {
   return m;
 }
 
-/* siatka: 12 nitek x 7 pierścieni, ukośny splot; góra przypięta do obręczy, ugina się głównie węższy dół */
-const NR = 7, NS = 12;
+/* siatka (30.12): sznurki z modelu „Basketball Net” (Mint, mint.gg/free-3d-models, CC0; model/siatka.py), góra na haczykach obręczy;
+   wychylenie, rozepchnięcie przez piłkę i rozciągnięcie liczy karta graficzna. Kształt wspólny dla wszystkich koszy */
+let NET = null;
+function netGeo() {
+  if (NET) return NET; const d = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); }, q = d(NETJ.v, Int16Array), n = q.length / 3, p = new Float32Array(n * 3), g = new BufferGeometry();
+  for (let i = 0; i < n; i++) { p[i * 3] = q[i * 3] / 16000 * 0.75; p[i * 3 + 1] = q[i * 3 + 1] / 16000; p[i * 3 + 2] = q[i * 3 + 2] / 16000 * 0.75; } // y: 0 obręcz … 1 dół
+  g.setAttribute("position", new Float32BufferAttribute(p, 3)); g.setIndex(new Uint16BufferAttribute(d(NETJ.t, Uint16Array), 1));
+  const y = g.attributes.position, L = NETJ.h * 0.75; for (let i = 0; i < n; i++) y.setY(i, -y.getY(i) * L); g.computeVertexNormals(); for (let i = 0; i < n; i++) y.setY(i, -y.getY(i) / L); return (NET = g);
+}
 function makeNet(rcx) {
-  const base = [];
-  for (let k = 0; k < NR; k++) {
-    const u = k / (NR - 1), y = 9.96 - 1.3 * u, rr = 0.72 - 0.3 * Math.pow(u, 0.75); // siatka NBA: ok. 15-16 cali, zwęża się do ~10 cali
-    for (let j = 0; j < NS; j++) { const a = (j + (k % 2) * 0.5) / NS * Math.PI * 2; base.push([rcx + rr * Math.cos(a), y, 25 + rr * Math.sin(a), u, a, rr]); }
-  }
-  const idx = [];
-  for (let k = 0; k < NR - 1; k++) for (let j = 0; j < NS; j++) {
-    const a = k * NS + j, b1 = (k + 1) * NS + j, b2 = (k + 1) * NS + ((j + (k % 2 ? 1 : NS - 1)) % NS);
-    idx.push(a, b1, a, b2);
-  }
-  const pos = new Float32Array(base.length * 3), g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const obj = new LineSegments(g, new LineBasicMaterial({color: "#eeeeee", transparent: true, opacity: 0.72}));
-  obj.frustumCulled = false;
-  const net = {obj, base, rcx};
-  deformNet(net, 0, 0, 0, 0);
-  return net;
+  const u = {nD: {value: new Vector4(0, 0, 0, 0)}, nB: {value: new Vector3(0, 9, 0)}}, m = new MeshStandardMaterial({color: "#f1efe9", roughness: 0.85, metalness: 0, side: DoubleSide});
+  m.onBeforeCompile = (sh) => { // nD: wychylenie dołu x, z (stopy), rozepchnięcie, rozciągnięcie w dół; nB: środek piłki względem obręczy
+    sh.uniforms.nD = u.nD; sh.uniforms.nB = u.nB;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec4 nD; uniform vec3 nB;").replace("#include <begin_vertex>", `vec3 transformed = position; { float u_ = clamp(position.y, 0.0, 1.0), w_ = pow(u_, 1.7);
+  transformed.xz *= 1.0 + nD.z * sin(3.14159 * min(1.0, u_ * 1.3)); transformed.y = -position.y * ${(NETJ.h * 0.75).toFixed(4)} - nD.w * w_; transformed.xz += nD.xy * w_;
+  float dy_ = transformed.y - nB.y, rh_ = sqrt(max(0.0, 0.18 - dy_ * dy_)); vec2 dh_ = transformed.xz - nB.xz; float lh_ = max(1e-3, length(dh_)); if (u_ > 0.02 && lh_ < rh_) transformed.xz = nB.xz + dh_ / lh_ * rh_; } // sznurki opinają piłkę`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.10;"); // cienkie sznurki przepuszczają światło
+  };
+  m.customProgramCacheKey = () => "siatka"; const obj = new Mesh(netGeo(), m); obj.position.set(rcx, 10.0, 25); obj.frustumCulled = false; return {obj, u, rcx};
 }
 /* ox, oz: wychylenie dołu siatki (stopy); bulge: rozepchnięcie przez piłkę; drop: rozciągnięcie w dół */
-export function deformNet(net, ox, oz, bulge, drop) {
-  const p = net.obj.geometry.attributes.position, b = net.base;
-  for (let i = 0; i < b.length; i++) {
-    const [x, y, z, u, a, rr] = b[i], w = Math.pow(u, 1.7), rad = rr * (1 + bulge * Math.sin(Math.PI * Math.min(1, u * 1.3)));
-    p.setXYZ(i, net.rcx + rad * Math.cos(a) + ox * w, y - drop * w, 25 + rad * Math.sin(a) + oz * w);
-    void x; void z;
-  }
-  p.needsUpdate = true;
-}
+export function deformNet(net, ox, oz, bulge, drop, b) { net.u.nD.value.set(ox, oz, bulge, drop); if (b) net.u.nB.value.set(b.x - net.rcx, b.y - 10, b.z - 25); }
 
 /* zegar nad tablicą (jak w hali): czerwone cyfry z czasem gry z ESPN (zegara 24 s ESPN nie podaje, więc go nie zmyślamy) */
 const CLK = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.userData.shared = true; return {c, t, key: ""}; })(); // wspólny dla wszystkich hal
@@ -162,7 +154,7 @@ function basket(left, padCol) {
   // czerwone światło wokół tablicy (syrena końca kwarty): zapala się, gdy zegar dojdzie do zera
   const ledM = new MeshBasicMaterial({color: "#ff2216", toneMapped: false}), led = new Group();
   for (const [y, z, h, w] of [[13.0, 25, 0.1, 6.06], [9.5, 25, 0.1, 6.06], [11.25, 21.98, 3.6, 0.1], [11.25, 28.02, 3.6, 0.1]]) {
-    const m = new Mesh(new BoxGeometry(0.16, h, w), ledM); m.position.set(bx + s * 0.03, y, z); led.add(m);
+    const m = new Mesh(new BoxGeometry(0.12, h, w), ledM); m.position.set(bx + s * 0.03, y, z); led.add(m);
   }
   led.visible = false; g.add(led);
   const clkBox = new Mesh(new BoxGeometry(0.7, 1.15, 2.3), [new MeshBasicMaterial({map: CLK.t, toneMapped: false}), new MeshBasicMaterial({map: CLK.t, toneMapped: false}),

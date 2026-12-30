@@ -22,6 +22,7 @@ function raw() {
     const g = {name: p.name, n: p.nv, v: dec(p.v, Int16Array), nr: dec(p.n, Int8Array)};
     for (const c of ["a", "b"]) if (p["v" + c]) { g["v" + c] = dec(p["v" + c], Int16Array); g["n" + c] = dec(p["n" + c], Int8Array); }
     const si = dec(p.si, Uint8Array), sw = dec(p.sw, Uint8Array);
+    if (p.name === "cialo" || p.name === "cialo_pelne") barkW(g, si, sw, A);
     if (p.gl) { g.half = p.half; g.ds = p.ds; g.gl = dec(p.gl, Uint8Array); g.dp = {}; g.dq = {}; for (const c of ["A", "B", "C"]) if (p["p" + c]) { g.dp[c] = dec(p["p" + c], Int8Array); g.dq[c] = dec(p["q" + c], Int8Array); } }
     g.att = {skinIndex: new BufferAttribute(si, 4), skinWeight: new BufferAttribute(sw, 4, true)}; if (p.suv) g.att.suv = new BufferAttribute(dec(p.suv, Uint16Array), 2, true); if (p.z) g.att.zone = new Float32BufferAttribute(Float32Array.from(dec(p.z, Uint8Array)), 1);
     if (p.uv) g.att.uv = new BufferAttribute(dec(p.uv, Uint16Array), 2, true);
@@ -29,6 +30,24 @@ function raw() {
     (RAW[p.name] = RAW[p.name] || []).push(g);
   }
   return RAW;
+}
+/* bark (30.12): zewnętrzna strona mięśnia naramiennego obraca się z ręką już tuż pod stawem (dotąd dopiero od połowy ramienia), więc przy ręce
+   nad głową nie składa się na oś ramienia i ręka nie chudnie; pacha i część pod koszulką bez zmian. Wagi: ile z obrotu ramienia (0, 1/3, 2/3, 1) */
+function barkW(g, si, sw, A) {
+  const ix = (n) => A.bones.indexOf(n), S = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (const [L, s] of [["L", 1], ["R", -1]]) {
+    const J = A.jp["sh" + L], a = new Vector3(0, -1, 0).applyQuaternion(new Quaternion().fromArray(A.jq["sh" + L])), o = new Vector3(s, 0, 0).addScaledVector(a, -a.x * s).normalize(), H = [ix("s1" + L), ix("s2" + L), ix("sh" + L)], low = new Set(A.bones.map((n, i) => (n.endsWith(L) && /^(el|tw|hd)/.test(n)) || n.startsWith("f" + L) ? i : -1)), q = new Vector3();
+    if (H[0] < 0) return;
+    for (let i = 0; i < g.n; i++) {
+      const x = g.v[i * 3] / 4096; if (x * s < 0.42) continue; const w = [0, 0, 0], ot = []; let lw = 0;
+      for (let j = 0; j < 4; j++) { const v = sw[i * 4 + j] / 255, b = si[i * 4 + j]; if (!v) continue; const h = H.indexOf(b); if (h >= 0) w[h] += v; else { ot.push([b, v]); if (low.has(b)) lw += v; } }
+      if (lw > 0.002 || w[0] + w[1] + w[2] < 0.002) continue;
+      q.set(x - J[0], g.v[i * 3 + 1] / 4096 - J[1], g.v[i * 3 + 2] / 4096 - J[2]); const t = q.dot(a); q.addScaledVector(a, -t); const k = S(-0.2, 0.5, q.dot(o) / Math.max(1e-6, q.length())); if (k < 0.002) continue;
+      const ph = (w[0] + 2 * w[1] + 3 * w[2]) / 3, f = 3 * (ph + (Math.max(ph, S(-0.05, 0.28, t)) - ph) * k), h = (v) => Math.max(0, 1 - Math.abs(f - v)), os = ot.reduce((c, e) => c + e[1], 0) || 1;
+      const L4 = ot.map(([b, v]) => [b, v / os * h(0)]).concat(H.map((b, j) => [b, h(j + 1)])).filter((e) => e[1] > 0.002).sort((p, r) => r[1] - p[1]).slice(0, 4), sm = L4.reduce((c, e) => c + e[1], 0); let rest = 255;
+      for (let j = 0; j < 4; j++) { const e = L4[j], v = e ? (j === L4.length - 1 ? rest : Math.min(rest, Math.round(e[1] / sm * 255))) : 0; si[i * 4 + j] = e ? e[0] : 0; sw[i * 4 + j] = v; rest -= v; }
+    }
+  }
 }
 /* k: −1 smukły … 0 atletyczny … 1 masywny (z BMI: ESPN podaje wzrost i wagę); bez wagi 0 */
 export function build(ht, wt) {
@@ -71,12 +90,21 @@ float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
    zarost i brwi malowane w cieniowaniu z położenia spoczynkowego (równe krawędzie niezależnie od siatki). Jeden program dla wszystkich.
    hr: {on, fade, hl[17] linia włosów co 11,25°, bd[4] gęstość zarostu: wąsy, broda, żuchwa, policzki, col, bcol} */
 function bodyMat(pal, rough, hr, F, hc) {
-  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}, skh: {value: new Vector4(1.03, 1, 0, 0)}, skc: {value: new Color("#888888")}};
+  const m = new MeshStandardMaterial({metalness: 0}); m.userData = {pal, rough, hr, swt: {value: 0.7}, sdd: {value: new Vector3()}, skh: {value: new Vector4(1.03, 1, 0, 0)}, skc: {value: new Color("#888888")}, shJ: {value: [new Vector4(), new Vector4()]}, shA: {value: [new Vector3(0, -1, 0), new Vector3(0, -1, 0)]}, shM: {value: [new Vector3(-1, 0, 0), new Vector3(1, 0, 0)]}};
   const D = "const vec3 HC = vec3(" + hc.map((v) => v.toFixed(4)).join(",") + "); const float LT = " + F.lipT.toFixed(2) + ", LB = " + F.lipB.toFixed(2) + ", LP = " + F.lipP.toFixed(2) + ", NB = " + F.noseB.toFixed(2) + ", BY = " + F.brow.toFixed(2) + ";\n";
   m.onBeforeCompile = function (sh) {
-    Object.assign(sh.uniforms, RIG); const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd; sh.uniforms.skh = u.skh; sh.uniforms.skc = u.skc;
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying float vSkn;\nvarying vec3 vRest;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; " + SKIN_VERT + " vRest = position; }");
+    Object.assign(sh.uniforms, RIG); const u = this.userData; sh.uniforms.pal = {value: u.pal}; sh.uniforms.palR = {value: u.rough}; sh.uniforms.hOn = {value: u.hr.on}; sh.uniforms.hFade = {value: u.hr.fade}; sh.uniforms.HLK = {value: u.hr.hl}; sh.uniforms.bdv = {value: u.hr.bd}; sh.uniforms.hCol = {value: u.hr.col}; sh.uniforms.bCol = {value: u.hr.bcol}; sh.uniforms.swt = u.swt; sh.uniforms.sdd = u.sdd; sh.uniforms.skh = u.skh; sh.uniforms.skc = u.skc; sh.uniforms.shJ = u.shJ; sh.uniforms.shA = u.shA; sh.uniforms.shM = u.shM;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float zone;\nuniform vec4 shJ[2];\nuniform vec3 shA[2], shM[2];\nuniform vec3 pal[10];\nuniform float palR[10];\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying float vSkn;\nvarying vec3 vRest;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ int zi = int(zone + 0.5); vPal = pal[zi]; vRough = palR[zi]; vShoe = zi == 6 || zi == 7 ? 1.0 : 0.0; " + SKIN_VERT + " vRest = position; }")
+      .replace("#include <skinning_vertex>", `#include <skinning_vertex>
+{ // bark (30.12): przy ręce nad głową mięsień naramienny wypełnia miejsce między barkiem a bicepsem (samo zginanie siatki zwężało tam rękę prawie do osi)
+  int si_ = position.x > 0.0 ? 0 : 1; float k_ = shJ[si_].w;
+  if (k_ > 0.0 && abs(position.x) > 0.42 && position.y > 3.4) {
+    vec3 d_ = transformed - shJ[si_].xyz, m_ = shM[si_]; float h_ = dot(d_, shA[si_]), u_ = dot(d_, m_), v_ = dot(d_, cross(shA[si_], m_)) / 0.27;
+    float p_ = max(0.0, 0.19 * sqrt(max(0.0, 1.0 - v_ * v_)) - u_) * smoothstep(-0.15, 0.4, dot(normalize(objectNormal), m_)) * smoothstep(-0.02, 0.12, h_) * (1.0 - smoothstep(0.6, 0.9, h_)) * k_;
+    transformed += m_ * p_; vNormal = normalize(mix(vNormal, normalize(normalMatrix * (m_ + cross(shA[si_], m_) * v_ * 0.8)), min(0.8, p_ * 6.0)));
+  }
+}`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPal;\nvarying float vRough;\nvarying float vShoe;\nvarying vec3 vRest;\nuniform vec3 pal[10];\nuniform vec3 hCol, bCol;\nuniform float hOn, hFade, HLK[17];\nuniform vec4 bdv;\n" + D + NOISE + SKIN_PARS)
       .replace("#include <color_fragment>", `#include <color_fragment>
 diffuseColor.rgb *= vPal; float rgh_ = vRough;
@@ -164,7 +192,7 @@ function player(o) {
   const arms = {}, legs = {}, hand = {};
   for (const L of ["L", "R"]) {
     arms[L] = {sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L]}; legs[L] = {hp: bn["hp" + L], kn: bn["kn" + L], an: bn["an" + L], to: bn["to" + L]};
-    hand[L] = {s: L === "L" ? 1 : -1, sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L], tw: bn["tw" + L], cl: bn["cl" + L], pc: new Vector3().fromArray(A.hands[L].pc), n: new Vector3().fromArray(A.hands[L].n), sp: bn.spine, s1: bn["s1" + L], s2: bn["s2" + L], q0i: wq("sh" + L).invert(), a0: new Vector3(0, -1, 0).applyQuaternion(wq("sh" + L)),
+    hand[L] = {s: L === "L" ? 1 : -1, sh: bn["sh" + L], el: bn["el" + L], hd: bn["hd" + L], tw: bn["tw" + L], cl: bn["cl" + L], pc: new Vector3().fromArray(A.hands[L].pc), n: new Vector3().fromArray(A.hands[L].n), sp: bn.spine, sh3: o.ref ? null : bm.userData, root, s1: bn["s1" + L], s2: bn["s2" + L], q0i: wq("sh" + L).invert(), a0: new Vector3(0, -1, 0).applyQuaternion(wq("sh" + L)),
       f: [1, 2, 3, 4, 5].map((q) => [1, 2, 3].map((j) => { const b = bn["f" + L + q + j]; return {b, q0: b.quaternion.clone()}; }))};
   }
   return {root, pelvis: bn.pelvis, spine: bn.spine, neck: bn.neck, head: bn.head, arms, legs, hand, yaw: 0, mats: {body: bm}, body, cloth, nm: o.name || "", build: k};
@@ -207,14 +235,14 @@ function headMesh(o, A, HR) {
   const wh = new Color("#cfcac2"), iris = new Color("#2a1a10"), pup = new Color("#070504"), er = Q.eyeR0;
   for (const e of [Q.eyeL, Q.eyeR]) { const TH = [0, 0.17, 0.2, 0.46, 0.5, 0.75, 1.05, 1.5]; grid(TH.length - 1, 16, (i, j) => { const a = TH[i], b = j / 16 * Math.PI * 2; return [[e[0] - er * Math.sin(a) * Math.cos(b), e[1] + er * Math.sin(a) * Math.sin(b), e[2] + er * Math.cos(a)], i < 2 ? pup : i < 4 ? iris : wh, 1, 0]; }); }
   const mth = new Color("#2c1312"); grid(2, 6, (i, j) => [at(Q.lipB + 2 + (Q.lipT - Q.lipB - 4) * i / 2, (j / 6 - 0.5) * 2 * (Q.lipP - 1), -0.05), mth, 1, 0.02]); // ciemne wnętrze ust (szczelina między wargami)
-  const {hh, hw, hg, curly, big, hlf, col: hair} = HR;
+  const {hh, hw, hg, curly, big, hlf, col: hair} = HR, bandTh = (ph) => 22 - 15 * (1 - Math.cos(ph * D2R)) / 2;
   if (HR.on) {
     // objętość: od linii włosów (zanurzona w skórze, więc bez krawędzi) do zmierzonej wysokości i szerokości; loki z szumu
     const t0 = curly ? 0.03 : 0.012, na = curly ? 0.022 + 0.05 * Math.min(0.5, hh + hw) : 0.003, st = HR.fade * (big > 0.5 ? 0.1 : 0.45);
     const off = (th, ph) => { const a = Math.abs(ph), h0 = hlf(ph) + (a > 50 ? st : 0.6), g = ss(h0, h0 + 7 + 9 * big, th), gv = ss(h0 + 1, h0 + 26, th), t = th * D2R, p = ph * D2R, pole = 1 - ss(62, 84, th);
       const top = hh * ss(-8, 72, th) * 0.92, sd_ = hw * Math.max(Math.pow(Math.abs(Math.sin(p)), 0.7), 0.8 * Math.min(1, big * 1.3)) * Math.max(0, Math.cos(t - 0.25)), bk = hw * 0.85 * Math.max(0, -Math.cos(p)) * Math.max(0, Math.cos(t - 0.2)), X = Math.cos(t) * Math.sin(p), Y = Math.sin(t), Z = Math.cos(t) * Math.cos(p);
       const nn = (vn(X * 5.5 + sd, Y * 5.5, Z * 5.5) - 0.5) * 1.1 + (vn(X * 12 + sd, Y * 12, Z * 12) - 0.5) * 0.8;
-      return -0.007 + g * (t0 + 0.007) + gv * (top + Math.max(sd_, bk) * pole) + g * na * nn; };
+      const v = -0.007 + g * (t0 + 0.007) + gv * (top + Math.max(sd_, bk) * pole) + g * na * nn; if (!o.hb) return v; const d = th - bandTh(ph), q = d > 0 ? ss(6, 26, d) : ss(6, 20, -d); return Math.min(v, 0.012) + (v - Math.min(v, 0.012)) * q; };
     const NL = curly ? 34 : 24, NM = curly ? 84 : 60;
     grid(NL, NM, (i, j) => { const ph = -180 + 360 * j / NM, a = Math.abs(ph), h0 = hlf(ph) + (a > 50 ? st : 0.6) - 1.5, th = h0 + (90 - h0) * Math.pow(i / NL, 1.15); return [at(th, ph, off(th, ph)), hair, 1 + (rnd() - 0.5) * 0.12, 1]; });
     if (hg > 0.3) { // długie włosy / dredy: dwie warstwy pasm od czubka i tyłu głowy, po włosach i karku na barki, do zmierzonej długości
@@ -243,7 +271,8 @@ function headMesh(o, A, HR) {
     const i0 = idx.length, mv = []; grid(20, 46, (i, j) => { const ph = -92 + 184 * j / 46, th = -64 + 62 * i / 20, q = mask(th, ph); mv[nv] = q; return [at(th, ph, -0.012 + (th3 + 0.012) * Math.min(1, q * 1.5) + 0.004 * q * (rnd() - 0.5)), HR.bcol, 1, 1]; });
     for (let a = i0, b = i0, e = idx.length; a <= e; a += 3) { if (a === e) { idx.length = b; break; } if (mv[idx[a]] > 0.02 || mv[idx[a + 1]] > 0.02 || mv[idx[a + 2]] > 0.02) { idx[b++] = idx[a]; idx[b++] = idx[a + 1]; idx[b++] = idx[a + 2]; } } // tylko tam, gdzie jest zarost
   }
-  if (o.hb) { const c = new Color(o.hb); grid(3, 48, (i, j) => [at(17 + i * 4, -180 + j / 48 * 360, i === 0 || i === 3 ? 0.012 : 0.026), c, 1, 0.02]); }
+  if (o.hb) { // opaska na czole (z sylwetki na zdjęciu): dzianina z miękkim brzegiem, z tyłu głowy niżej; włosy pod nią przyciśnięte
+    const c = new Color(o.hb); grid(7, 64, (i, j) => { const ph = -180 + j / 64 * 360, u = i / 7, e = Math.sin(Math.PI * u); return [at(bandTh(ph) + 15 * (u - 0.5), ph, 0.004 + 0.027 * Math.pow(e, 0.45)), c, 0.93 + 0.07 * e, 0.05]; }); }
   const n = pos.length / 3, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), hb = A.bones.indexOf("head"), sp = A.bones.indexOf("spine"); for (let i = 0; i < n; i++) { si[i * 4] = hb; si[i * 4 + 1] = sp; sw[i * 4] = 1 - wn[i]; sw[i * 4 + 1] = wn[i]; }
   const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("color", new Float32BufferAttribute(col, 3)); g.setAttribute("fz", new Float32BufferAttribute(fz, 1)); g.setAttribute("skinIndex", new BufferAttribute(si, 4)); g.setAttribute("skinWeight", new Float32BufferAttribute(sw, 4));
   g.setIndex(n > 65535 ? new Uint32BufferAttribute(idx, 1) : new Uint16BufferAttribute(idx, 1)); g.computeVertexNormals(); return g;

@@ -61,13 +61,13 @@ if (gSkn > 0.01) {
   { vec3 g = ps * 6.0, k = floor(g); float h = hsh3(k + 3.7); if (h > 0.90 && fw < 0.02) { vec3 o = k + 0.5 + (vec3(hsh3(k + 5.1), hsh3(k + 11.7), hsh3(k + 23.9)) - 0.5) * 0.6; c *= 1.0 - 0.5 * smoothstep(0.085, 0.045, length(g - o)) * smoothstep(0.02, 0.01, fw); } } // pieprzyki
   float f1 = 1.0 - smoothstep(0.25, 0.7, fw * 120.0), f2 = 1.0 - smoothstep(0.25, 0.7, fw * 42.0), po = f1 > 0.0 ? vn3(p * 120.0) - 0.5 : 0.0, fi = f2 > 0.0 ? vn3(p * 42.0 + 4.0) - 0.5 : 0.0;
   c *= 1.0 + po * f1 * 0.12 + fi * f2 * 0.10; gBmp += po * f1 * 0.0011 + fi * f2 * 0.0020 + (n3 - 0.5) * 0.0030;
-  // pot: mokre plamy, strużki, krople
+  // pot: mokre plamy, strużki, krople (30.12: o połowę mniej plam, strużek i kropli)
   float w0 = R * swt, wet = clamp((w0 + (n2 * 0.55 + n3 * 0.45 - 0.5) * 1.15 - 0.30) / 0.40, 0.0, 1.0) * smoothstep(0.02, 0.2, swt);
-  float st = vn3(vec3(ps.x * 30.0, ps.y * 2.4 + n2 * 2.0, ps.z * 30.0)), rv = smoothstep(0.66, 0.78, st) * smoothstep(0.30, 0.75, wet) * (1.0 - smoothstep(0.012, 0.03, fw));
-  float dn_ = smoothstep(0.72, 0.98, R), bd_ = wet > 0.25 ? max(bead(ps, 21.0, mix(0.93, 0.80, dn_), fw), max(bead(ps + 3.3, 34.0, mix(0.86, 0.66, dn_), fw), bead(ps + 8.1, 55.0, mix(0.74, 0.50, dn_), fw))) * smoothstep(0.25, 0.6, wet) : 0.0;
+  float st = vn3(vec3(ps.x * 30.0, ps.y * 2.4 + n2 * 2.0, ps.z * 30.0)), rv = 0.75 * smoothstep(0.73, 0.83, st) * smoothstep(0.30, 0.75, wet) * (1.0 - smoothstep(0.012, 0.03, fw));
+  float dn_ = smoothstep(0.72, 0.98, R), bd_ = wet > 0.25 ? max(bead(ps, 21.0, mix(0.97, 0.91, dn_), fw), max(bead(ps + 3.3, 34.0, mix(0.93, 0.83, dn_), fw), bead(ps + 8.1, 55.0, mix(0.87, 0.75, dn_), fw))) * smoothstep(0.25, 0.6, wet) : 0.0;
   gBmp += rv * 0.0012; gDrp = (rv * 0.0014 + bd_ * 0.62) * gSkn; float dr = clamp(rv + smoothstep(0.0, 0.0008, bd_), 0.0, 1.0);
-  c = mix(c, c * mix(vec3(0.86, 0.84, 0.82), vec3(0.955, 0.94, 0.925), lt), wet * 0.8);
-  float r1 = rgh_ + 0.05 + (n3 - 0.5) * 0.22 + (n2 - 0.5) * 0.12 - 0.12 * oil; r1 = mix(r1, 0.27 + 0.10 * (n3 - 0.5), wet * 0.85); r1 = mix(r1, 0.10, dr * 0.85);
+  c = mix(c, c * mix(vec3(0.86, 0.84, 0.82), vec3(0.955, 0.94, 0.925), lt), wet * 0.4);
+  float r1 = rgh_ + 0.05 + (n3 - 0.5) * 0.22 + (n2 - 0.5) * 0.12 - 0.12 * oil; r1 = mix(r1, 0.27 + 0.10 * (n3 - 0.5), wet * 0.42); r1 = mix(r1, 0.10, dr * 0.85);
   diffuseColor.rgb = mix(c0, c, gSkn); rgh_ = mix(rgh_, clamp(r1, 0.09, 0.75), gSkn); gBmp *= gSkn;
 }
 `;

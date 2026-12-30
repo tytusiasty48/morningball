@@ -1,9 +1,9 @@
 /* Dłonie nowego zawodnika (29.12): nadgarstek i skręt przedramienia w stronę piłki, dłoń na powierzchni piłki (dwustawowa kinematyka
    odwrotna ręki, mała korekta pozy z nagrania), palce: luźno, na piłce, do rzutu, otwarte w obronie; obojczyk unosi się z ręką.
    Wszystko umowne: nagrania ruchu nie mają palców. Kąty w układzie dłoni: skręt wokół przedramienia, zgięcie w stronę wnętrza dłoni. */
-import {Quaternion, Vector3} from "three";
+import {Matrix4, Quaternion, Vector3} from "three";
 const Y = new Vector3(0, -1, 0), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), qS = new Quaternion(), qE = new Quaternion(), qP = new Quaternion();
-const S = new Vector3(), E = new Vector3(), W = new Vector3(), T = new Vector3(), a1 = new Vector3(), b1 = new Vector3(), c1 = new Vector3(), n1 = new Vector3(), ax = new Vector3(), pol = new Vector3(), u = new Vector3();
+const mI = new Matrix4(), S = new Vector3(), E = new Vector3(), W = new Vector3(), T = new Vector3(), a1 = new Vector3(), b1 = new Vector3(), c1 = new Vector3(), n1 = new Vector3(), ax = new Vector3(), pol = new Vector3(), u = new Vector3();
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 /* przejścia między ruchami bez przeskoków: gdy ręka albo tułów zmienia kąt szybciej niż ~600°/s (nagła zmiana pozy), różnica zostaje
@@ -120,11 +120,41 @@ export function fingers(f, L, c, sp, th, cont, dt, tri) { // tri: trzy palce w g
     q1.setFromAxisAngle(ZA, z); q2.setFromAxisAngle(XA, x); j.b.quaternion.copy(j.q0).multiply(q1).multiply(q2);
   }));
 }
+/* palce na piłce (30.12): każdy staw, od nasady do opuszka, zgina się dokładnie do zetknięcia z powierzchnią piłki (dotąd stałe kąty, więc kciuk
+   wchodził do środka). C: środek piłki (świat), R: promień; działa, gdy dłoń po ustawieniu ręki (solve) jest przy piłce, i łagodnie wygasa z odległością */
+const TIP = [0.115, 0.105, 0.105, 0.105, 0.078], RHO = [[0.056, 0.050, 0.043], [0.055, 0.044, 0.032], [0.055, 0.044, 0.032], [0.052, 0.042, 0.031], [0.045, 0.034, 0.025]];
+const cL = new Vector3(), p0 = new Vector3(), p1 = new Vector3(), p2 = new Vector3(), qF = new Quaternion(), qT = new Quaternion(), qB = new Quaternion();
+export function wrap(f, L, C, R, cont, dt) {
+  const h = f.hand[L], W_ = h.wx || (h.wx = [0, 0, 0, 0, 0].map(() => [0, 0, 0])), k = cont ? 1 - Math.exp(-dt / 0.03) : 1; s = f.root.scale.x, r = R / s;
+  if (Math.abs(f.root.position.x - C.x) + Math.abs(f.root.position.z - C.z) > 7) { h.ww = 0; return; }
+  h.hd.updateWorldMatrix(true, false); mI.copy(h.hd.matrixWorld).invert(); cL.copy(C).applyMatrix4(mI); const w = 1 - sm((cL.distanceTo(h.pc) - r - 0.10) / 0.28);
+  h.ww = cont ? (h.ww || 0) + (w - (h.ww || 0)) * k : w; if (h.ww < 0.02) return;
+  h.f.forEach((F, i) => {
+    p0.set(0, 0, 0); qF.identity();
+    F.forEach((j, m) => {
+      p0.add(p1.copy(j.b.position).applyQuaternion(qF)); const len = m < 2 ? F[m + 1].b.position : p1.copy(F[2].b.position).setLength(TIP[i]), z = m === 0 ? (i === 0 ? -h.s * 0.38 : -h.s * SPR[i] * 0.9) : 0, rr = r + RHO[i][m]; p2.copy(len);
+      const lo = i === 0 ? [-0.95, -0.5, -0.45][m] : [-0.45, -0.3, -0.2][m], hi = i === 0 ? [0.5, 0.7, 0.8][m] : [0.9, 1.15, 0.8][m]; let x = lo, bx = lo, bd = -9, hit_ = false;
+      for (; x <= hi; x += 0.09) { // od wyprostowanego do zgiętego; pierwsze zetknięcie (między krokami: z proporcji)
+        qB.copy(qF).multiply(j.q0).multiply(q1.setFromAxisAngle(ZA, z)).multiply(q2.setFromAxisAngle(XA, x)); let d = 9; for (const u_ of [0.55, 1]) d = Math.min(d, p1.copy(p2).multiplyScalar(u_).applyQuaternion(qB).add(p0).distanceTo(cL) - rr);
+        if (d >= 0) { bx = x; hit_ = true; bd = d; } else if (hit_) { bx += 0.09 * bd / (bd - d); break; } else if (d > bd) { bd = d; bx = x; }
+      }
+      if (hit_ && x > hi) bx = Math.min(hi, i === 0 ? [0, 0.15, 0.2][m] : [0.35, 0.5, 0.3][m]); // piłka poza zasięgiem palca: luźne zgięcie
+      const a = W_[i][m]; W_[i][m] = cont ? a + clamp((bx - a) * k, -14 * dt, 14 * dt) : bx;
+      qB.copy(j.q0).multiply(q1.setFromAxisAngle(ZA, z)).multiply(q2.setFromAxisAngle(XA, W_[i][m])); j.b.quaternion.slerp(qB, h.ww); h.fl = null;
+      qF.multiply(j.b.quaternion);
+    });
+  });
+}
 /* obojczyk (tylko skóra barku, stawy bez zmian): unosi się, gdy ręka idzie powyżej barku */
 export function clavicle(f) {
   for (const L of ["L", "R"]) {
     const h = f.hand[L]; a1.copy(Y).applyQuaternion(h.sh.quaternion); const e = Math.acos(clamp(-a1.y, -1, 1)); h.cl.quaternion.setFromAxisAngle(ZA, h.s * 0.36 * sm((e - 0.9) / 1.9));
     if (h.s1) for (const [b, k] of [[h.s1, 1 / 3], [h.s2, 2 / 3]]) { b.position.copy(h.sh.position); bark(h, k, b.quaternion); }
+    if (h.sh3) { // miejsce stawu, kierunek ramienia i strona szyi dla wypełnienia barku (athlete2.js), w układzie postaci
+      const i = L === "L" ? 0 : 1, u3 = h.sh3, J = u3.shJ.value[i], k = sm((e - 1.25) / 0.85); J.w = k; if (k <= 0) continue;
+      mI.copy(h.root.matrixWorld).invert(); h.sh.updateWorldMatrix(true, false); mI.multiply(h.sh.matrixWorld); c1.setFromMatrixPosition(mI); J.x = c1.x; J.y = c1.y; J.z = c1.z;
+      const A = u3.shA.value[i].copy(Y).transformDirection(mI), M = u3.shM.value[i]; mI.copy(h.root.matrixWorld).invert().multiply(h.sp.matrixWorld); M.set(-h.s, 0, 0).transformDirection(mI); M.addScaledVector(A, -M.dot(A)).normalize();
+    }
   }
 }
 /* bark (etap 2): przy ręce nad głową staw idzie w górę i do środka, a mięsień naramienny obraca się tylko w części

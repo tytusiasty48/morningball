@@ -229,6 +229,55 @@ def _hfeat(png):
     return {"shaved": shaved, "hh": round((y_s - top) / fw, 3), "dark": round(dark_rows / fw, 3), "hw": round(hw / fw, 3), "hang": round(hang / max(1, tot), 3), "band": band, "hb": hb, "fw": fw}
 
 
+def headband(png):
+    """Biała opaska na czole (30.12): jednolity, jasny i bezbarwny pas przez całą szerokość czoła. Zwraca None albo {hb: kolor, hr: kolor włosów
+    znad opaski (None, gdy ich nie widać)}. Opaska zasłania linię włosów, więc bez tego gracz z opaską wychodził łysy albo siwy (Ingram, Adebayo)."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert("RGBA").resize((208, 152))
+    W, H = im.size
+    px = im.load()
+    xs = range(int(W * 0.40), int(W * 0.60))
+    top = next((y for y in range(H) if sum(1 for x in xs if px[x, y][3] > 200) >= len(xs) * 0.4), None)
+    if top is None:
+        return None
+    rows, dark = [], []
+    for y in range(top, min(H, top + 34)):
+        r = [px[x, y][:3] for x in xs if px[x, y][3] > 200]
+        if len(r) < 14:
+            continue
+        w = [q for q in r if L_(q) > 180 and max(q) - min(q) < 42]
+        if len(w) >= 0.6 * len(r):
+            m = sum(map(L_, w)) / len(w)
+            rows.append((sum((L_(q) - m) ** 2 for q in w) / len(w)) ** 0.5)
+        elif not rows:
+            dark += [q for q in r if L_(q) < 80]
+    if len(rows) < 4 or sorted(rows)[len(rows) // 2] > 20:
+        return None
+    hr = _near(tuple(sorted(q[k] for q in dark)[len(dark) // 2] for k in range(3)), ["#121010", "#2a1c13", "#4b3222"]) if len(dark) > 20 else None
+    return {"hb": "#f1f2f4", "hr": hr}
+
+
+def look_all(png):
+    """Cały wygląd z jednego zdjęcia: {sk, hr, hs, hp, bd, hb}; opaska poprawia odczyt włosów."""
+    e = {}
+    e["sk"], e["hr"] = looks(png)
+    e["hs"] = hairstyle(png)[0]
+    hp, bd = hairprof(png)
+    if hp:
+        e["hp"], e["bd"] = hp, bd
+    b = headband(png)
+    if b:
+        e["hb"] = b["hb"]
+        e["hr"] = b["hr"] or ("#121010" if e["hr"] in ("", "#8f8a85", "#9c7646") else e["hr"])
+        if e["hs"] == "b":
+            e["hs"] = "l" if hp and hp[2] > 0.5 else "s"
+        if hp and max(hp[0], hp[1]) < 0.05:
+            e["hp"] = [0.05, 0.03, hp[2]]  # krótkie włosy schowane za opaską
+    elif e["hr"] == "":
+        e["hs"] = "b"
+    return e
+
+
 def hairprof(png):
     """Fryzura i zarost z sylwetki na oficjalnym zdjęciu ESPN (28.12 wieczór): liczby, nie obraz — zdjęcia nie zapisujemy.
     Punkt odniesienia: oczy (ciemne plamki po obu stronach twarzy, pod skórą czoła), jednostka: szerokość twarzy (fw).
@@ -419,15 +468,7 @@ def enrich(sim):
             if "sk" not in e:
                 try:
                     png_ = _get((info.get(i) or {}).get("hs") or HS % i)
-                    e["sk"], e["hr"] = looks(png_)
-                    e["hs"], hb_ = hairstyle(png_)
-                    hp_, bd_ = hairprof(png_)
-                    if hp_:
-                        e["hp"], e["bd"] = hp_, bd_
-                    if hb_:
-                        e["hb"] = hb_
-                    if e["hr"] == "":
-                        e["hs"] = "b"
+                    e.update(look_all(png_))
                     e.pop("err", None)
                 except Exception as ex:  # noqa: BLE001  — przyczyna zostaje w pamięci (np. brak dostępu do a.espncdn.com w chmurze)
                     e["err"] = (type(ex).__name__ + ": " + str(ex))[:90]
@@ -467,7 +508,8 @@ def all_rosters(force=False):
             e["wt"] = round(float(info[i]["wt"]))
         if force or "sk" not in e:
             try:
-                e["sk"], e["hr"] = looks(_get(info[i].get("hs") or HS % i))
+                e.pop("hb", None)
+                e.update(look_all(_get(info[i].get("hs") or HS % i)))
                 e.pop("err", None)
             except Exception as ex:  # noqa: BLE001
                 e["err"] = (type(ex).__name__ + ": " + str(ex))[:90]

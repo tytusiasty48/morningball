@@ -3,7 +3,7 @@
    Prawdziwe (ESPN): podający, strzelec, numery, miejsce i rodzaj akcji, czas, wynik. Umowne: tor ruchu, obrońcy, kibice. */
 import {WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, SpotLight, DirectionalLight, Mesh, SphereGeometry,
   MeshStandardMaterial, CanvasTexture, SRGBColorSpace, NeutralToneMapping, PCFShadowMap, PMREMGenerator, Vector3, TextureLoader,
-  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide, Group, Float32BufferAttribute, Quaternion, Euler} from "three";
+  CircleGeometry, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, BoxGeometry, BackSide, Group, Float32BufferAttribute, Quaternion, Euler, Matrix4} from "three";
 import {Reflector} from "three/examples/jsm/objects/Reflector.js";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as P from "./plan.js";
@@ -16,6 +16,7 @@ import {moveCloth, folds} from "./cloth.js";
 import {ground} from "./feet.js";
 import {CLIPS, sample, mix, put, pose0, mirror, copyPose} from "./mocap.js";
 const DUNK_H0 = 9.1; // wysokość piłki w dłoniach przy wsadzie (skala 1, bez dodatkowego skoku), zmierzona w teście 26.12
+import {makeBall} from "./ball.js";
 import {makeArena, tickArena, deformNet, REFL, setShotClock} from "./arena.js";
 import {CROWD} from "./crowd.js";
 import {makePost} from "./post.js";
@@ -25,20 +26,6 @@ import {makeReplay} from "./replay.js";
 const SPD = 1.0, HOLD = 0.9, INTRO = 4.0;
 const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function ballTexture() {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
-  const x = c.getContext("2d");
-  const g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "#e07a2e"); g.addColorStop(1, "#c45f1c");
-  x.fillStyle = g; x.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 2600; i++) { x.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.05)"; x.fillRect(Math.random() * 256, Math.random() * 128, 1.5, 1.5); }
-  x.strokeStyle = "#1c120c"; x.lineWidth = 3.2;
-  x.beginPath(); x.moveTo(0, 64); x.lineTo(256, 64); x.stroke();
-  x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.moveTo(192, 0); x.lineTo(192, 128); x.stroke();
-  x.beginPath(); x.ellipse(0, 64, 40, 64, 0, -Math.PI / 2, Math.PI / 2); x.stroke();
-  x.beginPath(); x.ellipse(256, 64, 40, 64, 0, Math.PI / 2, Math.PI * 1.5); x.stroke();
-  x.beginPath(); x.ellipse(128, 64, 40, 64, 0, 0, Math.PI * 2); x.stroke();
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-}
 function shadowBlob() {
   const c = document.createElement("canvas"); c.width = c.height = 64;
   const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
@@ -95,7 +82,7 @@ export function init(box, D0, opts) {
   const scoreSt = {i: -1, made: null}; // tabliczka z wynikiem: przed koszem wynik sprzed akcji, po koszu nowy (onScore)
   const camState = {pos: new Vector3(), look: new Vector3(), init: false}, SAFE = new Vector3();
   const MC = {a: pose0(), b: pose0(), c: pose0(), d: pose0(), e: pose0()}; let curDt = 1 / 30, frameNo = 0;
-  let qLvl = opts.quality != null ? opts.quality : 2, RS = 0.5, fpsN = 0, fpsT = 0, warm = 0, slow = 0;
+  let qLvl = opts.quality != null ? opts.quality : 2, RS = 0.5, fpsN = 0, fpsT = 0, warm = 0, slow = 0, fine = 0; const FINE = [2, 1.8, 1.6]; // fine: najpierw łagodnie mniej pikseli (cel ~46 kl./s), dopiero potem niższa jakość
   const REEL = !!D0.reel, GAMES = REEL ? D0.games : [D0], FT = Array.isArray(opts.floorTex) ? opts.floorTex : [opts.floorTex];
   const WS = [], WIP = []; // sceny hal według meczu, budowane przy pierwszym użyciu; WIP: hala w budowie (generator)
   function world(g) {
@@ -136,7 +123,7 @@ export function init(box, D0, opts) {
   let post = null, noPost = false; // obraz jak z kamery (post.js): nieostre tło, poświata, kolory; noPost: bufor nie działa na tym urządzeniu
   function applyQuality() {
     const dpr = window.devicePixelRatio || 1;
-    renderer.setPixelRatio(qLvl >= 2 ? Math.min(2, dpr) : qLvl === 1 ? Math.min(1.5, dpr) : 1);
+    renderer.setPixelRatio(qLvl >= 2 ? Math.min(FINE[fine], dpr) : qLvl === 1 ? Math.min(1.5, dpr) : 1);
     RS = qLvl >= 2 ? 0.5 : 0.36; for (const w of WS) if (w) w.refl.visible = qLvl >= 1; REFL.k.value = qLvl >= 1 ? 0.92 : 0; if (post) post.level = qLvl;
   }
   applyQuality();
@@ -310,8 +297,7 @@ export function init(box, D0, opts) {
       }
       return {T: all.slice(0, T.length), O: all.slice(T.length)};
     }
-    const ballM = new MeshStandardMaterial({map: ballTexture(), roughness: 0.62, metalness: 0});
-    const ball = new Mesh(new SphereGeometry(0.4, 28, 20), ballM); ball.castShadow = true; scene.add(ball);
+    const ball = makeBall(0.4); scene.add(ball);
     const bsh = new Mesh(new CircleGeometry(0.55, 24), new MeshBasicMaterial({map: shadowBlob(), transparent: true, depthWrite: false}));
     bsh.rotation.x = -Math.PI / 2; scene.add(bsh);
 
@@ -595,7 +581,7 @@ export function init(box, D0, opts) {
     }
     /* dłonie nowego zawodnika (29.12): kto trzyma albo kozłuje, ma dłonie na powierzchni piłki; podający i odbierający prowadzą ją dłońmi,
        po rzucie nadgarstek opada; w obronie dłonie otwarte, w biegu luźno zaciśnięte. Umowne (nagrania ruchu nie mają palców). */
-    const hN = new Vector3(), hT = new Vector3(), hP = new Vector3(), hD = new Vector3(), BR = 0.41;
+    const hN = new Vector3(), hT = new Vector3(), hP = new Vector3(), hD = new Vector3(), BR = 0.44;
     function dlonie(pl, t, c) {
       const sg = c.sg, B = ball.position, dt = curDt, sm_ = P.sm;
       for (const f of figList()) {
@@ -608,7 +594,7 @@ export function init(box, D0, opts) {
           palm(f, L, hP); hN.subVectors(B, hP); const D = Math.max(1e-4, hN.length()); hN.multiplyScalar(1 / D);
           const o = {nd: hN, w: 0, flex: 0, P: hP, T: null, wt: 0, cont: c.cont, dt, fast: false}, near = 1 - sm_((D - 0.5) / 0.4); o.fast = near > 0.2;
           let cu = 0.2 + 0.34 * sm_((v - 7) / 7), sp = 0.1, th = 0.15;
-          const grab = (k) => { hT.copy(B).addScaledVector(hN, -BR); o.T = hT; o.wt = k; }; // dłoń na powierzchni piłki po swojej stronie
+          const grab = (k) => { hT.copy(B).addScaledVector(hN, -BR); o.T = hT; o.wt = k; o.flex = -0.17 * k; }; // dłoń na powierzchni piłki po swojej stronie
           const reach = (1 - sm_((D - 2.2) / 0.8)) * (shot && L === "L" ? 1 - oneW : 1); // dłoń w zasięgu piłki trzymanej albo zbieranej
           if (hold && reach > 0) { o.w = reach; grab(reach); o.fast = near > 0.2; cu += (0.24 - cu) * reach; sp = 0.9 * reach; th = reach; }
           else if (drib) { // dłoń nad piłką patrzy w dół także wtedy, gdy piłka jest przy parkiecie
@@ -627,7 +613,7 @@ export function init(box, D0, opts) {
           } else if (D < 1.4) { o.w = 0.7 * (1 - sm_((D - 0.8) / 0.6)); cu = 0.15; sp = 0.5; }
           // kosz: ręka bez piłki nie przechodzi przez obręcz i siatkę (dłoń z piłką przy wsadzie idzie nad obręczą)
           if (!(shot && L === "R" && t < pl.tR + 0.06)) H.clearRim(f, L, hP, o, {x: fx(pl, P.RX), z: fz(pl, P.RZ)});
-          H.solve(f, L, o); H.fingers(f, L, cu, sp, th, c.cont, dt);
+          H.solve(f, L, o); H.fingers(f, L, cu, sp, th, c.cont, dt); H.wrap(f, L, B, 0.4, c.cont, dt);
         }
         H.clavicle(f); moveCloth(f, dt, c.cont, t);
       }
@@ -1015,7 +1001,7 @@ export function init(box, D0, opts) {
         const by = ball.position.y, inside = Math.hypot(ball.position.x - rcx, ball.position.z - 25) < 0.8 && by < 10.1 && by > 8.2;
         bulge = inside ? 0.28 : 0; drop = inside ? 0.25 : 0.12 * Math.exp(-tt * 4);
       }
-      deformNet(net, ox, oz, bulge, drop);
+      deformNet(net, ox, oz, bulge * 0.45, drop, ball.position);
       return b;
     }
 
@@ -1226,7 +1212,7 @@ export function init(box, D0, opts) {
     // płynność: gdy telefon nie wyrabia (średnio < 28 kl./s), obniżamy jakość o stopień (rozdzielczość, potem bez odbicia);
     // próg poniżej 30 kl./s, bo tryb oszczędzania baterii w iPhonie sam ogranicza animację do 30 kl./s
     // na najniższym stopniu poniżej 20 kl./s przez ok. 10 s: strona dostaje znać i przechodzi na lżejszy, dotychczasowy silnik (onSlow)
-    if (opts.quality == null) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { const a = fpsT / fpsN; if (a > 0.036 && qLvl > 0) { qLvl--; applyQuality(); size(); slow = 0; } else if (qLvl === 0) { slow = a > 0.0495 ? slow + 1 : 0; if (slow === 2 && opts.onSlow) opts.onSlow(); } fpsN = 0; fpsT = 0; } } }
+    if (opts.quality == null) { warm += dt; if (warm > 2) { fpsN++; fpsT += dt; if (fpsN >= 90) { const a = fpsT / fpsN; if (a > 0.0217 && qLvl === 2 && fine < 2) { fine++; applyQuality(); size(); } else if (a > 0.036 && qLvl > 0) { qLvl--; applyQuality(); size(); slow = 0; } else if (qLvl === 0) { slow = a > 0.0495 ? slow + 1 : 0; if (slow === 2 && opts.onSlow) opts.onSlow(); } fpsN = 0; fpsT = 0; } } }
     if (!paused) { st += dt; if (st > segEnd(SEG[si])) enter(si + 1); }
     const s = SEG[si]; pt = segTime(s);
     frameAt(s, pt, camState.init ? dt : null);
@@ -1258,7 +1244,7 @@ export function init(box, D0, opts) {
     go(r) { const j = SEG.findIndex((s) => s.r === r && !skip(s)); if (j >= 0) { enter(j); if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } },
     camera(m) { if (m) { CAM = m; if (skip(SEG[si])) enter(si + 1); camState.init = false; if (paused) frameAt(SEG[si], segTime(SEG[si]), null); } return CAM; },
     quality(l) { if (l != null) { qLvl = l; applyQuality(); size(); } return qLvl; },
-    resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready, info() { return {q: qLvl, dof: post ? post.depthOk : false, img: !!post, bad: noPost}; },
+    resize() { size(); if (!raf && live) frameAt(SEG[si], pt, null); }, renderer, ready, info() { return {q: qLvl, pr: renderer.getPixelRatio(), dof: post ? post.depthOk : false, img: !!post, bad: noPost}; },
     destroy() { // zwolnienie wszystkiego (strona przechodzi na silnik zapasowy)
       dead = true; vis = false; paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; for (const o of OBS) o.disconnect(); for (let g = 0; g < WS.length; g++) dropWorld(g); if (post) post.dispose(); renderer.dispose(); renderer.forceContextLoss();
     },
@@ -1275,6 +1261,16 @@ export function init(box, D0, opts) {
     renderReplay(i, t, dt) { const j = SEG.findIndex((s) => s.k === "replay" && s.r === i); if (j < 0) return; si = j; const s = SEG[si]; world(s.g).caption(s.i); pt = t; frameAt(s, t, dt); },
     figs() { return world(SEG[si].g).figs(); }, // testy
     skel(nm) { const f = world(SEG[si].g).figList().find((q) => q.nm === nm); if (!f || !f.cloth) return null; f.root.updateMatrixWorld(true); let k = null; f.root.traverse((o) => { if (o.isSkinnedMesh && !k) k = o.skeleton; }); k.update(); const u = (c) => ({pw: c.pw.value.toArray(), lagL: c.lagL.value.toArray(), lagR: c.lagR.value.toArray(), flu: c.flu.value.toArray(), fat: c.fat.value}); return {bm: Array.from(k.boneMatrices), j: u(f.cloth.j), s: u(f.cloth.s), sc: f.root.scale.x}; }, // testy
+    bodyd(nm) { const f = world(SEG[si].g).figList().find((q) => q.nm === nm && q.root.visible); if (!f || !f.body.geometry) return null; f.root.updateMatrixWorld(true); const g = f.body.geometry, k = f.body.skeleton; k.update(); const c = (n) => { const a = g.attributes[n], o = []; for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) o.push(+a.getComponent(i, j).toFixed(4)); return o; };
+      return {bm: Array.from(k.boneMatrices), nm: k.bones.map((b) => b.name), inv: k.boneInverses.map((m) => m.elements.slice()), P: c("position"), N: c("normal"), I: c("skinIndex"), W: c("skinWeight"), T: Array.from(g.index.array), s: f.root.scale.x, bw: k.bones.map((b) => b.matrixWorld.elements.slice())}; }, // testy
+    armq(nm) { // testy: grubość ręki względem pozy spoczynkowej co 0,08 stopy od stawu barkowego (średni promień przekroju), kąt uniesienia
+      const f = world(SEG[si].g).figList().find((q) => q.nm === nm && q.root.visible); if (!f || !f.body.geometry) return null; f.root.updateMatrixWorld(true); const g = f.body.geometry, k = f.body.skeleton; k.update(); const bm = k.boneMatrices, P0 = g.attributes.position, I = g.attributes.skinIndex, Wg = g.attributes.skinWeight, s = f.root.scale.x, r = {};
+      const nm_ = k.bones.map((b) => b.name), M = new Array(16);
+      for (const L of ["L", "R"]) { const h = f.hand[L], J = new Vector3().setFromMatrixPosition(new Matrix4().copy(k.boneInverses[nm_.indexOf("sh" + L)]).invert()), a = h.a0, bin = {}, el = new Set(nm_.map((n, i) => n.endsWith(L) && /^(sh|s1|s2|el|tw)/.test(n) ? i : -1));
+        for (let i = 0; i < P0.count; i++) { let w = 0; for (let j = 0; j < 4; j++) if (el.has(I.getComponent(i, j))) w += Wg.getComponent(i, j); if (w < 0.6) continue; const x = P0.getX(i), y = P0.getY(i), z = P0.getZ(i), t = (x - J.x) * a.x + (y - J.y) * a.y + (z - J.z) * a.z; if (t < 0.08 || t > 1.9) continue; M.fill(0); for (let j = 0; j < 4; j++) { const q = Wg.getComponent(i, j); if (q) { const b = I.getComponent(i, j) * 16; for (let c = 0; c < 16; c++) M[c] += q * bm[b + c]; } }
+          const rx = x - J.x - a.x * t, ry = y - J.y - a.y * t, rz = z - J.z - a.z * t, r0 = Math.hypot(rx, ry, rz), X = M[0] * rx + M[4] * ry + M[8] * rz, Y = M[1] * rx + M[5] * ry + M[9] * rz, Z = M[2] * rx + M[6] * ry + M[10] * rz, q = bin[Math.floor(t / 0.08)] || (bin[Math.floor(t / 0.08)] = [0, 0]); q[0] += Math.hypot(X, Y, Z) / s; q[1] += r0; }
+        const e = new Vector3(0, -1, 0).applyQuaternion(h.sh.quaternion); r[L] = {up: Math.round(Math.acos(Math.max(-1, Math.min(1, -e.y))) * 57.3), k: Object.keys(bin).map((b) => +(bin[b][0] / bin[b][1]).toFixed(2))}; }
+      return r; },
     cam() { camera.updateMatrixWorld(); return {p: camera.position.toArray(), m: camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).toArray(), hid: camState.hid || [], fov: camera.fov}; }, // testy
     postInfo() { return post ? {depth: post.depthOk, q: qLvl} : null; }, // testy
     replays() { return SEG.filter((s) => s.k === "replay").map((s) => s.r); }, // testy
