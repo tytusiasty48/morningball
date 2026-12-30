@@ -18,14 +18,17 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
   /* koszt ustawienia w chwili t: zasłonięte cele (głowa, klatka, kosz), kamera w kimś, w konstrukcji kosza albo poza halą */
   function cost(pl, C, tg, B) {
     let c = 0; if (C.x > 91 && Math.abs(C.z - 25) < 2.4 && C.y < 13) c += 3; if (C.x > 98.2 || C.z < -4.4 || C.z > 55.5) c += 0.8;
-    for (const q of B) { const d = Math.hypot(q.x - C.x, q.z - C.z); if (d < 4.4 && C.y < 8.5) c += (4.4 - d) * 0.6; }
+    const T0 = tg[0][0], D = Math.hypot(T0.x - C.x, T0.z - C.z) || 1, ux = (T0.x - C.x) / D, uz = (T0.z - C.z) / D;
+    for (const q of B) { const X = q.x - C.x, Z = q.z - C.z, d = Math.hypot(X, Z), al = X * ux + Z * uz, la = Math.abs(X * uz - Z * ux); if (d < 4.4 && C.y < 8.5) c += (4.4 - d) * 0.6;
+      if (C.y < 8.5 && al > 0.5 && al < 0.85 * D) c += 0.75 * (1 - al / D) * (1 - P.sm((la - 0.9 - 0.27 * al) / 0.5)); } // duża postać na pierwszym planie
     for (const [T, w] of tg) { let m = 0; for (const q of B) { const dx = T.x - C.x, dz = T.z - C.z, L2 = dx * dx + dz * dz || 1, u = ((q.x - C.x) * dx + (q.z - C.z) * dz) / L2; if (u < 0.05 || u > 0.93) continue; const y = C.y + u * (T.y - C.y); if (y > 7.2) continue; m = Math.max(m, 1 - P.sm((Math.hypot(C.x + dx * u - q.x, C.z + dz * u - q.z) - 0.75) / 0.8)); } c += w * m; }
     return c;
   }
   function pick(pl, sh, list, tg, who) { // najmniej zasłonięty kandydat; pen: kara za gorszy kąt (kolejność upodobań)
     const ts = [0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map((u) => sh.a + (sh.b - sh.a) * u), Bs = ts.map((t) => others(pl, t, who)); let bc = 1e9;
     if (api.only && list.some((q) => q.nm === api.only)) list = list.filter((q) => q.nm === api.only); // testy
-    for (const q of list) { const c = ts.reduce((s, t, i) => s + cost(pl, q.cam(t), tg(t), Bs[i]), 0) / ts.length + (q.pen || 0); if (c < bc) { bc = c; sh.c = q; } }
+    for (const q of list) { const c = ts.reduce((s, t, i) => s + cost(pl, q.cam(t), tg(t), Bs[i]) * (i > 3 ? 1.4 : 0.7), 0) / ts.length + (q.pen || 0); // koniec ujęcia (podanie, wyjście w górę) waży więcej
+      if (c < bc) { bc = c; sh.c = q; } }
     sh.cost = +bc.toFixed(2); return sh;
   }
   const body = (pl, tr, me) => (t) => { const q = tr.at(t), j = me && t > pl.tR - 0.35 && t < pl.tR + 0.45 ? 1.6 : 0; return [[V3(q.x, 6.0 + j, q.z), 1.3], [V3(q.x, 4.4 + j, q.z), 1], [V3(q.x, 2.6 + j, q.z), 0.35]]; };
@@ -34,11 +37,11 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
   function shots(pl, r) {
     if (pl.rsh) return pl.rsh; const f = pl.p.f, rim = "dlfh".indexOf(f) >= 0, mk = pl.ev.make, tR = pl.tR, o = [], t0 = pl.t0 != null ? pl.t0 : -0.25, G = r % 2 ? [1, -1] : [-1, 1];
     if (rim) {
-      const oop = !pl.solo && pl.tC - pl.tP > 0.35 && tR - pl.tC < 0.45, cut = oop ? pl.tP + 0.10 : tR - 0.55, A = {k: oop ? "pass" : "ride", a: Math.max(t0, oop ? pl.tP - 0.8 : tR - 1.6), b: cut, vf: () => 0.52, who: oop ? "P" : "S"};
+      const oop = !pl.solo && pl.tC - pl.tP > 0.35 && tR - pl.tC < 0.45, cut = oop ? pl.tP + 0.10 : tR - 0.55, A = {k: oop ? "pass" : "ride", a: Math.max(t0, oop ? pl.tP - 0.95 : tR - 1.78), b: cut, vf: () => 0.52, who: oop ? "P" : "S"};
       if (A.b - A.a > 0.4) {
         const tr = oop ? pl.PA : pl.SC, p0 = tr.at(A.a), p1 = tr.at(A.b), dv = P.sub(p1, p0), run = P.len(dv) > 3.5, D = oop ? P.nrm(P.sub(pl.SC.at(pl.tC), tr.at(pl.tP))) : (run ? P.nrm(dv) : P.nrm(P.sub(R, p1))), N = P.prp(D);
         // [w przód, w bok, wysokość, kara, kąt widzenia]: z przodu pod kątem, z boku, w pogoni za plecami
-        const K = {front: [[7.6, 9.4, 4.2, 0, 34], [9.6, 6.6, 4.2, 0.06, 34]], side: [[2.4, 12.0, 3.8, 0, 34], [-1.0, 12.4, 4.0, 0.1, 34]], chase: [[-8.2, 4.4, 4.6, 0, 40], [-7.0, 6.4, 4.4, 0.06, 40]], pass: [[10.0, 5.6, 5.0, 0, 34], [8.0, 8.6, 4.8, 0.05, 34], [3.0, 11.6, 4.4, 0.2, 34]]};
+        const K = {front: [[7.6, 9.4, 4.2, 0, 34], [9.6, 6.6, 4.2, 0.06, 34]], side: [[2.4, 12.0, 3.8, 0, 34], [-1.0, 12.4, 4.0, 0.1, 34]], chase: [[-8.2, 4.4, 4.6, 0, 40], [-7.0, 6.4, 4.4, 0.06, 40]], pass: [[10.0, 5.6, 5.0, 0, 34], [8.0, 8.6, 4.8, 0.05, 34], [11.2, 2.4, 5.2, 0.08, 34], [3.0, 11.6, 4.4, 0.16, 34], [-2.0, 11.8, 4.4, 0.3, 34]]};
         const seq = oop ? ["pass"] : !run ? ["front", "side"] : [["front", "side", "chase"], ["side", "front", "chase"], ["chase", "front", "side"]][r % 3], L = [];
         seq.forEach((k, i) => { for (const [al, lat, y, pen, fv] of K[k]) for (const g of G) L.push({nm: k, fv, D, pen: pen + i * 0.22 + (g === G[1] ? 0.03 : 0), cam: (t) => { const q = smP(tr, t), z = 1.04 - 0.12 * P.cl((t - A.a) / (A.b - A.a)); return V3(q.x + (D.x * al + N.x * lat * g) * z, y, q.z + (D.z * al + N.z * lat * g) * z); }}); });
         o.push(pick(pl, A, L, body(pl, tr, !oop), A.who));
@@ -50,7 +53,7 @@ export function makeReplay({P, F, fx, fz, simSec, simAt, refPath}) {
       seq.forEach((k, i) => { for (const g of [-g0, g0]) { const [C, fv, mx] = K[k](g), e = P.nrm(P.V(C.x - s1.x, C.z - s1.z)); L.push({nm: k, fv, mx, pen: i * 0.18 + (g === g0 ? 0.05 : 0) + (k === "jib" || k === "glass" ? 0.08 : 0.30) * Math.max(0, e.x * rt.x + e.z * rt.z), cam: () => C}); } });
       const bd = body(pl, pl.SC, true); o.push(pick(pl, B, L, (t) => [...bd(t), [V3(P.RX, 10, P.RZ), 1.1]], "S"));
     } else {
-      const s0 = pl.SC.at(tR), fl = mk - 0.30 - (tR + 0.14), d = P.nrm(P.sub(R, s0)), n = P.prp(d), A = {k: "face", a: Math.max(t0, tR - 1.0), b: fl > 0.3 ? tR + 0.14 : mk - 0.34, who: "S", vf: ramp(tR - 0.02, 0.4, 0.3, 0.52, 0.32, 0.4)};
+      const s0 = pl.SC.at(tR), fl = mk - 0.30 - (tR + 0.14), d = P.nrm(P.sub(R, s0)), n = P.prp(d), A = {k: "face", a: Math.max(t0, tR - 1.12), b: fl > 0.3 ? tR + 0.14 : mk - 0.34, who: "S", vf: ramp(tR - 0.02, 0.4, 0.3, 0.52, 0.32, 0.4)};
       let L = []; for (const [a, dist, y, pen] of [[0.55, 10.2, 5.2, 0], [0.85, 10.2, 5.1, 0.04], [1.2, 10.4, 5.0, 0.12], [1.6, 10.6, 5.0, 0.24], [0.25, 10.8, 5.4, 0.12]]) for (const g of G) L.push({nm: "face" + a, fv: 36, pen: pen + (g === G[1] ? 0.03 : 0), cam: (t) => { const q = smP(pl.SC, Math.min(t, tR)), w = P.cl((t - A.a) / (A.b - A.a)), e = rot(d, g * (a + 0.16 * (w - 0.5))), dd = dist * (1.08 - 0.15 * w); return V3(q.x + e.x * dd, y, q.z + e.z * dd); }});
       o.push(pick(pl, A, L, body(pl, pl.SC, true), "S"));
       if (fl > 0.3) { // lot piłki zza pleców
