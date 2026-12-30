@@ -52,7 +52,7 @@ function geo(name, i, k) {
 /* ciało sędziego: bez części schowanych pod koszulką z rękawami i długimi spodniami (nic nie przebija tkaniny) */
 function refBody() {
   if (GEO.sedzia) return GEO.sedzia; const b = geo("cialo", 0, 0), P = b.attributes.position.array, ix = b.index.array, o = [];
-  const hid = (i) => { const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2]; return y > 0.85 && y < 3.7 && x < 0.95 || x > 0.40 && y > 3.7 && (x - 0.74) * 0.667 - (y - 5.18) * 0.745 + z * 0.011 < 0.66; }; // kostka zostaje: w biegu widać skarpetę
+  const hid = (i) => { const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2]; return y > 0.85 && y < 3.7 && x < 0.95 || x > (y > 5.3 ? 0.33 : 0.40) && y > 3.7 && (x - 0.74) * 0.667 - (y - 5.18) * 0.745 + z * 0.011 < 0.66; }; // kostka zostaje: w biegu widać skarpetę
   for (let i = 0; i < ix.length; i += 3) if (!(hid(ix[i]) && hid(ix[i + 1]) && hid(ix[i + 2]))) o.push(ix[i], ix[i + 1], ix[i + 2]);
   const g = new BufferGeometry(); for (const a in b.attributes) g.setAttribute(a, b.attributes[a]); g.setIndex(new Uint16BufferAttribute(o, 1)); return (GEO.sedzia = g);
 }

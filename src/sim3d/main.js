@@ -1110,7 +1110,7 @@ export function init(box, D0, opts) {
       o.hn = figList().filter((f) => f.root.visible).map((f) => [f.nm, w3(f.arms.L.hd), w3(f.arms.R.hd), w3(f.arms.L.el), w3(f.arms.R.el)]); // testy: nadgarstki i łokcie
       o.hw = figList().filter((f) => f.root.visible && f.hand).map((f) => { f.root.updateMatrixWorld(true); return [f.nm, ...["L", "R"].flatMap((L) => { const h = f.hand[L]; palm(f, L, hv); return [+(h.al || 0).toFixed(3), +(h.be || 0).toFixed(3), hv.toArray().map((v) => +v.toFixed(3)), +(h.fc ? h.fc[0] : 0).toFixed(2)]; })]; }); // testy: skręt, zgięcie, dłoń, palce
       return o; }
-    return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs, figList};
+    return {D, scene, arena, refl, PL, pose, camTV, introCam, replayCam, baseCam, caption, figs, figList, refs: REFS};
   }
   /* — wspólne: rozmiar, kolejka ujęć (wstęp hali, akcja, powtórka), pętla, sterowanie — */
   function sizeRefl(w) {
@@ -1178,6 +1178,8 @@ export function init(box, D0, opts) {
     if (!camState.init || dt == null) { camState.pos.copy(c.pos); camState.look.copy(c.look); camState.init = true; }
     else { const k = 1 - Math.exp(-dt * (s.k === "replay" ? 5 : 2.6)); camState.pos.lerp(c.pos, k); camState.look.lerp(c.look, k); }
     camera.position.copy(camState.pos); camera.lookAt(camState.look);
+    // sędzia tuż przed obiektywem niskiej kamery znika na tę chwilę, bo zasłaniałby akcję (stoi przy linii, skąd kamera często patrzy)
+    for (const f of w.refs) { const d = Math.hypot(f.root.position.x - camera.position.x, f.root.position.z - camera.position.z); f.hid = !dbg && camera.position.y < 16 && d < (f.hid ? 15 : 12); f.root.visible = !f.hid; }
     REFL.tex.value = w.refl.getRenderTarget().texture; REFL.mat.value = w.refl.material.uniforms.textureMatrix.value;
     tickArena(w.arena, clock);
     // kibice: wstają po koszu (mocniej przy wsadzie, alley-oopie, w końcówce); cieszą się kibice drużyny, która trafiła
