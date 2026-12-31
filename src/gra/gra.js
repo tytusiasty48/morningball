@@ -18,7 +18,7 @@
       {k: "drb", z: 0, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
       {k: "drb", z: 1, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
       {k: "lob", g: "go", sh: "lob", nm: "Alley-oop", h: "przesuń łukiem do kosza", who: "P", to: "rim", bad: "Za mocno, nad tablicą"},
-      {k: "jump", g: "tap", nm: "Wyskok", who: "S", bad: "Nikt nie wyskoczył"},
+      {k: "jump", g: "tap", sh: "jump", nm: "Wyskok", who: "S", bad: "Nikt nie wyskoczył"},
       {k: "dunk", g: "rel", nm: "Wsad", who: "S", bad: "Piłka od obręczy"}],
       te: function () { return {steal: I.tSt - 0.05, pass: I.tThrow, lob: I.tP, jump: I.tJ, dunk: I.tR}; }, from: function () { return I.t0 - 1.75; }, menu: function (u) { return I.tR - 0.045 + 0.028 * u; },
       view: function (t, c, R) { return c === 0 || t < I.tSt + 0.14 ? "os" : c === 1 || t < I.tO + 0.06 ? "out" : c < 4 || t < R.mv[1].te + 0.30 ? "drb" : c === 4 ? "chase" : "rim"; },
@@ -29,7 +29,7 @@
       {k: "out", g: "go", sh: "run", nm: "Za łuk", h: "przesuń w dół", who: "S", bad: "Piłka wybita"},
       {k: "drb", z: 0, g: "", nm: "Zwód", who: "S", bad: "Strata w koźle"},
       {k: "drb", z: 1, g: "", nm: "Zwód", who: "S", bad: "Strata w koźle"},
-      {k: "jump", g: "tap", nm: "Wyskok", who: "S", bad: "Nie zdążył rzucić"},
+      {k: "jump", g: "tap", sh: "jump", nm: "Wyskok", who: "S", bad: "Nie zdążył rzucić"},
       {k: "shot", g: "rel", nm: "Rzut", who: "S", bad: "Pudło", hang: true}], // hang: wynik widać dopiero, gdy piłka doleci do obręczy
       te: function () { return I.te; }, from: function () { return I.t0 + 0.03; }, menu: function (u) { return I.tR + 0.03 + 0.05 * u; },
       view: function (t, c, R, hit) { return t < I.cut ? "reb" : c < 4 || t < R.mv[1].te + 0.34 ? "iso" : t < (hit || S.tgt || I.mk) - 0.42 ? "shot" : hit || t < I.mk + 0.50 ? "net" : "cel"; },
@@ -124,7 +124,17 @@
   var pt = function (x, y) { return x.toFixed(1) + " " + y.toFixed(1); };
   function strip(q, a, b) { if (b - a < 0.004) return ""; var n = Math.max(2, Math.ceil((b - a) * 16)), o = "", r = ""; for (var i = 0; i <= n; i++) { var p = at(q, a + (b - a) * i / n); o += (i ? "L" : "M") + pt(p[2], p[3]); r = "L" + pt(p[4], p[5]) + r; } return o + r + "Z"; }
   function dot(x, y, r) { return "M" + (x - r).toFixed(1) + " " + y.toFixed(1) + "a" + r.toFixed(1) + " " + r.toFixed(1) + " 0 1 0 " + (2 * r).toFixed(1) + " 0a" + r.toFixed(1) + " " + r.toFixed(1) + " 0 1 0 " + (-2 * r).toFixed(1) + " 0Z"; }
+  /* — wyskok: słupek stopni przy zawodniku zapala się od parkietu w górę, na szczycie zielony grot; stoi pionowo i jest prosty, żeby nie mylił się z łukiem rzutu — */
+  function lift(q) {
+    var w = G.clientWidth, h = G.clientHeight, p = api.game.at(q.a.who), e = api.game.at(q.a.who + "h"), k = cl((p[1] - e[1]) / 1.55, 18, 90), H = cl(h * 0.25, 120, 230), b = H * 0.21, m = b + 14, i;
+    if (!q.sd) q.sd = w - p[0] - k * 1.7 > 2 * b + 26 || w - p[0] > p[0] ? 1 : -1; // po stronie, gdzie jest więcej miejsca
+    var x = cl(p[0] + q.sd * (k * 1.6 + b), m, w - m), y = cl(p[1] + k * 2.2, h * 0.36 + 0.3 * H, h * 0.75); q.x = q.x == null ? x : q.x + (x - q.x) * 0.25; q.y = q.y == null ? y : q.y + (y - q.y) * 0.25;
+    var lit = (1 - cl(q.lv == null ? 1 : q.lv)) / q.gz, N = 5, hh = H * 0.30, st = (H - hh) / N, bar = st * 0.62, T = "", W = "", X = q.x, Y = q.y;
+    for (i = 0; i < N; i++) { var a = b * 0.66, y1 = Y - i * st, d = "M" + pt(X - a, y1) + "H" + (X + a).toFixed(1) + "V" + (y1 - bar).toFixed(1) + "H" + (X - a).toFixed(1) + "Z"; if (q.res || (i + 0.5) / N <= lit) W += d; else T += d; }
+    var g = Y - N * st; pR.setAttribute("d", ""); pT.setAttribute("d", T); pW.setAttribute("d", W); pG.setAttribute("d", "M" + pt(X - b, g) + "L" + pt(X, g - hh) + "L" + pt(X + b, g) + "Z"); q.L = [[X, Y]]; q.top = Y - H;
+  }
   function path(q) { // rysuje tor w bieżącej klatce
+    if (q.a.sh === "jump") return lift(q);
     if (!road(q)) return; var lit = 1 - cl(q.lv == null ? 1 : q.lv), rg = q.a.to && api.game.ring(q.a.to, q.a.to === "rim" ? 1.5 : 1.9, 28), T = "", W = "", Gd = "", hit = !!q.res;
     pR.setAttribute("d", rg ? "M" + rg.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z" : "");
     if (q.a.sh === "lob") { var n = Math.max(7, Math.min(13, Math.round(q.len / 25))), gz = Math.min(q.gz, 1 - 0.7 / n); for (var i = 0; i < n; i++) { var u = (i + 0.75) / (n - 0.1), p = at(q, u), c = dot(p[0], p[1], cl(p[2] * 0.21, 5.4, 11)); if (u >= gz - 1e-3) Gd += c; else if (u <= lit || hit) W += c; else T += c; } }
@@ -143,7 +153,7 @@
   }
   var CX = 0, CY = 0;
   function say(t, c, sub) { word.innerHTML = ""; var b = document.createElement("b"); b.textContent = t; word.appendChild(b); if (sub) { var s = document.createElement("span"); s.textContent = sub; word.appendChild(s); } word.className = ""; void word.offsetWidth; word.className = "on " + c; }
-  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.max(112, (t || "").length * 9.9 + 16); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * (c === 2 ? RL.wy : 0.40)).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else if (q.a.sh) { var o = q.L ? at(q, 0.5) : [w / 2, h * 0.4], l = q.a.sh === "lob", r = q.a.sh === "run"; word.style.transform = "translate3d(" + cl(l ? o[0] - 150 : r ? w / 2 : o[0], m, w - m).toFixed(0) + "px," + (l ? h * 0.36 : r ? h * 0.30 : cl(o[1] - 150, 150, h * 0.6)).toFixed(0) + "px,0)"; } else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
+  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.max(112, (t || "").length * 9.9 + 16); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * (c === 2 ? RL.wy : 0.40)).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else if (q.a.sh === "jump") word.style.transform = "translate3d(" + cl(q.x || w / 2, m, w - m).toFixed(0) + "px," + cl((q.top || h * 0.4) - 40, 100, h * 0.6).toFixed(0) + "px,0)"; else if (q.a.sh) { var o = q.L ? at(q, 0.5) : [w / 2, h * 0.4], l = q.a.sh === "lob", r = q.a.sh === "run"; word.style.transform = "translate3d(" + cl(l ? o[0] - 150 : r ? w / 2 : o[0], m, w - m).toFixed(0) + "px," + (l ? h * 0.36 : r ? h * 0.30 : cl(o[1] - 150, 150, h * 0.6)).toFixed(0) + "px,0)"; } else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
   var num = function (x, d) { return x.toFixed(d).replace(".", ","); };
 
   /* — stan gry — */

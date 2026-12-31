@@ -212,7 +212,7 @@ poziomu (zaliczona runda, trzy rundy w jednej grze, runda bezbłędna) zapisuje 
 
 **Znaki, każdy inny na pierwszy rzut oka.** Łuk (biel ucieka w górę, zielone pole to okno na „Idealnie” w prawdziwej skali czasu): dotknij. Strzałki
 w bok: zwód. Strzałka leżąca na parkiecie z obręczą pod nogami kolegi: podanie. Łuk z kropek do kosza: alley-oop. Znaki na parkiecie: bieg w tę stronę.
-Wyskok to przytrzymanie palca, wsad i rzut to puszczenie w zielonym polu; pod trzymanym palcem widać pierścień (zielony, gdy pora puścić).
+Wyskok ma pionowy słupek stopni z zielonym grotem (`lift` w `gra.js`) i jest przytrzymaniem palca, wsad i rzut to puszczenie w zielonym polu; pod trzymanym palcem widać pierścień (zielony, gdy pora puścić).
 Puszczenie za wcześnie nie kończy próby (można dotknąć jeszcze raz), wsad trzymany do końca i dotyk przerwany przez telefon liczą się jako „Na styk”,
 rzut trzymany za długo jest za mocny. Mała linijka pod wynikiem (płynność, chwile puszczenia, przerwane dotyki) służy do szukania błędów.
 
