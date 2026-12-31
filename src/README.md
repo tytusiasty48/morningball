@@ -107,12 +107,12 @@ Poza porannym wydaniem (nie czytaj, nie zmieniaj, nie usuwaj): `gra/` i `gra-src
   na parkiecie gospodarzy (własne wzory 30 hal w `build.ICONIC`, nazwa hali z ESPN zwykłym tekstem, na górnym pasie znak
   MorningBall zamiast logo ligi), odtwarzanie (`l2m.js`), link do końcówki na YouTube, „kto bierze ostatnie rzuty” z data/pbp.
   Pełnej animacji ruchu całych drużyn w końcówce nie robimy (decyzja użytkownika); poruszają się tylko koszulki uczestników akcji, umownie i z podpisem.
-  Od 31.12 zamiast kółek koszulki z numerem i nazwiskiem (własny rysunek, `koszulka.js` + build.kits/jersey_defs, bez znaków firmowych):
+  Od 31.12 zamiast kółek koszulki z numerem i nazwiskiem na piersi (własny rysunek, `koszulka.js` + build.kits/jersey_defs, bez znaków firmowych):
   w miejscach rzutów (+2/+3 albo ×), na liście i w odtwarzaniu, w którym kamera zbliża się do akcji. Koszulkę ma każdy uczestnik zapisany
-  przez ESPN: rzucający, asystujący, blokujący, zbierający, tracący, przechwytujący, faulujący (pole `pl`). Te same koszulki ma 🛡️.
+  przez ESPN: rzucający, asystujący, blokujący, zbierający, tracący, przechwytujący, faulujący (pole `pl`). Te same koszulki mają 🛡️ i 🕸️.
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst. Od 31.12 na parkiecie hali gospodarzy, tym samym co mapa
-  rzutów (build.map_court; mecz w innej hali: ogólny wzór w ich barwach). Kółko = zawodnik z numerem mniej więcej na swojej pozycji, strzałka =
-  podania zakończone koszem (najwyżej 7 najczęstszych). Łuki omijają pozostałych zawodników, a grot kończy się przed nazwiskiem.
+  rzutów (build.map_court; mecz w innej hali: ogólny wzór w ich barwach). Koszulka z numerem i nazwiskiem = zawodnik mniej więcej na swojej pozycji, strzałka =
+  podania zakończone koszem (najwyżej 7 najczęstszych). Łuki omijają pozostałych zawodników, a grot kończy się przed koszulką.
 - Animacji 3D („Akcje nocy”, „Asysty na boisku”) już nie ma: usunięte 31.12 decyzją użytkownika, bo odbiegały od podstawowego założenia
   strony. Nie przywracaj ich. Zostały w starych wydaniach w archiwum i w osobnej grze (`gra-src/README.md`).
 - 🎙️ Studio: gdy istnieje `data/studio/<iso>.json` (iso = `d["iso"]` nocy, np. `2026-12-22` dla wydania z 23.12), build.py pokazuje

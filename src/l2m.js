@@ -26,9 +26,9 @@ document.querySelectorAll(".l2").forEach(function(B){
  function cam(v){V=v;var k=box.clientWidth/v[2];court.style.transform=v[2]===W?"":"translate("+(X0-v[0])*k+"px,"+(Y0-v[1])*k+"px) scale("+W/v[2]+")";top.setAttribute("viewBox",v[0]+" "+v[1]+" "+v[2]+" "+v[2]*R)}
  function glide(v,ms){var a=V,t0=null,c=++camr;if(RM){cam(v);return}(function f(ts){if(c!==camr)return;if(ts){if(t0===null)t0=ts;var t=ease(Math.min(1,(ts-t0)/ms));cam(t>=1?v:a.map(function(x,i){return x+(v[i]-x)*t}));if(t>=1)return}requestAnimationFrame(f)})()}
  function frame(P){var x=P.map(function(p){return p[0]}),z=P.map(function(p){return p[1]}),x1=Math.min.apply(0,x)-75,x2=Math.max.apply(0,x)+75,z1=Math.min.apply(0,z)-85,z2=Math.max.apply(0,z)+70,
-  w=clamp(Math.max(x2-x1,(z2-z1)/R,470),0,W);return[clamp((x1+x2-w)/2,X0,X0+W-w),clamp((z1+z2-w*R)/2,Y0,Y0+(W-w)*R),w]}
+  w=clamp(Math.max(x2-x1,(z2-z1)/R,470),0,W);SC=.86*clamp(w/600,1,1.35);return[clamp((x1+x2-w)/2,X0,X0+W-w),clamp((z1+z2-w*R)/2,Y0,Y0+(W-w)*R),w]}
  function wide(){glide([X0,Y0,W],420)}
- /* koszulka uczestnika akcji */
+ /* koszulka uczestnika akcji; SC: przy szerokim kadrze większa, żeby nazwisko było czytelne */
  function fig(p,x,z,ring,now){var g=window.MBJ(cast,p,KIT[p[2]],SC,ring);g.at(x,z);if(!now){g.style.opacity=0;requestAnimationFrame(function(){g.style.opacity=1})}return g}
  function leave(g){g.style.opacity=0;setTimeout(function(){g.remove()},260)}
  function slide(g,x,z,ms,my,f){var a=g.x,b=g.y;anim(ms,function(t){var e=out(t);g.at(a+(x-a)*e,b+(z-b)*e)},f||function(){},my)}
@@ -92,7 +92,7 @@ document.querySelectorAll(".l2").forEach(function(B){
  function foul(k,s,done,my){var P=s.pl||{},x=s.xy[0],z=s.xy[1];glide(frame([[x,z]]),360);if(P.f)fig(P.f,x,z);wait(380,function(){whistle(x,z);wait(950,done,my)},my)}
  function banner(txt){var t=el("text",{x:V[0]+V[2]/2,y:V[1]+V[2]*R/2,"text-anchor":"middle","dominant-baseline":"central","class":"l2ban","font-size":46*Math.max(.6,V[2]/W)},fx);t.textContent=txt;setTimeout(function(){t.remove()},780)}
  function play(k,done){var s=AN[k]||{},my=run,fin=function(){if(my!==run)return;var r=row(k);if(r&&cur===String(k))sbS.textContent=r.getAttribute("data-s");done()};
-  empty(cast);empty(fx);
+  empty(cast);empty(fx);SC=.86;
   if(RM){wait(s.t==="to"||s.t==="rev"?700:1200,fin,my);return}
   var sc=s.t==="fg"&&s.x!==undefined||s.t==="ft"||(s.t==="tov"||s.t==="foul")&&s.xy;B.classList.toggle("scn",!!sc||playing);
   if(!sc)wide();
