@@ -739,7 +739,7 @@ document.querySelectorAll(".df[data-j]").forEach(function(B){
   g.at=function(t){var r0=14+34*out(t),r1=r0+20*(1-t);L.forEach(function(l,i){var a=i*Math.PI/5+.3,k=Math.cos(a),m=Math.sin(a);l.setAttribute("x1",x+k*r0);l.setAttribute("y1",y+m*r0);l.setAttribute("x2",x+k*r1);l.setAttribute("y2",y+m*r1)});
    c.setAttribute("r",10+30*out(t));g.setAttribute("opacity",t<=0?0:1-t)};g.at(0);return g}
 
- function play(k,done){clear();var a=J.a[k],my=run;rows.forEach(function(r,i){r.classList.toggle("on",i===k)});B.classList.add("play");
+ function play(k,done){clear();var a=J.a[k],my=run;rows.forEach(function(r,i){r.classList.toggle("on",i===k)});full();B.classList.toggle("play",!!a.p);
   if(!a.p){setTimeout(function(){if(my===run)done()},1400);return}
   var px=a.p[0],py=a.p[1],d=Math.sqrt(px*px+py*py),side=(px>0?1:-1)*(k%2&&Math.abs(px)<60?-1:1),ux=d>14?px/d:.6*side,uy=d>14?py/d:.8,blk=a.k==="b";
   if(uy<.15&&d<90){uy=.5;var q=Math.sqrt(ux*ux+uy*uy);ux/=q;uy/=q}
