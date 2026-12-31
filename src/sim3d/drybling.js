@@ -21,8 +21,8 @@ export const KIND = {
   inout: {nm: "In and out", clip: "goR", sd: 1, A: "R", B: "R", te: 0.24, a: 0.0, b: 0.92, sp: 1, lat: [2.8, 0.20, 0.66], hold: 0.02, h2: 0.10, rel: 0.43, bn: [0.53, -1.55, 1.6], ct: 0.66,
     K: [[0.02, -1.45, 2.9, 0.55], [0.15, -0.95, 2.65, 1.2], [0.25, -0.35, 2.4, 1.35], [0.35, -0.95, 2.3, 1.45], [0.43, -1.35, 2.25, 1.45]], K2: [[0.66, -1.35, 2.5, 1.25], [0.78, -1.3, 2.95, 0.85], [0.94, -1.3, 3.05, 0.75]]},
 };
-const other = (h) => (h === "L" ? "R" : "L");
-const mvAt = (a, tau) => { const f = Math.max(0, Math.min(a.length - 1.001, tau * 20)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); }; // tabele z clips.py: co 0,05 s
+export const other = (h) => (h === "L" ? "R" : "L");
+export const mvAt = (a, tau) => { const f = Math.max(0, Math.min(a.length - 1.001, tau * 20)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); }; // tabele z clips.py: co 0,05 s
 const key = (K, x) => { let i = 0; while (i < K.length - 2 && x > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], u = sm((x - a[0]) / (b[0] - a[0])); return [lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)]; };
 
 /* podobieństwo ułożenia nóg w dwóch nagraniach (rad): miejsce, w którym jedno przechodzi w drugie bez plątania kroków */
@@ -32,7 +32,7 @@ const get = (o, clip, mir, tau) => { sample(CLIPS[clip], tau, o); if (mir) mirro
 /* faza cyklu biegu (0–1) najbliższa nogom z nagrania w chwili tau */
 export function phaseOf(clip, mir, tau) { get(PA_, clip, mir, tau); const c = CLIPS.run; let b = 0, d = 1e9; for (let i = 0; i < 48; i++) { sample(c, i / 48 * c.dur, PB_); const x = legD(); if (x < d) { d = x; b = i / 48; } } return b; }
 const memo = {};
-function link(m1, m2) { // odstęp między zwodami i chwila przejścia z nagrania w nagranie: nogi mają pasować
+export function link(m1, m2) { // odstęp między zwodami i chwila przejścia z nagrania w nagranie: nogi mają pasować
   const id = [m1.kind, m1.mir, m2.kind, m2.mir].join(); if (memo[id]) return memo[id]; const a = KIND[m1.kind], b = KIND[m2.kind], lo = m1.kind === "spin" ? 0.86 : 0.74, L1 = CLIPS[a.clip].dur; let best = null, bc = 1e9;
   for (let D = lo; D <= 0.965; D += 0.02) for (let t2 = b.a; t2 <= Math.min(b.hold + 0.04, b.te - 0.12); t2 += 0.03) { const x = D - (b.te - t2) / b.sp, t1 = a.te + x * a.sp; if (t1 < a.ct + 0.08 || t1 > L1 - 0.05) continue; get(PA_, a.clip, m1.mir, t1); get(PB_, b.clip, m2.mir, t2); const c = legD() + Math.abs(D - 0.86) * 1.2; if (c < bc) { bc = c; best = {D, x}; } }
   return (memo[id] = best || {D: 0.9, x: 0.9 - (b.te - b.a) / b.sp});

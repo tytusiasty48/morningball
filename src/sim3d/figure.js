@@ -121,6 +121,7 @@ export const POSE = {
   frus: P({spX: 0.16, nkX: 0.22, lsX: -2.3, lsZ: 0.62, leX: -2.25, rsX: -2.3, rsZ: -0.62, reX: -2.25, lhX: -0.06, lkX: 0.14, rhX: -0.06, rkX: 0.14, laX: -0.06, raX: -0.06}), // gra: ręce na głowie po nieudanym zagraniu
   lungeL: P({spX: 0.5, spZ: -0.34, nkX: -0.35, lsX: -0.95, lsZ: 0.95, leX: -0.12, rsX: -0.2, rsZ: -0.95, reX: -0.55, lhX: -0.8, lhZ: 0.55, lkX: 1.3, rhX: -0.2, rhZ: -0.5, rkX: 0.5, laX: -0.4, raX: -0.25, dy: -0.95}), // gra: obrońca rusza w złą stronę (jego lewą)
   slipL: P({spX: 0.95, spZ: -0.42, nkX: -0.55, lsX: -0.75, lsZ: 0.62, leX: -0.05, rsX: 0.25, rsZ: -1.35, reX: -0.35, lhX: -1.35, lhZ: 0.5, lkX: 2.05, rhX: 0.25, rhZ: -0.55, rkX: 0.7, laX: -0.55, raX: 0.3, dy: -1.7}), // gra: po idealnym zwodzie podpiera się ręką
+  three: P({spX: -0.03, nkX: -0.16, lsX: -0.12, lsZ: 0.24, leX: -0.5, rsX: -2.72, rsZ: -0.1, reX: -0.26, lhX: -0.05, lkX: 0.12, rhX: -0.1, rkX: 0.16, laX: -0.06, raX: -0.06}), // gra: ręka zostaje w górze po trójce
   celebrate: P({spX: -0.1, nkX: -0.35, lsX: -0.35, lsZ: 0.55, leX: -2.1, rsX: -2.9, rsZ: -0.35, reX: -0.6, lhX: -0.08, lkX: 0.12, rhX: -0.08, rkX: 0.12}),
 };
 /* lustro pozy: lewa strona zamieniona z prawą */
