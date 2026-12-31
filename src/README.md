@@ -7,7 +7,7 @@ Sieć: `site.api.espn.com`, `www.googleapis.com` (klucz YouTube dokleja serwer p
 Pliki w `src/`:
 - `espn.py` — dane nocy (wyniki, box score, rzuty, play-by-play, sekcje specjalne), `youtube.py` — kandydaci na klipy,
   `build.py` — generator strony (wygląd, CSS i wszystkie sekcje), `example_night.json` — wzór części redakcyjnej.
-- Skrypty i zasoby strony (osadza je build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `l2m.js` (ostatnie 2 minuty),
+- Skrypty i zasoby strony (osadza je build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `l2m.js` (ostatnie 2 minuty), `def.js` (cicha obrona),
   `logos.json`, logo na parkiety `*_court_logo.png`, kafelki drewna `tiles/`, czcionka `archivo-court.woff2` (SIL OFL 1.1,
   licencja `archivo-OFL.txt`).
 
@@ -115,8 +115,10 @@ Poza porannym wydaniem (nie czytaj, nie zmieniaj, nie usuwaj): `gra/` i `gra-src
 - 🎙️ Studio: gdy istnieje `data/studio/<iso>.json` (iso = `d["iso"]` nocy, np. `2026-12-22` dla wydania z 23.12), build.py pokazuje
   pod „Liderami nocy” rozmowę Tuckera i Marcusa (fikcyjne postacie, `notes/STUDIO.md`), a przy `"special": true` także baner w nagłówku.
   Tekst przygotowuje użytkownik z Claude i commituje wcześniej. Automat go nie pisze, nie zmienia i nie usuwa; bez pliku sekcji nie ma.
-- 🛡️ Cicha obrona (`df`): 1–2 zawodników (≤ 14 pkt, nie gracz meczu) — rywale z nim na boisku i bez niego, na 100 posiadań;
-  wejścia/zejścia z play-by-play sprawdzone z +/- w box score. To NIE jest „DFG%” (tych danych nie mamy) — nie pisz tak.
+- 🛡️ Cicha obrona (`df`): 1–2 zawodników (≤ 14 pkt, nie gracz meczu). Od 31.12 na parkiecie gospodarzy, trzy widoki jednego boiska
+  (`def.js`): jego bloki i przechwyty (miejsce, komu, co wyszło z następnej akcji; „▶ Odtwórz” pokazuje je po kolei w świetle reflektora),
+  wszystkie rzuty rywali z nim na boisku i bez niego. Do tego skuteczność rywali z trzech stref i punkty na 100 posiadań. Wejścia/zejścia
+  z play-by-play sprawdzone z +/- w box score (samego +/- nie pokazujemy). To NIE jest „DFG%” (tych danych nie mamy) — nie pisz tak.
 
 ## Zakazy
 - Bez prawdziwych parkietów, zdjęć hal, logotypów sponsorów i ligi, podpisów, zdjęć zawodników. Logo drużyn tylko z `logos.json`

@@ -991,7 +991,7 @@ def oncourt(game, types):
         return False, {}
     periods = sorted({r[0] for r in rows})
     on = {t: set() for t in teams}
-    ok, snap, snap_el, rims = True, None, None, []
+    ok, snap, snap_el, shots = True, None, None, []
     for q in periods:
         pr = [r for r in rows if r[0] == q]
         first = {}
@@ -1062,8 +1062,8 @@ def oncourt(game, types):
             for i in lin[def_t]:
                 for k in range(6):
                     st[i]["on"][k] += v[k]
-            if v[1]:
-                rims.append([r[7], r[8], r[6], def_t, sorted(lin[def_t])])
+            if v[3]:
+                shots.append([r[7], r[8], r[6], r[5], v[1], def_t, sorted(lin[def_t])])
             if v[4]:
                 for i in lin[off_t]:
                     st[i]["pm"] += v[4]
@@ -1083,14 +1083,40 @@ def oncourt(game, types):
         s["off"] = [tot[opp][k] - s["on"][k] for k in range(6)]
         del s["tot"]
         out[i] = s
-    game["_rims"] = rims  # rzuty rywali spod kosza: [x, y, celny, broniąca drużyna, kto bronił na boisku]
+    game["_dsh"] = shots  # rzuty z gry po kolei: [x, y, celny, za ile, spod kosza, broniąca drużyna, kto bronił na boisku]
     return ok, out
 
 
-def stopper(game, types, bx):
+def _after(game, types, k, team):
+    """Co drużyna team zrobiła w pierwszej akcji po wierszu k (po bloku albo przechwycie). Zwraca (zbiórka, dalej):
+    zbiórka = "own" / "opp" / "" (pierwsza zbiórka, gdy była), dalej = {dt, own, pts, txt} albo None (akcja bez punktów, strata, koniec kwarty)."""
+    rows = game["plays"]
+    tt = lambda r: types.get(str(r[3]), "")
+    q, sec = rows[k][0], rows[k][1]
+    reb, n = "", k + 1
+    while n < len(rows) and rows[n][0] == q:
+        r, t = rows[n], tt(rows[n])
+        if "Rebound" in t and not reb:
+            reb = "own" if r[2] == team else "opp"
+        elif r[5] and "Technical" not in t:
+            cl = [x for x in rows[n:n + 14] if x[0] == q and x[1] == r[1]]
+            pts = sum(x[5] if "Free Throw" not in tt(x) else 1 for x in cl if x[5] and x[6] and x[2] == r[2])
+            if not pts:
+                return reb, None
+            txt, extra, _ = opis_akcji(cl, rows[n - 1], game, types)
+            return reb, {"dt": max(0, round(sec - r[1])), "own": 1 if r[2] == team else 0, "pts": pts, "txt": txt + extra}
+        elif "Turnover" in t or t in ("Traveling", "Offensive Charge"):
+            return reb, None
+        n += 1
+    return reb, None
+
+
+def stopper(game, types, bx, jersey=None):
     """🛡️ Cicha obrona (22.12): kandydaci z jednego meczu. ESPN nie podaje, kto kogo krył (NBA.com ma to w danych
     śledzących, ale ich tu nie mamy), więc liczymy, co robili rywale, gdy zawodnik był na boisku i gdy siedział.
-    Pokazujemy tylko zawodnika, którego odtworzony +/- zgadza się co do punktu z box score ESPN, a minuty ±1."""
+    Pokazujemy tylko zawodnika, którego odtworzony +/- zgadza się co do punktu z box score ESPN, a minuty ±1.
+    Do rysunku (31.12): sh = rzuty rywali [x, y, celny, za ile, spod kosza, z nim na boisku], acts = jego bloki (k „b”) i przechwyty
+    (k „s”) po kolei: czas, miejsce, komu, co wyszło z następnej akcji; run = najdłuższa seria pudeł rywali przy nim. jersey: {id: numer}."""
     ok, oc = oncourt(game, types)
     if not oc:
         return []
@@ -1111,8 +1137,31 @@ def stopper(game, types, bx):
         r_off = off_[0] / off_[1] if off_[1] else None
         d_on = 100.0 * on_[4] / on_[5]
         d_off = 100.0 * off_[4] / off_[5]
-        sh_ = [[x, y, m, 1 if i in who else 0] for x, y, m, dt_, who in game.get("_rims", []) if dt_ == P[i][2] and x is not None]
-        out.append({"name": P[i][1], "t": P[i][2], "pos": P[i][3], "min": p["min"], "pts": p["pts"], "blk": p["blk"], "rims": sh_,
+        mine = [x for x in game.get("_dsh", []) if x[5] == P[i][2]]
+        sh_ = [[x, y, m, v, rim, 1 if i in who else 0] for x, y, m, v, rim, _, who in mine if x is not None]
+        run = best = 0
+        for x in mine:  # pudła rywali z rzędu, gdy cały czas jest na boisku
+            run = run + 1 if i in x[6] and not x[2] else 0
+            best = max(best, run)
+        num = lambda j: str((jersey or {}).get(str(P[j][0]), ""))
+        rows, acts = game["plays"], []
+        last_q = max(r[0] for r in rows)
+        for k, r in enumerate(rows):
+            t_ = types.get(str(r[3]), "")
+            if len(r[4]) < 2 or r[4][1] != i or r[2] == P[i][2]:
+                continue
+            if r[5] and not r[6] and "Free Throw" not in t_:
+                kind = "b"
+            elif "Turnover" in t_:
+                kind = "s"
+            else:
+                continue
+            reb, nx = _after(game, types, k, P[i][2])
+            acts.append({"k": kind, "w": _when(r[0], r[1], last_q), "xy": [r[7], r[8]] if r[7] is not None else None, "who": P[r[4][0]][1],
+                         "sn": short_name(P[r[4][0]][1]), "wn": num(r[4][0]), "v": r[5], "rim": 1 if r[5] and _is_rim(r, t_) else 0,
+                         "how": "pass" if "Bad Pass" in t_ else "strip", "a": r[9], "h": r[10], "reb": reb, "nx": nx})
+        out.append({"name": P[i][1], "t": P[i][2], "pos": P[i][3], "min": p["min"], "pts": p["pts"], "blk": p["blk"], "sh": sh_, "acts": acts, "run": best,
+                    "num": num(i), "sn": short_name(P[i][1]),
                     "stl": p["stl"], "dreb": p["dreb"], "pf": p["pf"], "pm": pm_box,
                     "rim_on": on_[:2], "rim_off": off_[:2], "fg_on": on_[2:4], "fg_off": off_[2:4],
                     "pts_on": on_[4], "poss_on": round(on_[5], 1), "pts_off": off_[4], "poss_off": round(off_[5], 1),
@@ -1446,7 +1495,7 @@ def night(date):
             reports.setdefault(ev["id"], []).append("net: %s" % ex)
         try:  # 🛡️ cicha obrona (włączona 22.12): kandydaci z tego meczu; zostaje 1–2 na noc
             pog_n = (g.get("pog") or {}).get("name")
-            cs_ = [c for c in stopper(gm, ty, box(sm)) if c["name"] != pog_n]
+            cs_ = [c for c in stopper(gm, ty, box(sm), jerseys(sm)) if c["name"] != pog_n]
             for c in cs_:
                 c["score"] = stopper_score(c)
             g["_df_c"] = [c for c in cs_ if c["score"]]
