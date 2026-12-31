@@ -1,0 +1,13 @@
+{
+  "name": "morningball-gra",
+  "private": true,
+  "description": "MorningBall: silnik gry w 3D (three.js). Wynik: gra/silnik.js (commitowany).",
+  "scripts": {
+    "build": "python3 ../komentarze.py && esbuild main.js --bundle --minify --define:TEST=false --format=iife --global-name=MB3D2 --target=es2019,safari14 --outfile=../../gra/silnik.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "three": "0.188.0"
+  },
+  "type": "module"
+}

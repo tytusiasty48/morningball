@@ -3,7 +3,6 @@ import json
 import os
 import re, html, sys, colorsys, random, unicodedata
 import math
-import sim3d_embed  # animacja asyst 3D (26.12): widżet obok wersji 2,5D
 
 C = {
     "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#2B2B2B", "#777D84"),
@@ -96,7 +95,7 @@ TILE_JS = ("(function(){var S=1.4,W=Math.round(1060*S),H=Math.round(608*S);"
 
 
 def with_wood(h):
-    """Drewno parkietów (src/wood.jpg i tekstury hal) raz na stronę jako wspólne wzory SVG #mbtx-* (tablica ⏱️ i mapy 🎯)
+    """Drewno parkietów (kafelki src/tiles/) raz na stronę jako wspólne wzory SVG #mbtx-* (tablica ⏱️ i mapy 🎯)
     + czcionka napisów na parkiecie. Tylko gdy na stronie jest jakiś parkiet."""
     import base64
     # można wołać wielokrotnie: najpierw usuń to, co dodało poprzednie wywołanie
@@ -117,25 +116,12 @@ def with_wood(h):
         if src:
             defs += ('<symbol id="mblg-%s" viewBox="0 0 100 100"><image href="%s" width="100" height="100" '
                      'preserveAspectRatio="xMidYMid meet"/></symbol>' % (t_, src))
-    tiles = {}
-    try:
-        tiles = json.load(open(os.path.join(HERE, "tiles", "tiles.json")))
-    except (OSError, ValueError):
-        pass
-    for tx in used:
-        tf = os.path.join(HERE, "tiles", tx + ".jpg")
-        if tx in tiles and os.path.exists(tf):  # mały kafelek; pełne drewno (ze światłem) składa w przeglądarce TILE_JS
-            tw, th, oy = tiles[tx]
-            defs += ('<pattern id="mbtx-%s" data-tile="1" patternUnits="userSpaceOnUse" x="0" y="%s" width="%s" height="%s">'
-                     '<image href="data:image/jpeg;base64,%s" width="%s" height="%s" preserveAspectRatio="none"/></pattern>'
-                     % (tx, oy, tw, th, base64.b64encode(open(tf, "rb").read()).decode(), tw, th))
-            continue
-        p_ = os.path.join(HERE, tx + ".jpg")
-        if not os.path.exists(p_):
-            p_ = os.path.join(HERE, "wood.jpg")
-        defs += ('<pattern id="mbtx-%s" patternUnits="userSpaceOnUse" x="-60" y="-64" width="1060" height="608">'
-                 '<image href="data:image/jpeg;base64,%s" width="1060" height="608" preserveAspectRatio="none"/></pattern>'
-                 % (tx, base64.b64encode(open(p_, "rb").read()).decode()))
+    tiles = json.load(open(os.path.join(HERE, "tiles", "tiles.json")))
+    for tx in used:  # mały kafelek; pełne drewno (ze światłem) składa w przeglądarce TILE_JS
+        tw, th, oy = tiles[tx]
+        defs += ('<pattern id="mbtx-%s" data-tile="1" patternUnits="userSpaceOnUse" x="0" y="%s" width="%s" height="%s">'
+                 '<image href="data:image/jpeg;base64,%s" width="%s" height="%s" preserveAspectRatio="none"/></pattern>'
+                 % (tx, oy, tw, th, base64.b64encode(open(os.path.join(HERE, "tiles", tx + ".jpg"), "rb").read()).decode(), tw, th))
     svg = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>%s</defs></svg>' % defs
     h = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + svg + ("<script>" + TILE_JS + "</script>" if 'data-tile="1"' in svg else ""), h, count=1)
     css = ""
@@ -400,12 +386,11 @@ def _pl(n, one, few, many):
 
 
 def astnet(g):
-    """🕸️ Sieć asyst (prototyp 21.12; 22.12 na tle boiska): kto komu podawał. Każdy zawodnik stoi mniej więcej na swojej
-    pozycji: odległość od kosza (mediana jego rzutów z ESPN) i strona boiska (z rzutów spoza 6 stóp) uśrednione z typowym
-    miejscem dla pozycji G/F/C; bez rzutów — samo typowe miejsce. Kółka z podpisami rozsuwane, żeby się nie nakładały. Tylko najczęstsze
-    podania (≥ 2, najwyżej 7; przy małej liczbie dobieramy pojedyncze), żeby wszyscy się zmieścili. Strzałka od podającego
-    do trafiającego, grubość = ile razy. Dotknięcie zawodnika: złote = jego podania, niebieskie = do niego."""
-    import math
+    """🕸️ Sieć asyst: kto komu podawał, na parkiecie hali gospodarzy (31.12: to samo boisko i ten sam układ co w mapie rzutów, build.map_court).
+    Każdy zawodnik stoi mniej więcej na swojej pozycji: odległość od kosza (mediana jego rzutów z ESPN) i strona boiska (z rzutów
+    spoza 6 stóp) uśrednione z typowym miejscem dla pozycji G/F/C; bez rzutów — samo typowe miejsce. Kółka z podpisami rozsuwane, żeby się
+    nie nakładały. Tylko najczęstsze podania (≥ 2, najwyżej 7; przy małej liczbie dobieramy pojedyncze), żeby wszyscy się zmieścili.
+    Strzałka od podającego do trafiającego, grubość = ile razy. Dotknięcie zawodnika: pomarańczowe = jego podania, niebieskie = do niego."""
     net = g.get("net")
     if not net:
         return ""
@@ -413,44 +398,8 @@ def astnet(g):
     if not sides:
         return ""
     shots = g.get("_all_shots") or {}
-    home = g["home"]["t"]
-    hs = sum(map(ord, home))
-    wood, hc = WOOD[(hs // 3) % 3], C[home][0]
-    # 22.12: większy kadr — od linii końcowej do ~39 stóp (bez linii środkowej), żeby kółka miały dużo miejsca
-    K, VW, M = 7.4, 300.0, 6.0  # px na stopę, szerokość, margines
-    VH = 50 * K + 2 * M
-    BL = VW - M  # linia końcowa (kosz z prawej)
-    HX, CY = BL - 5.25 * K, M + 25 * K
-    T0, B0 = CY - 25 * K, CY + 25 * K  # linie boczne
-
-    def P(xg, yg):  # układ generatora (dziesiąte części stopy, kosz = 0,0; x w poprzek, y od kosza) -> SVG
-        return HX - yg / 10.0 * K, CY + xg / 10.0 * K
-    ft = lambda v: v * K
-
-    def arc(cx, cy, r, a0, a1, n=28):  # łuk jako łamana (kąty w stopniach, 180 = w stronę środka boiska)
-        return "M" + " L".join("%.1f,%.1f" % (cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1))
-    a3 = math.degrees(math.asin(22 / 23.75))
-    fx = BL - ft(19)
-    planks = "".join('<rect x="0" y="%.1f" width="%.0f" height="%.2f" fill="%s"/>' % (T0 + i * 50 * K / 32, VW, 50 * K / 32, "#ffffff10" if i % 2 else "#00000012") for i in range(32))
-    court = ('<rect x="0" y="0" width="%.0f" height="%.0f" fill="%s"/>%s'
-             '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>'
-             '<g fill="none" stroke="#ffffffe6" stroke-width="1.8" stroke-linejoin="round">'
-             '<path d="M0,%.1f H%.1f V%.1f H0"/>'
-             '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>'
-             '<path d="%s"/><path d="%s" stroke-dasharray="4 4"/>'
-             '<path d="M%.1f,%.1f H%.1f %s H%.1f"/>'
-             '<path d="%s"/>'
-             '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke-width="2.6"/></g>'
-             '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="none" stroke="#ff7a3d" stroke-width="2.2"/>'
-             % (VW, VH, wood, planks,
-                fx, CY - ft(8), ft(19), ft(16), hc,
-                T0, BL, B0,
-                fx, CY - ft(8), ft(19), ft(16),
-                arc(fx, CY, ft(6), 90, 270), arc(fx, CY, ft(6), -90, 90),
-                BL, CY + ft(22), BL - ft(14), arc(HX, CY, ft(23.75), 180 - a3, 180 + a3, 48).replace("M", "L", 1), BL,
-                arc(HX, CY, ft(4), 90, 270, 20),
-                BL - ft(4), CY - ft(3), BL - ft(4), CY + ft(3),
-                HX, CY, ft(0.75)))
+    K = 1.75  # kółka, strzałki i podpisy: jednostek boiska (1/10 stopy) na punkt rysunku
+    X0, X1, T0, B0 = -272.0, 272.0, -84.0, 404.0  # miejsce na kółka: od pasa za linią końcową prawie do linii środkowej
     top = max(sides, key=lambda s_: max((n[4] for n in net[s_]["nodes"]), default=0))
     tabs, panes = [], []
     for s_ in sides:
@@ -477,10 +426,10 @@ def astnet(g):
                 ad = math.degrees(math.atan2(sum(math.sin(math.atan2(x[4], x[5])) for x in far), sum(math.cos(math.atan2(x[4], x[5])) for x in far)))
                 sgn, aa = (1 if ad >= 0 else -1), 0.4 * abs(ad) + 0.6 * ar
             dd, aa = min(26.0, max(4.5, dd)), math.radians(min(80.0, aa))
-            x, y = P(sgn * dd * math.sin(aa) * 10, dd * math.cos(aa) * 10)
+            x, y = sgn * dd * math.sin(aa) * 10, dd * math.cos(aa) * 10
             home_xy[i] = (x, y)
-            pos[i] = [x, y, 9.5 + 6.5 * math.sqrt(N[i][3] / mp)]
-            lw[i] = max(2 * pos[i][2], 6.4 * len(N[i][1]) + 4)
+            pos[i] = [x, y, K * (9.5 + 6.5 * math.sqrt(N[i][3] / mp))]
+            lw[i] = max(2 * pos[i][2], K * (6.4 * len(N[i][1]) + 4))
         for it_ in range(300):  # rozsuń kółka razem z podpisami (podpis pod kółkiem), trzymaj blisko ich miejsca
             for a_ in used:
                 for b_ in used:
@@ -489,12 +438,12 @@ def astnet(g):
                     pa, pb = pos[a_], pos[b_]
                     dx, dy = pb[0] - pa[0], pb[1] - pa[1]
                     dd = math.hypot(dx, dy) or 0.01
-                    if dd < 92:  # miękkie odpychanie: równe odstępy, wykorzystaj wolne miejsce na boisku
-                        f_ = (92 - dd) * 0.05
+                    if dd < 88 * K:  # miękkie odpychanie: równe odstępy, wykorzystaj wolne miejsce na boisku
+                        f_ = (88 * K - dd) * 0.05
                         pa[0] -= dx / dd * f_; pa[1] -= dy / dd * f_; pb[0] += dx / dd * f_; pb[1] += dy / dd * f_
-                    ox = (lw[a_] + lw[b_]) / 2 + 16 - abs(pb[0] - pa[0])
-                    ay, by = (pa[1] - pa[2], pa[1] + pa[2] + 14), (pb[1] - pb[2], pb[1] + pb[2] + 14)
-                    oy = min(ay[1], by[1]) - max(ay[0], by[0]) + 16
+                    ox = (lw[a_] + lw[b_]) / 2 + 14 * K - abs(pb[0] - pa[0])
+                    ay, by = (pa[1] - pa[2], pa[1] + pa[2] + 14 * K), (pb[1] - pb[2], pb[1] + pb[2] + 14 * K)
+                    oy = min(ay[1], by[1]) - max(ay[0], by[0]) + 14 * K
                     if ox > 0 and oy > 0:
                         if ox < oy:
                             sx_ = 1 if pb[0] >= pa[0] else -1
@@ -504,40 +453,84 @@ def astnet(g):
                             pa[1] -= sy_ * oy / 2; pb[1] += sy_ * oy / 2
             for i in used:
                 p_ = pos[i]
+                dh, rh = math.hypot(p_[0], p_[1]) or 0.01, p_[2] + 13  # nie zasłaniaj obręczy (0,0)
+                if dh < rh:
+                    p_[0] += p_[0] / dh * (rh - dh); p_[1] += p_[1] / dh * (rh - dh)
                 p_[0] += (home_xy[i][0] - p_[0]) * 0.012
                 p_[1] += (home_xy[i][1] - p_[1]) * 0.012
-                p_[0] = min(VW - 8 - lw[i] / 2, max(8 + lw[i] / 2, p_[0]))
-                p_[1] = min(B0 - 6 - p_[2] - 14, max(T0 + 6 + p_[2], p_[1]))
-        edges = []
-        for a, b_, k in sorted(sel, key=lambda x: x[2]):
-            ax, ay, ar = pos[a]
-            bx, by, br = pos[b_]
-            dx, dy = bx - ax, by - ay
-            L = math.hypot(dx, dy) or 1
-            ux, uy = dx / L, dy / L
-            mx, my = (ax + bx) / 2 - uy * 0.22 * L, (ay + by) / 2 + ux * 0.22 * L
+                p_[0] = min(X1 - lw[i] / 2, max(X0 + lw[i] / 2, p_[0]))
+                p_[1] = min(B0 - p_[2] - 14 * K, max(T0 + p_[2], p_[1]))
+        edges, drawn, labs = [], [], []
 
-            def toward(px, py, qx, qy, d):
-                vx, vy = qx - px, qy - py
-                vl = math.hypot(vx, vy) or 1
-                return px + vx / vl * d, py + vy / vl * d
-            sx, sy = toward(ax, ay, mx, my, ar + 2)
-            ex, ey = toward(bx, by, mx, my, br + 3)
+        def bend(a, b_, k):
+            """Wygięcie łuku a → b_, które omija pozostałe kółka z podpisami, liczby i narysowane już strzałki."""
+            (ax, ay, _), (bx, by, _) = pos[a], pos[b_]
+            best_ = None
+            for c_ in (0.22, -0.22, 0.12, -0.12, 0.34, -0.34, 0.46, -0.46):
+                mx, my = (ax + bx) / 2 - (by - ay) * c_, (ay + by) / 2 + (bx - ax) * c_
+                pts = [((1 - t) ** 2 * ax + 2 * t * (1 - t) * mx + t * t * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * my + t * t * by)
+                       for t in (q_ / 24.0 for q_ in range(25))]
+                cost = abs(c_) * 6
+                for x, y in pts:
+                    if not (X0 < x < X1 and T0 < y < B0):
+                        cost += 3
+                    if math.hypot(x, y) < 14:
+                        cost += 1
+                    for i in used:
+                        if i in (a, b_):
+                            continue
+                        qx, qy, qr = pos[i]
+                        if math.hypot(x - qx, y - qy) < qr + 6 * K:
+                            cost += 4
+                        elif abs(x - qx) < lw[i] / 2 + 3 * K and qy < y < qy + qr + 17 * K:
+                            cost += 2
+                for o in drawn:
+                    cost += 0.5 * sum(1 for x, y in pts[4:-4] if min((x - u) ** 2 + (y - v) ** 2 for u, v in o[4:-4]) < (7 * K) ** 2)
+                if k >= 2:
+                    x, y = pts[12]
+                    cost += sum(8 for u, v in labs if math.hypot(x - u, y - v) < 13 * K)
+                    cost += sum(6 for i in (a, b_) if abs(x - pos[i][0]) < lw[i] / 2 + 5 * K and pos[i][1] - pos[i][2] - 6 * K < y < pos[i][1] + pos[i][2] + 20 * K)
+                if best_ is None or cost < best_[0]:
+                    best_ = (cost, c_, pts)
+            drawn.append(best_[2])
+            if k >= 2:
+                labs.append(best_[2][12])
+            return best_[1]
+        BD = {(a, b_): bend(a, b_, k) for a, b_, k in sel}  # najpierw najczęstsze podania, reszta się dopasowuje
+        for a, b_, k in sorted(sel, key=lambda x: x[2]):
+            (ax, ay, _), (bx, by, _) = pos[a], pos[b_]
+            dx, dy = bx - ax, by - ay
+            mx, my = (ax + bx) / 2 - dy * BD[a, b_], (ay + by) / 2 + dx * BD[a, b_]
+
+            def quad(t):
+                return (1 - t) ** 2 * ax + 2 * t * (1 - t) * mx + t * t * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * my + t * t * by
+
+            def free(t, i, gap, label):  # punkt łuku poza kółkiem (i poza podpisem) zawodnika i
+                (x, y), (qx, qy, qr) = quad(t), pos[i]
+                return math.hypot(x - qx, y - qy) > qr + gap and not (label and abs(x - qx) < lw[i] / 2 and qy + qr + 2 * K < y < qy + qr + 16 * K)
+            t0 = next((q_ / 100.0 for q_ in range(50) if free(q_ / 100.0, a, 1.5 * K, 0)), 0.2)
+            t1 = 0.99 - max([q_ for q_ in range(50) if not free(1 - q_ / 100.0, b_, 2 * K, 1)] or [0]) / 100.0  # grot przed podpisem, nie pod nim
+            (sx, sy), (ex, ey) = quad(t0), quad(t1)
+            w0, w1, w2 = (1 - t0) * (1 - t1), t0 * (1 - t1) + t1 * (1 - t0), t0 * t1  # punkt sterujący skróconego łuku
+            mx, my = w0 * ax + w1 * mx + w2 * bx, w0 * ay + w1 * my + w2 * by
             hx, hy = ex - mx, ey - my
             hl = math.hypot(hx, hy) or 1
             hx, hy = hx / hl, hy / hl
-            sw = 1.3 + 1.2 * k
-            hsz = 6 + sw * 0.9
+            sw = K * (1.3 + 1.2 * k)
+            hsz = 6 * K + sw * 0.9
             hw = max(hsz * 0.55, sw * 0.95)
             l1 = (ex - hx * hsz - hy * hw, ey - hy * hsz + hx * hw)
             l2 = (ex - hx * hsz + hy * hw, ey - hy * hsz - hx * hw)
             lab = ""
-            if k >= 2 and math.hypot(ex - sx, ey - sy) > 34:  # na bardzo krótkiej strzałce liczba tylko by zasłaniała
+            if k >= 2 and math.hypot(ex - sx, ey - sy) > 24 * K:  # na bardzo krótkiej strzałce liczba tylko by zasłaniała
                 lx, ly = 0.25 * sx + 0.5 * mx + 0.25 * ex, 0.25 * sy + 0.5 * my + 0.25 * ey
                 lab = '<text x="%.1f" y="%.1f" class="anl">%d</text>' % (lx, ly, k)
-            edges.append('<g class="ane" data-a="%d" data-b="%d"><path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="currentColor" stroke-width="%.1f" fill="none" stroke-linecap="round"/>'
-                         '<path d="M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" fill="currentColor"/>%s</g>'
-                         % (a, b_, sx, sy, mx, my, ex - hx * hsz * 0.6, ey - hy * hsz * 0.6, sw, ex, ey, l1[0], l1[1], l2[0], l2[1], lab))
+            line = "M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" % (sx, sy, mx, my, ex - hx * hsz * 0.6, ey - hy * hsz * 0.6)
+            head = "M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" % (ex, ey, l1[0], l1[1], l2[0], l2[1])
+            # jasna obwódka pod strzałką: czytelna także na ciemnych polach i na logo
+            edges.append('<g class="ane" data-a="%d" data-b="%d"><path class="anh" d="%s" stroke-width="%.1f"/><path class="anh" d="%s" stroke-width="4"/>'
+                         '<path d="%s" stroke="currentColor" stroke-width="%.1f" fill="none" stroke-linecap="round"/><path d="%s" fill="currentColor"/>%s</g>'
+                         % (a, b_, line, sw + 4, head, line, sw, head, lab))
         nodes = []
         for i in used:
             n = N[i]
@@ -552,7 +545,7 @@ def astnet(g):
                 txt += " (od: " + ", ".join("%s %d" % (nm, k) for k, nm in gt[:4]) + (", …" if len(gt) > 4 else "") + ")"
             txt += " · %d pkt" % n[3]
             num = n[6] if len(n) > 6 and n[6] else ""
-            ly = y + r + 9
+            ly = y + r + 9 * K
             nodes.append('<g class="ann" data-i="%d" data-x="%s"><circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>%s'
                          '<text x="%.1f" y="%.1f" class="ant">%s</text></g>'
                          % (i, e(txt), x, y, r, tc,
@@ -565,12 +558,13 @@ def astnet(g):
             round(100.0 * ast / net[s_]["fgm"]) if net[s_]["fgm"] else 0)
         tabs.append('<button type="button" data-t="%s"%s>%s%s · %d %s</button>'
                     % (s_, ' class="on"' if s_ == top else "", logo(s_, "xs"), e(NAMES.get(s_, s_)), ast, _pl(ast, "asysta", "asysty", "asyst")))
-        panes.append('<div class="anw" data-t="%s"%s><svg viewBox="0 0 %.0f %.0f" role="img" aria-label="Sieć asyst na boisku: %s">%s%s%s</svg>'
-                     '<p class="anx">%s</p></div>' % (s_, "" if s_ == top else " hidden", VW, VH, e(NAMES.get(s_, s_)), court, "".join(edges), "".join(nodes), e(info)))
+        vb, court = map_court(g, "n%d" % len(panes))
+        panes.append('<div class="anw" data-t="%s"%s><svg viewBox="%s" role="img" aria-label="Sieć asyst na boisku: %s">%s%s%s</svg>'
+                     '<p class="anx">%s</p></div>' % (s_, "" if s_ == top else " hidden", vb, e(NAMES.get(s_, s_)), court, "".join(edges), "".join(nodes), e(info)))
     return ('<div class="blk an"><div class="ans">%s</div>%s<p class="wpn">Kółko stoi mniej więcej na pozycji zawodnika: odległość od kosza i strona '
             'boiska z jego rzutów w tym meczu (ESPN), uśrednione z typowym miejscem dla obrońcy, skrzydłowego albo środkowego. '
-            'W kółku numer koszulki. Pokazane tylko najczęstsze podania. '
-            'Strzałka = podanie, po którym padł kosz, grubość = ile razy. Dotknij zawodnika: złote strzałki to jego podania, '
+            'Parkiet w barwach gospodarzy to nasz własny wzór. W kółku numer koszulki. Pokazane tylko najczęstsze podania. '
+            'Strzałka = podanie, po którym padł kosz, grubość = ile razy. Dotknij zawodnika: pomarańczowe strzałki to jego podania, '
             'niebieskie to podania do niego.</p></div>' % ("".join(tabs), "".join(panes)))
 
 
@@ -578,7 +572,6 @@ def l2m(g):
     """⏱️ Ostatnie 2 minuty (prototyp 22.12): końcówka wyrównanego meczu akcja po akcji (espn.l2m — tylko play-by-play ESPN)
     + tablica trenera: prawdziwe miejsca rzutów z tych 2 minut, ponumerowane jak na liście. Dotknięcie akcji albo kółka
     zaznacza oba i pokazuje czas i wynik; „▶ Odtwórz” przechodzi przez końcówkę po kolei."""
-    import math
     L = g.get("l2m")
     if not L or not L.get("rows"):
         return ""
@@ -739,7 +732,6 @@ def defense(g):
     """🛡️ Cicha obrona (22.12): zawodnik, którego obrony nie widać w punktach (espn.stopper). ESPN nie podaje, kto kogo krył,
     więc porównujemy rywali, gdy był na boisku i gdy siedział: skuteczność pod koszem (rzuty z ≤ 5 stóp, prawdziwe
     miejsca z ESPN na dwóch małych boiskach) i punkty na 100 posiadań. Wejścia/zejścia sprawdzone z +/- w box score."""
-    import math
     c = g.get("df")
     if not c:
         return ""
@@ -1008,7 +1000,7 @@ def home_hall(home, arena):
 
 def floor_tex(home, arena=""):
     st = ICONIC.get(home, {}) if home_hall(home, arena) else {}
-    return st["tex"] if st.get("tex") and os.path.exists(os.path.join(HERE, st["tex"] + ".jpg")) else "wood"
+    return st["tex"] if st.get("tex") and os.path.exists(os.path.join(HERE, "tiles", st["tex"] + ".jpg")) else "wood"
 
 
 def uniq_ids(svg, suf):
@@ -1048,7 +1040,7 @@ def hall_svg(st, arena, at):
 MAP_VB = "-294 -112.5 588 533"  # mapa rzutów: od pasa za linią końcową do linii środkowej (y = 417,5)
 
 
-def map_court(g, k):
+def map_court(g, k):  # k: znacznik unikalny na stronie (id w rysunku)
     """🎯 Boisko mapy rzutów = ta sama hala co w ⏱️ i 🎬: połowa parkietu gospodarzy do linii środkowej (lewy kosz,
     obrócony o 90°: linia końcowa u góry, pas z napisem drużyny za nią, na dole linia środkowa z połową logo). Logo,
     małe logo i nazwa hali leżą na parkiecie, obrócone o 180° względem tablicy końcówki. Obręcz w (0,0) jak
@@ -1075,7 +1067,7 @@ def map_court(g, k):
             if mx <= 560:
                 inner += ('<use href="#mblg-%s" x="%.1f" y="%.1f" width="63.6" height="63.6" transform="rotate(%d %d %d)"/>'
                           % (h_, mx - 31.8, mz - 31.8, mr + 180, mx, mz))
-    body = '<g transform="matrix(0,1,-1,0,250,-52.5)">%s</g>' % uniq_ids(inner, "m%d" % k)
+    body = '<g transform="matrix(0,1,-1,0,250,-52.5)">%s</g>' % uniq_ids(inner, "m%s" % k)
     body += '<circle cx="0" cy="0" r="7.5" fill="none" stroke="#ff7a3d" stroke-width="2.5" opacity="0"/>'  # punkt odniesienia dla shot.js
     return MAP_VB, body
 
@@ -1085,7 +1077,6 @@ def floor_svg(home, arena="", part="full", hoops=True):
     końcowymi w kolorze drużyny, na pasach miasto i nazwa, w kole środkowym logo (to samo co w nagłówku strony).
     Bez logotypów sponsorów, ligi i hali."""
     arena = re.sub(r"\s*\([^)]*\)", "", arena or "").strip()  # ESPN: „Toyota Center (Houston)” → bez dopisku w nawiasie
-    import math
     c1, c2 = C.get(home, ("#1d428a", "#ffffff"))[:2]
     B = ICONIC.get(home, {}).get("band") or _darken(c1 if lum(c1) < 0.75 else c2)
     T = "#ffffff"
@@ -1257,7 +1248,7 @@ def floor_svg(home, arena="", part="full", hoops=True):
         lw = lh * w_ / h_
         extra += '<image href="data:image/png;base64,%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (
             base64.b64encode(open(p_, "rb").read()).decode(), 470 - lw / 2, 250 - lh / 2, lw, lh)
-    # 22.12: drewno to wspólna tekstura src/wood.jpg (własna, generowana proceduralnie: deski, słoje, połysk) jako tło
+    # 22.12: drewno to wspólna tekstura src/tiles/wood.jpg (własna, generowana proceduralnie: deski, słoje, połysk) jako tło
     # .l2b — tu tylko rama w barwach drużyny wokół boiska; trumny i koło lekko przezroczyste, żeby było widać słoje
     diag = ""
     if st.get("diag"):  # pas przecięty po skosie: lewy-górny i prawy-dolny róg w drugim kolorze
@@ -1337,277 +1328,10 @@ def floor_svg(home, arena="", part="full", hoops=True):
             + (mb_mark(470 - 29 * 60 / 115, -61, 58, home) if part == "full" else ""))  # nasz znak jak logo ligi: poza boiskiem, na pasie nad linią środkową
 
 
-def floor_image_svg(home, arena="", hoops=True):
-    """Cały parkiet gospodarzy jako samodzielny obraz SVG (drewno, logo, małe logo, czcionka w środku) — dla animacji
-    asyst (sim.js nakłada go w perspektywie na podłogę). Ten sam wzór co tablica ⏱️, więc obie sekcje wyglądają tak samo."""
-    import base64
-    st = ICONIC.get(home, {})
-    b64 = lambda f: base64.b64encode(open(os.path.join(HERE, f), "rb").read()).decode()
-    tex = st.get("tex") if st.get("tex") and os.path.exists(os.path.join(HERE, st["tex"] + ".jpg")) else "wood"
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-60 -64 1060 608" width="2120" height="1216">']
-    if os.path.exists(os.path.join(HERE, "archivo-court.woff2")):
-        out.append('<style>@font-face{font-family:"MBCourt";src:url(data:font/woff2;base64,%s) format("woff2");font-weight:700 900;'
-                   'font-stretch:62%% 125%%}</style>' % b64("archivo-court.woff2"))
-    out.append('<image href="data:image/jpeg;base64,%s" x="-60" y="-64" width="1060" height="608" preserveAspectRatio="none"/>' % b64(tex + ".jpg"))
-    out.append(floor_svg(home, arena, hoops=hoops))
-    lg = LOGO.get(home)
-    if lg and not st.get("logo_img"):  # logo na środku (jak nakładka .l2lg na tablicy)
-        w_ = 190.8 if st.get("logo") == "big" else 111.3
-        out.append('<image href="%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (lg, 470 - w_ / 2, 250 - w_ / 2, w_, w_))
-    for mx, mz, mr in st.get("mini", ()) if lg else ():
-        out.append('<image href="%s" x="%.1f" y="%.1f" width="63.6" height="63.6" transform="rotate(%d %d %d)"/>' % (lg, mx - 31.8, mz - 31.8, mr, mx, mz))
-    out.append("</svg>")
-    return "".join(out)
-
-
-def floor_webp(home, arena="", hoops=True):
-    """Parkiet jako gotowy obraz WebP 2048×1024 (potęga dwójki: mipmapy w WebGL; zwykły obraz zamiast SVG, bo Safari
-    nie wpuszcza obrazów SVG do WebGL). Ścieżka do pliku albo None. src/floors/ — z narysowanym koszem (animacja 2,5D),
-    src/floors3d/ — bez kosza na parkiecie (w 3D kosz stoi nad parkietem). Gdy wzór lub nazwa hali się zmieni, obraz
-    powstaje od nowa przez playwright (bez playwright — None)."""
-    import glob, hashlib
-    svg = floor_image_svg(home, arena, hoops=hoops)
-    key = hashlib.sha1(svg.encode()).hexdigest()[:10]
-    d_ = os.path.join(HERE, "floors" if hoops else "floors3d")
-    f = os.path.join(d_, "%s-%s.webp" % (home, key))  # WebP: ~3× mniejszy niż JPEG przy tej samej jakości (iOS 14+)
-    if not os.path.exists(f):
-        try:
-            from playwright.sync_api import sync_playwright
-            svg2 = svg.replace('width="2120" height="1216">', 'width="2048" height="1024" preserveAspectRatio="none">', 1)
-            os.makedirs(d_, exist_ok=True)
-            with sync_playwright() as p_:
-                b_ = p_.chromium.launch()
-                pg = b_.new_page(viewport={"width": 2048, "height": 1024}, device_scale_factor=1)
-                pg.set_content('<html><body style="margin:0;background:#000">%s</body></html>' % svg2)
-                pg.evaluate("document.fonts.ready.then(()=>1)")
-                pg.wait_for_timeout(300)
-                png = pg.screenshot(type="png", clip={"x": 0, "y": 0, "width": 2048, "height": 1024})
-                b_.close()
-            import io
-            from PIL import Image
-            Image.open(io.BytesIO(png)).convert("RGB").save(f, "WEBP", quality=78, method=6)
-            for old in glob.glob(os.path.join(d_, home + "-*.*")):  # starsze wersje tej hali
-                if old != f:
-                    os.remove(old)
-        except Exception as ex:  # noqa: BLE001
-            print("floor_webp:", home, ex)
-            return None
-    return f
-
-
-def floor_jpeg_uri(home, arena=""):
-    """Parkiet dla animacji 2,5D jako data URI (WebP z src/floors/, patrz floor_webp)."""
-    import base64
-    f = floor_webp(home, arena, hoops=True)
-    return ("data:image/webp;base64," + base64.b64encode(open(f, "rb").read()).decode()) if f else None
-
-
 def espn_clk(sec):
     if sec >= 60 or sec == int(sec):
         return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
     return ("0:%04.1f" % sec).replace(".", ",")
-
-
-WOOD = ("#c48a52", "#b97e47", "#cd9560")  # własne odcienie parkietu (nie kopiujemy prawdziwych parkietów)
-
-
-def asim(g):
-    """🎬 Asysty na boisku (21.12, 22.12): animacja 2,5D najlepszego podającego nocy (sim.js, canvas). Jedna na stronę.
-    Z danych ESPN: kto podał, kto trafił, numery koszulek, miejsce i rodzaj akcji, czas, wynik, nazwa hali.
-    Umowne: tor ruchu, miejsce podania, obrońcy i strona boiska w 1. połowie. Parkiet: nasz wzór w barwach gospodarzy."""
-    s = g.get("sim")
-    if not s or not s.get("plays"):
-        return ""
-    a, h = g["away"]["t"], g["home"]["t"]
-    me = s.get("t")
-    if me not in (a, h):
-        return ""
-    op = h if me == a else a
-    c, co = vis(me), vis(op)
-    if sum(abs(x - y) for x, y in zip(rgb(c), rgb(co))) < 150:  # obrońcy muszą się odróżniać od atakujących
-        co = C[op][1] if lum(C[op][1]) > 0.14 and sum(abs(x - y) for x, y in zip(rgb(c), rgb(C[op][1]))) >= 150 else "#e5e7eb"
-    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(c))) > 120 else "#e5e7eb"
-    co2 = C[op][1] if sum(abs(x - y) for x, y in zip(rgb(C[op][1]), rgb(co))) > 120 else "#e5e7eb"
-    jt = "#ffffff" if lum(c) < 0.6 else "#0b0d12"
-    hs = sum(map(ord, h))
-    hc, hc2 = C[h][0], C[h][1]
-    led = [[x, col] for x, col in ((s.get("arena", "").upper(), "#ffffff"), (s.get("city", "").upper(), "#9aa4b5"),
-                                  (NAMES.get(h, h).upper(), vis(h)), ("MORNINGBALL", "#fbbf24")) if x]
-    D = dict(s)
-    D.update(c=c, c2=c2, co=co, co2=co2, jt=jt, hc=hc, hc2=hc2, vc=C[a][0], vc2=C[a][1], cv=hs % 3, wood=WOOD[(hs // 3) % 3], led=led,
-             fa=g["away"]["s"], fh=g["home"]["s"], aw=_pl(s["n"], "asysta", "asysty", "asyst"))
-    side = "a" if me == a else "h"
-    hala = ", nazwa hali" if s.get("arena") else ""
-    # 3D (26.12): parkiet bez narysowanego kosza z src/floors3d/ (gotowe obrazy 30 hal; nowa nazwa hali → nowy obraz przez playwright)
-    f3, w3 = None, ""
-    try:
-        f3 = floor_webp(h, s.get("arena", ""), hoops=False)
-    except Exception as ex:  # noqa: BLE001
-        print("asim 3D:", ex)
-    if f3 and sim3d_embed.version():
-        w3 = sim3d_embed.widget(D, os.path.relpath(f3, os.path.dirname(HERE)).replace(os.sep, "/"),
-                                "Animacja 3D: %d %s, %s" % (s["n"], D["aw"], s["name"]), bool(s.get("arena")))
-    return ('<div class="blk asim" style="--tc:%s;--tj:%s" data-j="%s">@@W3@@<div class="asw"><canvas role="img" aria-label="%s"></canvas>'
-            '<div class="asbug" data-me="%s">%s<b class="ba"></b><span>:</span><b class="bh"></b>%s<em class="bq"></em></div>'
-            '<span class="ascn"></span><span class="aswm">animacja poglądowa</span><button type="button" class="ascam"></button></div>'
-            '<div class="asctl" hidden><button type="button" class="asb" aria-label="Pauza"></button><div class="asg"></div>'
-            '<button type="button" class="ask">Podsumowanie <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 2.5v11l7-5.5zM9 2.5v11l7-5.5z" fill="currentColor"/></svg></button></div>'
-            '<div class="ascap"><p class="ast"></p><p class="asd"></p></div>'
-            '<div class="asum" hidden><div class="asf"></div><div class="asl"></div><button type="button" class="asp"></button></div>'
-            '<script type="text/plain" class="asfl">%s</script>'
-            '<p class="wpn">Animacja poglądowa. Z ESPN: podający, strzelec, numery koszulek, miejsce i rodzaj akcji '
-            '(np. ścięcie pod kosz, alley-oop, step-back), czas, wynik%s. Umowne: tor ruchu (wjazd pod kosz i podanie, ruch strzelca), '
-            'miejsce podania (zwykle okolice, z których %s najczęściej rzucał), obrońcy (ESPN nie zapisuje, kto kogo krył) i kibice. '
-            'Kosze zmieniają się po przerwie jak w NBA; stronę w 1. połowie wybierają goście, a ESPN jej nie podaje, więc tu '
-            '1. połowa idzie w prawo. Parkiet to nasz własny wzór hali gospodarzy (ten sam co w „Ostatnich 2 minutach”), trybuny umowne. Kamera: zza pleców albo jak w telewizji '
-            '(przycisk na boisku). Dotknij boiska: pauza.</p></div>'
-            % (c, jt, e(json.dumps(D, ensure_ascii=False, separators=(",", ":"))),
-               e("Animacja: %d %s, %s" % (s["n"], D["aw"], s["name"])), side, logo(a, "xs"), logo(h, "xs"),
-               floor_jpeg_uri(h, s.get("arena", "")) or "", e(hala), e(s["short"]))).replace("@@W3@@", w3, 1)
-
-
-ASIM_ON = False  # 🎬 „Asysty na boisku” (2,5D + 3D w karcie meczu): wyłączone 28.12 — zastępują je akcje nocy pod nagłówkiem
-
-
-def team_cols(me, op, h, a):
-    """Barwy do animacji 3D (jak asim): drużyna z piłką, rywal (wyraźnie inny), gospodarze (hala), goście."""
-    c, co = vis(me), vis(op)
-    if sum(abs(x - y) for x, y in zip(rgb(c), rgb(co))) < 150:  # obrońcy muszą się odróżniać od atakujących
-        co = C[op][1] if lum(C[op][1]) > 0.14 and sum(abs(x - y) for x, y in zip(rgb(c), rgb(C[op][1]))) >= 150 else "#e5e7eb"
-    c2 = C[me][1] if sum(abs(x - y) for x, y in zip(rgb(C[me][1]), rgb(c))) > 120 else "#e5e7eb"
-    co2 = C[op][1] if sum(abs(x - y) for x, y in zip(rgb(C[op][1]), rgb(co))) > 120 else "#e5e7eb"
-    hs = sum(map(ord, h))
-    return dict(c=c, c2=c2, co=co, co2=co2, jt="#ffffff" if lum(c) < 0.6 else "#0b0d12", hc=C[h][0], hc2=C[h][1], vc=C[a][0], vc2=C[a][1],
-                cv=hs % 3, wood=WOOD[(hs // 3) % 3])
-
-
-def reel_play(c, rank):
-    """Jedna akcja nocy (topplays.scan) w formacie animacji 3D (plan.js / plan2.js).
-    PRAWDZIWE: kto trafił / podał / przechwycił / zebrał / stracił piłkę, numery, miejsce i rodzaj rzutu, czas, wynik, piątki.
-    UMOWNE: kto kogo krył (ta sama pozycja, jeśli się da; losowanie stałe dla akcji), miejsce podania w ustawionym ataku."""
-    import random as _rnd
-    rng = _rnd.Random("mb-reel-%s-%s-%s-%s" % (c["game"], c["q"], c["s"], c["id"]))
-    pk = lambda w: [w[0], w[1], w[2], w[3] if len(w) > 3 else "F"]  # noqa: E731
-    p = {k: c[k] for k in ("q", "s", "w", "p", "x", "y", "a", "h", "d", "m", "f", "fl", "l", "j", "id", "n")}
-    p.update(rank=rank, why=c["why"], k=c["kind"], tt=c["tt"])
-    if "Alley Oop" in c["tt"]:
-        p["oop"] = 1
-    if any(w.startswith("równo z syreną") for w in c["why"]):
-        p["bz"] = 1
-    sc, ast = c["sc"], c.get("as")
-    if ast:
-        p["pa"] = pk(ast)
-    tr = None
-    if c["kind"] in ("steal", "steal_pass") and c.get("st"):
-        st = c["st"]
-        r = "S" if st[2] == sc[2] else ("P" if ast and st[2] == ast[2] else "X")
-        tr = {"k": "st", "r": r, "dt": c.get("dt")}
-        txy = c.get("txy") or [None, None, "strip"]
-        tr["tk"] = txy[2]  # pass: przechwycone podanie, strip: wybita piłka przy koźle (rodzaj straty z ESPN)
-        if txy[0] is not None:
-            tr["g"] = [round(float(txy[0]), 1), round(float(txy[1]), 1)]
-        if r == "X":
-            tr["x"] = pk(st)
-        if c.get("tov"):
-            tr["o"] = pk(c["tov"])
-    elif c.get("fb"):  # szybki atak po zbiórce w obronie
-        rb = c.get("rb")
-        r = (ast and "P" or "S") if not rb else ("S" if rb[2] == sc[2] else ("P" if ast and rb[2] == ast[2] else "X"))
-        tr = {"k": "rb", "r": r, "dt": c.get("dt")}
-        if r == "X":
-            tr["x"] = pk(rb)
-    if tr:
-        p["tr"] = tr
-    elif not ast:
-        p["k"] = "solo"
-    # rywale: kto stracił piłkę (osobno), obrońca strzelca i podającego (ta sama pozycja), reszta
-    ops = [pk(o) for o in c.get("op") or [] if not (tr and tr.get("o") and o[2] == tr["o"][2])]
-    dd = []
-    for who in [sc] + ([ast] if ast else []):
-        g = (who[3] if len(who) > 3 else "F")
-        same = [o for o in ops if o[3] == g and o not in dd] or [o for o in ops if o not in dd]
-        if same:
-            dd.append(rng.choice(same))
-    p["dd"] = [d[:3] for d in dd]
-    p["op"] = [o for o in ops if o not in dd]
-    p["tm"] = [pk(t) for t in c.get("tm") or []]
-    if ast and not tr:  # podanie w ustawionym ataku: z typowego miejsca dla pozycji podającego (umowne)
-        role = pk(ast)[3]
-        sx, sy = float(c["x"]), float(c["y"])
-        if role == "C":
-            ox, oy = (19.0 if rng.random() < 0.5 else 31.0), 14.0
-        elif role == "F":
-            ox, oy = (8.0 if rng.random() < 0.5 else 42.0), 18.0
-        else:
-            ox, oy = 25.0 + rng.choice((-4.0, 4.0)), 26.0
-        if math.hypot(ox - sx, oy - sy) < 8:
-            ox = 50.0 - ox if abs(ox - 25) > 5 else ox + (9.0 if sx < 25 else -9.0)
-            if math.hypot(ox - sx, oy - sy) < 8:
-                oy = oy + 9.0
-        p["ox"], p["oy"] = round(min(47.0, max(3.0, ox)), 1), round(min(38.0, max(2.0, oy)), 1)
-        p["v"] = "B"
-    return p
-
-
-def reel_data(d):
-    """🎬 Akcje nocy (28.12): dane rolki 3D — jedna hala (świat) na mecz i drużynę, akcje w kolejności odliczania (5 → 1)."""
-    R = d.get("reel") or {}
-    picks = R.get("picks") or []
-    if not picks:
-        return None
-    worlds, order, key = [], [], {}
-    for rank, c in zip(range(len(picks), 0, -1), picks):
-        k = (str(c["game"]), c["t"])
-        if k not in key:
-            a, h, me = c["away"], c["home"], c["t"]
-            W = team_cols(me, h if me == a else a, h, a)
-            ar, ci = c.get("arena", ""), c.get("city", "")
-            fin = c.get("final") or [0, 0]
-            W.update(reel=1, t=me, away=a, home=h, side=c["side"], arena=ar, city=ci, short="", j="", id="", n=0, plays=[],
-                     ledw=[x for x in ("MORNINGBALL", "AKCJE NOCY", ar.upper(), ci.upper()) if x], fa=fin[0], fh=fin[1],
-                     led=[[x, col] for x, col in ((ar.upper(), "#ffffff"), (ci.upper(), "#9aa4b5"), (NAMES.get(h, h).upper(), vis(h)), ("MORNINGBALL", "#fbbf24")) if x],
-                     ppl={})
-            key[k] = len(worlds)
-            worlds.append(W)
-        g = key[k]
-        worlds[g]["plays"].append(reel_play(c, rank))
-        order.append([g, len(worlds[g]["plays"]) - 1])
-    ppl = R.get("ppl") or {}
-    for W in worlds:
-        ids = {p["id"] for p in W["plays"]} | {x[2] for p in W["plays"] for kk in ("dd", "tm", "op") for x in p.get(kk, [])}
-        ids |= {p["pa"][2] for p in W["plays"] if p.get("pa")} | {p["tr"][kk][2] for p in W["plays"] for kk in ("o", "x") if p.get("tr", {}).get(kk)}
-        W["ppl"] = {i: ppl[i] for i in ids if i in ppl}
-    return {"reel": 1, "games": worlds, "order": order, "date": R.get("date", "")}
-
-
-def reel(d):
-    """Sekcja pod nagłówkiem: rolka 3D z akcjami nocy + lista akcji (działa też bez WebGL)."""
-    D = reel_data(d)
-    if not D:
-        return ""
-    floors, keep = [], []
-    for g, W in enumerate(D["games"]):
-        f3 = None
-        # parkiet hali; gdy obrazu nie ma i nie da się go zrobić (brak playwright), a to zwykła hala gospodarzy — gotowy obraz
-        # tej hali; mecz w innej hali (np. poza USA) bez obrazu wypada z rolki (nie podpisujemy parkietu cudzą nazwą)
-        for ar in (W.get("arena", ""),) + ((HOME_ARENA.get(W["home"], ""),) if home_hall(W["home"], W.get("arena", "")) else ()):
-            try:
-                f3 = floor_webp(W["home"], ar, hoops=False)
-            except Exception as ex:  # noqa: BLE001
-                print("reel 3D:", ex)
-            if f3:
-                break
-        if f3:
-            keep.append(g)
-            floors.append(os.path.relpath(f3, os.path.dirname(HERE)).replace(os.sep, "/"))
-    if len(keep) < len(D["games"]):
-        remap = {g: k for k, g in enumerate(keep)}
-        D["games"] = [D["games"][g] for g in keep]
-        D["order"] = [[remap[g], i] for g, i in D["order"] if g in remap]
-        if not D["order"]:
-            return ""
-    teams = sorted({t for W in D["games"] for t in (W["away"], W["home"])})
-    return sim3d_embed.reel_widget(D, floors, "".join(logo(t, "xs rlg") for t in teams), logo, e)
 
 
 def momentum(g):
@@ -1675,7 +1399,6 @@ def pie(mn, total=48):
     if v is None:
         return ""
     f = max(0.0, min(1.0, v / total))
-    import math
     r, cx, cy = 6.0, 7.0, 7.0
     if f >= 0.999:
         arc = '<circle cx="7" cy="7" r="6" fill="#7cc4ff"/>'
@@ -2045,7 +1768,6 @@ def card(g):
  {"" if cv else sec("q", "📊", "Kwarty", '<div class="blk"><h4>Kwarty</h4>' + momentum(g) + '</div>')}
  {sec("pog", "⭐", "Gracz meczu", pog(g))}
  {sec("map", "🎯", "Mapa rzutów", sc_html)}
- {sec("sim", "🎬", "Asysty na boisku: %s (%d)" % (g["sim"]["short"], g["sim"]["n"]) if g.get("sim") and ASIM_ON else "", asim(g) if ASIM_ON else "")}
  {sec("net", "🕸️", "Sieć asyst", astnet(g))}
  {sec("df", "🛡️", "Cicha obrona: %s" % g["df"]["name"].split(" ", 1)[-1] if g.get("df") else "", defense(g))}
  {sec("tp", "💡", "Bohaterowie i ciekawostki", panels(a["t"], h["t"], perf, more))}
@@ -2288,7 +2010,6 @@ a{{color:inherit;text-decoration:none}}h1,h2,h3,.sc,.k{{font-weight:900;letter-s
 </style>
 <section class="top"><small><svg class="mbm" viewBox="0 0 60 115" aria-hidden="true">{mb_mark(0, 0, 115, "top")}</svg>MorningBall · {e(d["date"])} · {len(games)} {e(d.get("games_word","mecze"))}</small>
 <h1>{e(d["headline"])}</h1><p>{e(d.get("sub",""))}</p>{hero}{studio_chip(d)}</section>
-{reel(d)}
 {alerts(d)}
 <nav class="nav">{nav}</nav>\n{quiz(d)}\n{night(d)}\n{studio(d)}
 <style>
@@ -2382,7 +2103,7 @@ main,.wrap{{max-width:760px}}
 .pgh{{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
-.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.62;transition:opacity .15s}}.anj{{font:900 10px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#0b0d12;stroke-width:2}}.ann.hub circle{{stroke:#fff;stroke-width:2.5}}.anw.f .ann.hub:not(.on) circle{{stroke:#0b0d12;stroke-width:2}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fff;stroke-width:3}}.ant{{font:800 11px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3.2px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.dfh{{margin:0 0 8px;font-size:14px;color:#c5ccd8}}.dfh b{{color:#fff;font-size:16px}}.dft{{margin:4px 0 6px;font-size:13px;color:#eef1f6}}.dft small{{font-weight:500;color:#8b93a3}}.dfg{{display:grid;grid-template-columns:1fr 1fr;gap:8px}}.dfp{{background:#141a26;padding:0 0 8px;text-align:center}}.dfp svg{{display:block;width:100%;height:auto}}.dfp b{{display:block;margin-top:6px;font-size:12px;color:#8b93a3;font-weight:700}}.dfp span{{font-size:13px;color:#c5ccd8;font-variant-numeric:tabular-nums}}.dfp em{{font-style:normal;font-weight:900;font-size:22px;margin-right:4px}}.dfd{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin-top:10px;padding:10px;background:#151b27;text-align:center}}.dfd b{{display:block;font-size:24px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}}.dfd div:first-child b{{color:var(--tc)}}.dfd small{{font-size:11px;color:#8b93a3}}.dfd i{{font-style:normal;color:#5b6577;font-weight:800}}.dfd span{{grid-column:1/-1;font-size:12px;color:#8b93a3}}.dfs{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}}.dfs div{{background:#151b27;padding:7px 4px;text-align:center}}.dfs b{{display:block;font-size:18px;color:#fff;font-variant-numeric:tabular-nums}}.dfs small{{font-size:11px;color:#8b93a3}}.l2yt{{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:9px 11px;background:#1d2330;border:1px solid var(--line);color:#eef1f6;text-decoration:none}}.l2yt span{{color:#ff4e45;font-size:15px}}.l2yt b{{flex:1;font-size:14px;line-height:1.3}}.l2yt small{{color:#8b93a3;font-size:12px;white-space:nowrap}}.l2h{{font-size:13px;line-height:1.5;color:#c5ccd8;margin:0 0 8px}}.l2h b{{color:#fff}}.l2b{{position:relative}}.l2b svg{{display:block;width:100%;height:auto;cursor:pointer}}.l2lg{{position:absolute;left:50%;top:51.64%;width:10.5%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}}.l2lg.big{{width:18%}}.l2lg.sm{{width:6%}}.l2bar{{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px}}.l2sd{{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;font-weight:800}}.l2p text{{font:900 27px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.l2p{{transition:opacity .25s}}.l2p.hid{{opacity:0!important}}.l2pop{{font:900 40px Figtree,sans-serif;stroke:#0b0d12;stroke-width:6px;paint-order:stroke;pointer-events:none}}.l2ban{{font:900 46px Figtree,sans-serif;fill:#fff;stroke:#0b0d12;stroke-width:8px;paint-order:stroke;pointer-events:none}}.l2fx{{pointer-events:none}}.l2.f .l2p{{opacity:.2}}.l2.f .l2p.on{{opacity:1}}.l2p.on circle{{stroke:#fff;stroke-width:6}}.l2sb{{display:flex;gap:8px;align-items:center;background:rgba(11,13,18,.85);border:1px solid var(--line);padding:3px 9px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#fff;pointer-events:none}}.l2sb time{{color:#ffd84d}}.l2go{{font:700 12px Figtree,sans-serif;color:#eef1f6;background:rgba(29,35,48,.92);border:1px solid var(--line);padding:5px 9px;cursor:pointer}}.l2cap{{min-height:40px;margin-top:6px;padding:7px 9px;background:#151b27;font-size:13.5px;line-height:1.4;color:#eef1f6}}.l2cap:empty{{display:none}}.l2cap small{{display:block;font-size:12px;color:#8b93a3}}.l2cap .l2n{{vertical-align:0}}.l2l{{list-style:none;margin:10px 0 0;padding:0}}.l2r{{display:grid;grid-template-columns:46px 4px 22px minmax(0,1fr) auto;gap:0 7px;align-items:start;padding:6px 4px;border-bottom:1px solid #1f2633;font-size:13.5px;line-height:1.4;color:#c5ccd8;cursor:pointer}}.l2r time{{font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}}.l2d{{align-self:stretch;width:4px;font-style:normal}}.l2i{{text-align:center}}.l2t small{{display:block;font-size:12px;color:#8b93a3}}.l2s{{font-weight:700;font-variant-numeric:tabular-nums;color:#8b93a3;white-space:nowrap}}.l2s b{{font-weight:900}}.l2r.q{{font-size:12.5px;color:#8b93a3;padding:4px}}.l2r.gd{{background:rgba(255,216,77,.07)}}.l2r.gd small{{color:#ffd84d}}.l2r.on{{background:#243047}}.l2r.l2e{{cursor:default;color:#fff;border-bottom:0}}.l2r.l2e .l2s{{color:#fff;font-weight:900}}.l2n{{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:5px;font:900 11px Figtree,sans-serif;font-style:normal;color:var(--c);border:2px solid var(--c);vertical-align:1px;border-radius:50%!important;box-sizing:border-box}}.l2n.m{{background:var(--c);color:var(--t)}}.l2a{{margin-top:12px;padding:10px;background:#151b27;font-size:13px;line-height:1.45;color:#c5ccd8}}.l2a h5{{margin:0 0 6px;font-size:13px;color:#fff}}.l2a div{{margin:3px 0}}.l2a span{{color:#8b93a3}}.l2a p{{margin:6px 0 0;font-size:11px;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.86;transition:opacity .15s}}.anh{{stroke:#fff;stroke-opacity:.62;fill:none;stroke-linecap:round;stroke-linejoin:round}}.anj{{font:900 18px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 19px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:5px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#fff;stroke-width:3.4}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fbbf24;stroke-width:5}}.ant{{font:800 19.5px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:5.6px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}.dfh{{margin:0 0 8px;font-size:14px;color:#c5ccd8}}.dfh b{{color:#fff;font-size:16px}}.dft{{margin:4px 0 6px;font-size:13px;color:#eef1f6}}.dft small{{font-weight:500;color:#8b93a3}}.dfg{{display:grid;grid-template-columns:1fr 1fr;gap:8px}}.dfp{{background:#141a26;padding:0 0 8px;text-align:center}}.dfp svg{{display:block;width:100%;height:auto}}.dfp b{{display:block;margin-top:6px;font-size:12px;color:#8b93a3;font-weight:700}}.dfp span{{font-size:13px;color:#c5ccd8;font-variant-numeric:tabular-nums}}.dfp em{{font-style:normal;font-weight:900;font-size:22px;margin-right:4px}}.dfd{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin-top:10px;padding:10px;background:#151b27;text-align:center}}.dfd b{{display:block;font-size:24px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}}.dfd div:first-child b{{color:var(--tc)}}.dfd small{{font-size:11px;color:#8b93a3}}.dfd i{{font-style:normal;color:#5b6577;font-weight:800}}.dfd span{{grid-column:1/-1;font-size:12px;color:#8b93a3}}.dfs{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}}.dfs div{{background:#151b27;padding:7px 4px;text-align:center}}.dfs b{{display:block;font-size:18px;color:#fff;font-variant-numeric:tabular-nums}}.dfs small{{font-size:11px;color:#8b93a3}}.l2yt{{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:9px 11px;background:#1d2330;border:1px solid var(--line);color:#eef1f6;text-decoration:none}}.l2yt span{{color:#ff4e45;font-size:15px}}.l2yt b{{flex:1;font-size:14px;line-height:1.3}}.l2yt small{{color:#8b93a3;font-size:12px;white-space:nowrap}}.l2h{{font-size:13px;line-height:1.5;color:#c5ccd8;margin:0 0 8px}}.l2h b{{color:#fff}}.l2b{{position:relative}}.l2b svg{{display:block;width:100%;height:auto;cursor:pointer}}.l2lg{{position:absolute;left:50%;top:51.64%;width:10.5%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}}.l2lg.big{{width:18%}}.l2lg.sm{{width:6%}}.l2bar{{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px}}.l2sd{{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;font-weight:800}}.l2p text{{font:900 27px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.l2p{{transition:opacity .25s}}.l2p.hid{{opacity:0!important}}.l2pop{{font:900 40px Figtree,sans-serif;stroke:#0b0d12;stroke-width:6px;paint-order:stroke;pointer-events:none}}.l2ban{{font:900 46px Figtree,sans-serif;fill:#fff;stroke:#0b0d12;stroke-width:8px;paint-order:stroke;pointer-events:none}}.l2fx{{pointer-events:none}}.l2.f .l2p{{opacity:.2}}.l2.f .l2p.on{{opacity:1}}.l2p.on circle{{stroke:#fff;stroke-width:6}}.l2sb{{display:flex;gap:8px;align-items:center;background:rgba(11,13,18,.85);border:1px solid var(--line);padding:3px 9px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#fff;pointer-events:none}}.l2sb time{{color:#ffd84d}}.l2go{{font:700 12px Figtree,sans-serif;color:#eef1f6;background:rgba(29,35,48,.92);border:1px solid var(--line);padding:5px 9px;cursor:pointer}}.l2cap{{min-height:40px;margin-top:6px;padding:7px 9px;background:#151b27;font-size:13.5px;line-height:1.4;color:#eef1f6}}.l2cap:empty{{display:none}}.l2cap small{{display:block;font-size:12px;color:#8b93a3}}.l2cap .l2n{{vertical-align:0}}.l2l{{list-style:none;margin:10px 0 0;padding:0}}.l2r{{display:grid;grid-template-columns:46px 4px 22px minmax(0,1fr) auto;gap:0 7px;align-items:start;padding:6px 4px;border-bottom:1px solid #1f2633;font-size:13.5px;line-height:1.4;color:#c5ccd8;cursor:pointer}}.l2r time{{font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}}.l2d{{align-self:stretch;width:4px;font-style:normal}}.l2i{{text-align:center}}.l2t small{{display:block;font-size:12px;color:#8b93a3}}.l2s{{font-weight:700;font-variant-numeric:tabular-nums;color:#8b93a3;white-space:nowrap}}.l2s b{{font-weight:900}}.l2r.q{{font-size:12.5px;color:#8b93a3;padding:4px}}.l2r.gd{{background:rgba(255,216,77,.07)}}.l2r.gd small{{color:#ffd84d}}.l2r.on{{background:#243047}}.l2r.l2e{{cursor:default;color:#fff;border-bottom:0}}.l2r.l2e .l2s{{color:#fff;font-weight:900}}.l2n{{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:5px;font:900 11px Figtree,sans-serif;font-style:normal;color:var(--c);border:2px solid var(--c);vertical-align:1px;border-radius:50%!important;box-sizing:border-box}}.l2n.m{{background:var(--c);color:var(--t)}}.l2a{{margin-top:12px;padding:10px;background:#151b27;font-size:13px;line-height:1.45;color:#c5ccd8}}.l2a h5{{margin:0 0 6px;font-size:13px;color:#fff}}.l2a div{{margin:3px 0}}.l2a span{{color:#8b93a3}}.l2a p{{margin:6px 0 0;font-size:11px;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -2414,26 +2135,8 @@ main,.wrap{{max-width:760px}}
 #sb{{position:fixed;left:0;right:0;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:#0b0d12;box-shadow:0 2px 10px #0008;transform:translateY(-110%);transition:transform .18s ease}}#sb.on{{transform:none}}
 #sb a{{display:flex;align-items:center;justify-content:center;gap:9px;height:40px;color:var(--ink);text-decoration:none;font-weight:800;font-variant-numeric:tabular-nums}}
 #sb .xs{{width:24px;height:24px;filter:drop-shadow(0 1px 3px #0009)}}#sb b{{font-size:13px;color:rgba(255,255,255,.85)}}#sb span{{font-size:18px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px #0008}}#sb u{{text-decoration:none;color:#fff}}
-.asim{{padding-top:10px}}.asw{{position:relative}}.asw canvas{{display:block;width:100%;background:#0a0d13;touch-action:manipulation;cursor:pointer}}
-.asbug{{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:5px;background:rgba(8,10,15,.8);border:1px solid rgba(255,255,255,.12);padding:3px 8px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}}
-.asbug .xs{{width:18px;height:18px}}.asbug span{{color:var(--mut)}}.asbug .bq{{font-style:normal;font-weight:700;font-size:11px;color:#c5ccd8;margin-left:3px;padding-left:7px;border-left:1px solid rgba(255,255,255,.2);white-space:nowrap}}
-.asbug b{{transition:color .2s}}.asbug[data-me=a].hit .ba,.asbug[data-me=h].hit .bh{{color:#fbbf24;animation:asp .5s cubic-bezier(.3,1.6,.5,1)}}@keyframes asp{{from{{transform:scale(1.6)}}to{{transform:scale(1)}}}}
-.ascn{{position:absolute;right:8px;top:8px;font:800 12px Figtree,sans-serif;color:#c5ccd8;background:rgba(8,10,15,.75);padding:3px 7px;pointer-events:none;font-variant-numeric:tabular-nums}}.ascn:empty{{display:none}}
-.ascam{{position:absolute;right:8px;bottom:6px;font:700 11px Figtree,sans-serif;color:#eef1f6;background:rgba(8,10,15,.72);border:1px solid rgba(255,255,255,.2);padding:4px 8px;cursor:pointer}}.asim:not(.run) .ascam{{display:none}}
-.aswm{{position:absolute;left:8px;bottom:6px;font:700 10px Figtree,sans-serif;color:rgba(255,255,255,.42);letter-spacing:.3px;pointer-events:none}}
-.asctl{{display:flex;align-items:center;gap:8px;margin-top:8px}}.asb{{flex:none;width:34px;height:30px;display:grid;place-items:center;background:#1d2330;border:1px solid var(--line);color:#eef1f6;cursor:pointer;padding:0}}
-.asg{{flex:1;display:flex;gap:3px;align-items:center;height:30px}}.asg button{{flex:1;height:30px;padding:0;border:0;cursor:pointer;display:flex;align-items:center;background:linear-gradient(#2a3242,#2a3242) center/100% 4px no-repeat}}.asg i{{display:block;height:4px;width:0;background:#fbbf24}}
-.ask{{flex:none;display:inline-flex;align-items:center;gap:5px;font:700 12px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 9px;cursor:pointer;white-space:nowrap}}
-.ascap{{margin-top:7px;min-height:42px}}.ast{{margin:0;font-size:15px;line-height:1.3}}.ast b{{font-weight:800}}.asd{{margin:2px 0 0;font-size:12.5px;line-height:1.4;color:var(--mut)}}
-.asum{{margin-top:8px}}.asf{{display:flex;flex-wrap:wrap;gap:6px}}.asf button{{display:inline-flex;align-items:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:6px 10px;cursor:pointer}}
-.asf button.on{{background:#eef1f6;color:#0b0d12}}.asim .nb{{display:inline-grid;place-items:center;min-width:20px;height:17px;padding:0 3px;flex:none;font:900 11px Figtree,sans-serif;font-style:normal;background:var(--tc);color:var(--tj);font-variant-numeric:tabular-nums}}
-.asl{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}}@media(min-width:560px){{.asl{{grid-template-columns:repeat(4,minmax(0,1fr))}}}}
-.asl button{{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 6px;text-align:left;font:600 13px Figtree,sans-serif;color:#eef1f6;background:#151a25;border:1px solid var(--line);padding:6px 8px;cursor:pointer}}
-.asl small{{grid-column:1/3;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}}.asl b{{display:flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}.asl em{{font-style:normal;font-weight:800;color:#fbbf24}}
-.asp{{display:block;width:100%;margin-top:10px;font:800 14px Figtree,sans-serif;color:#0b0d12;background:#fbbf24;border:0;padding:10px 12px;cursor:pointer}}
 .court .slam{{font:900 30px Figtree,sans-serif;letter-spacing:1px;paint-order:stroke;stroke:#0b0d12;stroke-width:5px;transform-box:fill-box;transform-origin:center;animation:slam .7s cubic-bezier(.2,1.6,.4,1) both}}
 @keyframes slam{{0%{{transform:scale(.2) rotate(-8deg);opacity:0}}25%{{transform:scale(1.25) rotate(-4deg);opacity:1}}70%{{transform:scale(1) rotate(-4deg);opacity:1}}100%{{transform:scale(1.05) rotate(-4deg);opacity:0}}}}
-{(sim3d_embed.CSS if (ASIM_ON and any(g.get("sim") for g in d["games"])) or d.get("reel") else "")}{(sim3d_embed.REEL_CSS if d.get("reel") else "")}
 </style>
 <main>{"".join(card(g) for g in games)}</main>
 {standings(d)}
@@ -2459,7 +2162,7 @@ var n=b.getAttribute("data-p");[].forEach.call(d.querySelectorAll(".sbtn button[
    sb.style.background="linear-gradient(100deg,"+hit.dataset.ga+" 0%,"+hit.dataset.ga+" 28%,"+hit.dataset.gh+" 72%,"+hit.dataset.gh+" 100%)";
    sb.querySelector("a").setAttribute("href","#"+hit.id);sb.className="on"}}else sb.className=""}}}}
  window.addEventListener("scroll",function(){{if(!tk)tk=requestAnimationFrame(upd)}},{{passive:true}});upd()}})();</script>
-<script>/* sieć asyst: przełącznik drużyn + dotknięcie zawodnika (złote = jego podania, niebieskie = do niego) */
+<script>/* sieć asyst: przełącznik drużyn + dotknięcie zawodnika (pomarańczowe = jego podania, niebieskie = do niego) */
 document.querySelectorAll(".an").forEach(function(a){{a.querySelectorAll(".ans button").forEach(function(b){{b.addEventListener("click",function(){{var t=b.getAttribute("data-t");
 a.querySelectorAll(".ans button").forEach(function(x){{x.classList.toggle("on",x===b)}});a.querySelectorAll(".anw").forEach(function(w){{w.hidden=w.getAttribute("data-t")!==t}})}})}});
 a.querySelectorAll(".anw").forEach(function(w){{var on=null,info=w.querySelector(".anx"),def=info.textContent;w.querySelectorAll(".ann").forEach(function(n){{n.addEventListener("click",function(){{var i=n.getAttribute("data-i");on=(on===i)?null:i;
@@ -2488,7 +2191,7 @@ z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem �
 z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
 bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
 var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'sim.js'), encoding='utf-8').read() + '</script>' + sim3d_embed.boot()) if ASIM_ON and any(g.get("sim") for g in d["games"]) else '') + (sim3d_embed.reel_boot() if d.get("reel") else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
 </body></html>'''
 
 

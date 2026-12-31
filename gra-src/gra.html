@@ -1,0 +1,34 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>MorningBall · gra</title><meta name="theme-color" content="#0b0d12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MB gra">
+<link rel="apple-touch-icon" href="../icon-180.png">@@FONTS@@<style>@@LOGOS@@</style><style>@@CSS@@</style></head>
+<body><main id="g" data-s="load" data-j="@@DATA@@" data-floors="@@FLOORS@@" data-l="@@LEVELS@@">
+<div class="s3w"><canvas role="img" aria-label="Animacja 3D: akcja z meczu NBA sterowana palcem"></canvas></div>
+<div class="lgs">@@LG@@</div>
+<div class="lay" id="slow"></div><div class="lay" id="lines"></div><div class="lay" id="foot"></div><div class="lay" id="shade"></div><div class="lay" id="flash"></div>
+<div id="chev"><svg viewBox="-84 -40 168 80" aria-hidden="true"><path d="M-66-28h15L-32 0-51 28h-15L-47 0z"/><path d="M-20-28h15L14 0-5 28h-15L-1 0z"/><path d="M26-28h15L60 0 41 28H26L45 0z"/></svg></div>
+<div id="mtr"><svg aria-hidden="true"><defs><linearGradient id="gg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#22b534"/><stop offset="1" stop-color="#9bf58b"/></linearGradient></defs><path id="mt"/><path id="mw"/><path id="mg"/><path id="mp"/></svg></div>
+<svg id="pth" aria-hidden="true"><path id="pr"/><path id="pt"/><path id="pw"/><path id="pg"/></svg>
+<div id="trail"></div><div id="fng"></div>
+<div id="capt"><b id="rn"></b><span id="rh"></span></div>
+<div id="word" role="status"></div>
+<header id="hud"><div><div id="pts">0</div><div id="runda">Runda 1</div><div id="steps" aria-hidden="true"></div></div><div class="r"><div id="lives" role="img"></div>
+<button type="button" id="mute" aria-label="Dźwięk" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="n" d="m16 9.5 5 5m0-5-5 5"/></svg></button></div></header>
+<section class="scr" id="menu"><div class="up"><a href="../">← MorningBall</a></div>
+<h1 id="lt"></h1><p class="ls" id="ls"></p><p class="ld" id="ll"></p>
+<div class="lvs" id="lvs" role="group" aria-label="Poziomy"></div>
+<button type="button" class="go" id="go">Graj</button><div class="sec"><button type="button" id="hb">Jak grać</button><button type="button" id="ib">Co tu jest prawdziwe?</button></div></section>
+<section class="scr" id="over"><div class="big"><div id="op">0</div><span>pkt</span></div><p id="or"></p><div class="gl" id="gl"></div>
+<dl><dt>Zaliczone rundy</dt><dd id="oa">0</dd><dt>Trafienia idealnie w rytm</dt><dd id="ob">0</dd><dt>Średnia pomyłka</dt><dd id="oc">–</dd></dl>
+<button type="button" class="go" id="again">Jeszcze raz</button><div class="sec"><button type="button" id="mn">Poziomy</button><button type="button" id="share">Wyślij wynik</button></div><p id="fps"></p></section>
+<section class="sheet" id="note" aria-labelledby="ih"><h2 id="ih">Co tu jest prawdziwe?</h2><div id="nt"></div><button type="button" class="go x">Zamknij</button></section>
+<section class="sheet" id="help" aria-labelledby="hh"><h2 id="hh">Jak grać</h2><ul class="how">
+<li><svg viewBox="2 0 32 38"><path d="M14.500 1C24.800 9.600 29.300 22 26.700 37l-6.400-1.100C22.400 24 18.600 14 8.800 6.600z"/><path class="z" d="M14.500 1c4 3.400 7 7.300 9.100 11.700l-6.500 3C15.300 12.100 12.600 9.200 8.800 6.600z"/></svg><span><b>Łuk:</b> biały pasek znika do góry. Dotknij, gdy zostanie samo zielone.</span></li>
+<li><svg viewBox="-84 -40 168 80"><path d="M-66-28h15L-32 0-51 28h-15L-47 0z"/><path d="M-20-28h15L14 0-5 28h-15L-1 0z"/><path d="M26-28h15L60 0 41 28H26L45 0z"/></svg><span><b>Zwód:</b> przesuń palcem w bok, tam gdzie strzałki.</span></li>
+<li><svg viewBox="-24 -24 48 48"><path d="M8 22-4 22-9 2 0 0z"/><path class="z" d="M-22 5-9-21 9-2z"/></svg><span><b>Podanie:</b> strzałka na parkiecie. Przesuń palcem do kolegi.</span></li>
+<li><svg viewBox="0 0 48 48"><circle cx="8" cy="42" r="3.600"/><circle cx="8" cy="30" r="3.600"/><circle cx="12" cy="18" r="3.600"/><circle cx="21" cy="9" r="3.600"/><circle class="z" cx="32" cy="11" r="3.600"/><ellipse cx="38" cy="24" rx="8" ry="3" fill="none" class="zs"/></svg><span><b>Alley-oop:</b> łuk z kropek. Przesuń palcem do kosza.</span></li>
+<li><svg viewBox="0 0 48 48"><path d="M10 5l14 8 14-8v7l-14 8-14-8z"/><path d="M8 18l16 9 16-9v8l-16 9-16-9z"/><path class="z" d="M5 32l19 10 19-10v8L24 50 5 40z"/></svg><span><b>Bieg:</b> znaki na parkiecie. Przesuń palcem w tę samą stronę.</span></li>
+<li><svg viewBox="-24 -24 48 48"><path class="z" d="M-14-7 0-23 14-7z"/><path d="M-9-3H9v6H-9zM-9 6H9v6H-9zM-9 15H9v6H-9z"/></svg><span><b>Wyskok i blok:</b> słupek rośnie. Dotknij, gdy dojdzie do zielonego. Przed wsadem i rzutem trzymaj palec.</span></li>
+<li><svg viewBox="-24 -24 48 48"><path d="M-8.500-22v27a8.500 8.500 0 0 0 17 0v-27z"/><path d="M-20 20.500H20" fill="none" stroke-width="5" stroke-linecap="round"/></svg><span><b>Wsad i rzut:</b> znowu łuk. Puść palec, gdy zostanie samo zielone.</span></li></ul>
+<p>Masz trzy próby. Każda następna runda jest szybsza i warta więcej punktów. Przy każdym poziomie są trzy piłki do zdobycia: za zaliczoną rundę, za trzy rundy w jednej grze i za rundę bezbłędną, czyli same „Idealnie” (daje też premię 250).</p><button type="button" class="go x" id="hx">Zamknij</button></section>
+<div id="load"><div class="b"></div><p>Rozstawiam zawodników w hali…</p></div>
+</main><script>@@JS@@</script></body></html>

@@ -1,0 +1,12 @@
+"""Siatka kosza z modelu „Basketball Net” (Mint, mint.gg/free-3d-models, CC0) → gra-src/silnik/net.json: same sznurki (bez obręczy), wierzchołki połączone,
+promień 1 = obręcz, y 0 (obręcz) … 1 (dół). Uruchomienie: python siatka.py basketball-net-low-poly.glb ../net.json"""
+import sys, json, struct, base64, io, numpy as np
+from PIL import Image
+b = open(sys.argv[1], "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); bn = b[28 + n:]
+def acc(i): a = j["accessors"][i]; v = j["bufferViews"][a["bufferView"]]; k = {"VEC3": 3, "VEC2": 2, "SCALAR": 1}[a["type"]]; st = v.get("byteStride"); o = v.get("byteOffset", 0) + a.get("byteOffset", 0); t = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[a["componentType"]]; return np.frombuffer(bn, t, offset=o, count=a["count"] * k).reshape(-1, k) if not st or st == k * 4 else np.array([np.frombuffer(bn, t, offset=o + q * st, count=k) for q in range(a["count"])])
+p = j["meshes"][0]["primitives"][0]; V = acc(p["attributes"]["POSITION"]).astype(float); UV = acc(p["attributes"]["TEXCOORD_0"]); iv = j["bufferViews"][j["images"][0]["bufferView"]]; tx = np.asarray(Image.open(io.BytesIO(bn[iv.get("byteOffset", 0):][:iv["byteLength"]])).convert("RGB")).astype(int)
+c = tx[np.clip((UV[:, 1] * tx.shape[0]).astype(int), 0, tx.shape[0] - 1), np.clip((UV[:, 0] * tx.shape[1]).astype(int), 0, tx.shape[1] - 1)]; T = np.arange(len(V)).reshape(-1, 3); white = (c[:, 1] > 150).reshape(-1, 3).mean(1) > .5
+K, ix = np.unique(np.round(V, 4), axis=0, return_inverse=True); T = ix.reshape(-1)[T]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])] if False else T
+rim = K[np.unique(T[~white])]; R = np.hypot(rim[:, 0], rim[:, 2]); rc, ry = (R.max() + np.percentile(R, 5)) / 2, rim[:, 1].mean() if False else (rim[R > R.max() * .97][:, 1].mean()); T = T[white]; u, ix = np.unique(T, return_inverse=True); K = K[u]; T = ix.reshape(-1, 3)
+Y = (ry - K[:, 1]) / (ry - K[:, 1].min()); X, Z = K[:, 0] / rc, K[:, 2] / rc; print("obręcz promień %.3f, y %.3f; siatka wierz. %d trójk. %d; wysokość %.2f promienia; dół promień %.2f" % (rc, ry, len(K), len(T), (ry - K[:, 1].min()) / rc, np.hypot(X, Z)[Y > .95].mean()))
+q = np.round(np.stack([X, Y, Z], 1) * 16000).clip(-32767, 32767).astype("<i2"); json.dump({"_": "siatka: Mint „Basketball Net”, CC0", "h": round((ry - K[:, 1].min()) / rc, 4), "v": base64.b64encode(q.tobytes()).decode(), "t": base64.b64encode(T.astype("<u2").tobytes()).decode()}, open(sys.argv[2], "w"), ensure_ascii=False)

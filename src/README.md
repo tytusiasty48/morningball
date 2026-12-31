@@ -1,4 +1,4 @@
-# MorningBall — instrukcja automatu (v8, 23.12.2026)
+# MorningBall — instrukcja automatu (v9, 31.12.2026)
 
 Poranny przegląd nocy NBA po polsku. Działa w chmurze (bez przeglądarki i komputera użytkownika).
 Kod i dane: repozytorium `tytusiasty48/morningball` (sklonowane w sesji; inaczej `git clone https://github.com/tytusiasty48/morningball`).
@@ -7,10 +7,12 @@ Sieć: `site.api.espn.com`, `www.googleapis.com` (klucz YouTube dokleja serwer p
 Pliki w `src/`:
 - `espn.py` — dane nocy (wyniki, box score, rzuty, play-by-play, sekcje specjalne), `youtube.py` — kandydaci na klipy,
   `build.py` — generator strony (wygląd, CSS i wszystkie sekcje), `example_night.json` — wzór części redakcyjnej.
-- Skrypty i zasoby strony (osadzane przez build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `sim.js` (animacja asyst),
-  `l2m.js` (ostatnie 2 minuty), `logos.json`, tekstury parkietów `*.jpg` (generuje ręcznie `textures.py`), logo na parkiety
-  `*_court_logo.png`, gotowe parkiety do animacji `floors/*.webp`, kafelki drewna `tiles/` (na stronie; pełne
-  `*.jpg` służą tylko do parkietów animacji), czcionka `archivo-court.woff2` (SIL OFL 1.1, licencja `archivo-OFL.txt`).
+- Skrypty i zasoby strony (osadza je build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `l2m.js` (ostatnie 2 minuty),
+  `logos.json`, logo na parkiety `*_court_logo.png`, kafelki drewna `tiles/`, czcionka `archivo-court.woff2` (SIL OFL 1.1,
+  licencja `archivo-OFL.txt`).
+
+Poza porannym wydaniem (nie czytaj, nie zmieniaj, nie usuwaj): `gra/` i `gra-src/` (gra), `model/`, `proba/`, a także `vendor/` i
+`src/floors3d/`, z których korzystają wydania 25–29 grudnia w archiwum.
 
 ## Zasady użytkownika
 - Tylko prawdziwe dane. Nic „dla sensacji”, nic nie zmyślaj. Każda liczba ma pokrycie w danych ESPN albo w źródle z linkiem.
@@ -19,8 +21,8 @@ Pliki w `src/`:
   po polsku: „odrobili 16 punktów straty”, „ale 19 strat”, „seria 14:0” (nie „run”), „spod kosza 52-42” (nie „pomalowane”).
   Serie nigdy skrótem W4/L5: „4. porażka z rzędu”, „5 porażek z rzędu, bilans 7-23”, „4 wygrane z rzędu”. Bez zlepków polsko-angielskich.
 - Game Score, TS% i +/- tylko do oceny i wyboru zawodników — nie pokazuj ich.
-- Nie zmieniaj wyglądu ani CSS — robi to build.py. Pól, które espn.night wylicza sam (`wp`, `sim`, `net`, `l2m`, `df`, `iso`,
-  `tonight`, `arena`, `reel`), nie zmieniaj i nic do nich nie dopisuj.
+- Nie zmieniaj wyglądu ani CSS — robi to build.py. Pól, które espn.night wylicza sam (`wp`, `net`, `l2m`, `df`, `iso`,
+  `tonight`, `arena`), nie zmieniaj i nic do nich nie dopisuj.
 
 ## Kroki
 0. Zawsze zbuduj i opublikuj stronę oraz wyślij maila — także przy ponownym przebiegu tej samej nocy. Nigdy nie kończ z powodu „nic nowego”.
@@ -48,7 +50,7 @@ Pliki w `src/`:
      5. `ts` (ławka, zbiórki, kontry, pomalowane), skuteczność gwiazd, DNP gwiazd z powodem, `_streak`.
      Rekordy kariery („potrzebuje 6 asyst do 22. miejsca”) NIE — chyba że naprawdę historyczne (top-10 wszech czasów, okrągłe kamienie
      milowe typu 20 000 PTS) i potwierdzone źródłem. Urazy w trakcie meczu tylko potwierdzone w newsach (WebSearch), z kwartą.
-     W `more` możesz wspomnieć zawodnika z sekcji 🛡️ (tylko liczbami z pola `df`) i najlepszego podającego (bez opisywania animacji).
+     W `more` możesz wspomnieć zawodnika z sekcji 🛡️ (tylko liczbami z pola `df`) i najlepszego podającego.
    - `alerts` (góra strony): WebSearch „Shams Charania” / „NBA trade” z ostatnich 24 h → [{type: trade|news|rumor, teams, title, text, src}].
      „trade” tylko ogłoszone wymiany, zawsze ze źródłem i datą.
    - KONTROLA FAKTÓW przed buildem: przy każdym zdaniu z liczbą wskaż jego źródło (pole z `d` albo link). Bez źródła — usuń.
@@ -76,7 +78,7 @@ Pliki w `src/`:
    jako jedno zdanie do maila (krok 9) — to jednorazowa wiadomość dla użytkownika.
 8. Publikacja:
    - GitHub (główna): `index.html` → `<repo>/index.html` i `<repo>/archive/RRRR-MM-DD.html`, plus `data/…json`, `data/yt/…json`
-     i `data/pbp/…json.gz` (oraz nowe `src/floors/*.webp` i `src/floors3d/*.webp`, jeśli build je utworzył, i `data/people.json`). Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
+     i `data/pbp/…json.gz`. Commit „MorningBall RRRR-MM-DD”, `git push origin HEAD:main`. Nie ruszaj `manifest.webmanifest`,
      `icon-*.png`, `.nojekyll`.
    - Artefakt (zapas): `get_artifact` (slug 249f6a39-28b4-4df9-a033-7d0b01f3429e) → `publish_files` tylko z `index.html`
      i `data/RRRR-MM-DD.json`, `title` „MorningBall · <dzień> <miesiąc>”, `shared_live` = wartość read, `artifact_title` = obecny
@@ -105,26 +107,11 @@ Pliki w `src/`:
   na parkiecie gospodarzy (własne wzory 30 hal w `build.ICONIC`, nazwa hali z ESPN zwykłym tekstem, na górnym pasie znak
   MorningBall zamiast logo ligi), odtwarzanie (`l2m.js`), link do końcówki na YouTube, „kto bierze ostatnie rzuty” z data/pbp.
   Animacji ruchu zawodników w końcówce nie robimy (decyzja użytkownika).
-- 🎬 Akcje nocy (`reel`, od 28.12; sekcja tuż pod nagłówkiem): pięć najbardziej efektownych akcji nocy w animacji 3D, każda w swojej
-  hali (parkiet gospodarzy, telebim z wynikiem), w kolejności odliczania 5 → 1: przelot nad halą z planszą tytułową, akcja jak w
-  transmisji, powtórka w zwolnionym tempie z drugiego ujęcia; przycisk 🎥 (Auto / jak w TV / zza kosza), lista akcji pod animacją
-  (bez WebGL zostaje sama lista). Wybór (`src/topplays.py`): każdy celny rzut z gry dostaje punkty za efektowność (wsad, alley-oop,
-  kontra po przechwycie lub zbiórce, trójka z daleka, step-back, końcówka, rzut równo z syreną, and-one, zmiana szansy na wygraną),
-  najwyżej jedna akcja z meczu, różne rodzaje zagrań (najwyżej 2 alley-oopy i 3 wsady). Prawdziwe: kto trafił, podał, przechwycił
-  albo zebrał i kto stracił piłkę (miejsce i rodzaj straty z ESPN), rzut, czas, wynik, piątki. Umowne: tory, tempo, zwody, krycie.
-  Silnik: `src/sim3d/plan2.js` (akcje solo i kontry), `main.js` (rolka: wiele hal, powtórki, kamery). Wygląd zawodników z pamięci
-  `data/people.json` (wzrost, skóra, włosy, typ fryzury `hs`: s/c/a/l/b — liczone tutaj ze zdjęć ESPN, bo w chmurze zdjęcia są
-  niedostępne; nowi zawodnicy bez wpisu dostają krótkie włosy). Od 28.12 także `hp` (objętość fryzury nad czaszką, nadmiar szerokości,
-  długość opadających włosów pod oczami — w szerokościach twarzy) i `bd` (zarost w strefach: wąsy, broda, żuchwa, policzki, 0–1),
-  z sylwetki na zdjęciu (`people.hairprof`; same liczby, zdjęć nie zapisujemy). Twarz zostaje umowna. Buty: kolor umowny, stały dla zawodnika.
-- 🎬 Asysty na boisku (`sim`, wyłączone 28.12 — `ASIM_ON = False` w build.py; archiwum bez zmian): mecz najlepszego podającego nocy (min. 6 AST), animacja 2,5D (`sim.js`). Prawdziwe: podający,
-  strzelec, numery, miejsce i rodzaj akcji, czas, wynik, hala. Umowne i podpisane na stronie: tor ruchu, obrońcy, kibice, strona boiska.
-  Podłoga = ten sam parkiet hali gospodarzy co w ⏱️: gotowy obraz `src/floors/<drużyna>-<skrót>.webp` (build.floor_jpeg_uri;
-  gdy wzór lub nazwa hali się zmieni, powstaje nowy przez playwright) jako tekstura WebGL pod płótnem animacji; bez WebGL prosty parkiet.
-  Od 26.12 sekcja domyślnie pokazuje te same akcje w 3D (przełącznik „Widok: 3D / 2D”, `src/sim3d_embed.py`): skrypt `vendor/mb3d.js`
-  i parkiet bez kosza `src/floors3d/<drużyna>-<skrót>.webp` (gotowe dla 30 hal) ładują się dopiero po otwarciu sekcji. Bez WebGL,
-  przy błędzie albo zbyt długim ładowaniu strona sama wraca do 2,5D — automat nic tu nie robi poza commitem nowych plików z floors3d.
-- 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst.
+- 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst. Od 31.12 na parkiecie hali gospodarzy, tym samym co mapa
+  rzutów (build.map_court; mecz w innej hali: ogólny wzór w ich barwach). Kółko = zawodnik z numerem mniej więcej na swojej pozycji, strzałka =
+  podania zakończone koszem (najwyżej 7 najczęstszych). Łuki omijają pozostałych zawodników, a grot kończy się przed nazwiskiem.
+- Animacji 3D („Akcje nocy”, „Asysty na boisku”) już nie ma: usunięte 31.12 decyzją użytkownika, bo odbiegały od podstawowego założenia
+  strony. Nie przywracaj ich. Zostały w starych wydaniach w archiwum i w osobnej grze (`gra-src/README.md`).
 - 🎙️ Studio: gdy istnieje `data/studio/<iso>.json` (iso = `d["iso"]` nocy, np. `2026-12-22` dla wydania z 23.12), build.py pokazuje
   pod „Liderami nocy” rozmowę Tuckera i Marcusa (fikcyjne postacie, `notes/STUDIO.md`), a przy `"special": true` także baner w nagłówku.
   Tekst przygotowuje użytkownik z Claude i commituje wcześniej. Automat go nie pisze, nie zmienia i nie usuwa; bez pliku sekcji nie ma.
@@ -138,50 +125,3 @@ Pliki w `src/`:
 ## Dane
 - Archiwum `data/*.json`: tabele jako listy + `cols`; `ctx` = kursy, odpoczynek, sędziowie, frekwencja. Play-by-play:
   `espn.load_pbp(ścieżka)`, opis w `data/pbp/README.md`.
-
-## Animacja 3D (etapami; na głównej stronie od 26.12)
-`vendor/mb3d.js` to zbudowany skrypt animacji asyst w 3D (three.js; źródła w `src/sim3d/`, budowanie:
-`cd src/sim3d && npm install && npm run build`), `lab/sim3d.html` to strona testowa. Automat nie buduje ani nie zmienia
-`lab/`, `vendor/` ani `src/sim3d/` (gotowy `vendor/mb3d.js` jest w repo). Na stronie głównej widżet wstawia build.asim()
-przez `src/sim3d_embed.py` (wersja 2,5D zostaje obok jako „2D” i jako zapas).
-Etap 3 (26.12): zawodnicy to ciągłe siatki ze skórą na kościach (`src/sim3d/athlete.js`). Dane do wyglądu dopisuje
-`espn.night()` przez `src/people.py`: wzrost ze składów ESPN, kolor skóry i włosów — wyłącznie kolor uśredniony
-z oficjalnego zdjęcia ESPN (zdjęć nie zapisujemy ani nie pokazujemy), pamięć w `data/people.json`; ręczne poprawki
-w `src/people_override.json` (mają pierwszeństwo). Obrońcy w animacji (`dd` w akcjach) to rywale na parkiecie
-w tej chwili, odtworzeni ze zmian w play-by-play; kto kogo krył — umowne. Błąd sieci = domyślny wygląd, wydanie idzie dalej.
-Ważne (27.12): poranny przebieg w chmurze dostaje wzrost ze składów, ale NIE pobiera zdjęć z a.espncdn.com (wydanie z 27.12
-wyszło bez kolorów skóry). Dlatego `data/people.json` ma przeliczony wygląd wszystkich ~530 zawodników ze składów 30 drużyn
-(`python3 src/people.py --all`, ok. 15 s, z sesji z dostępem do a.espncdn.com; `--force` liczy od nowa). Nieudane pobranie
-zostawia w pamięci pole `err` z przyczyną. Jeśli w danych wydania `ppl` są wpisy bez `sk`, uzupełnij pamięć poleceniem
-`python3 src/people.py --all` i przebuduj dane (enrich) — zawodnik bez koloru skóry ma w animacji domyślny odcień.
-Kalibracja (27.12, kontrola na 15 zdjęciach): średnie odcienie przyciemnione (`mid` w `_near`), jasny pas na czubku głowy
-to opaska, nie siwe włosy.
-Ruchy (26.12 wieczór, wzór: NBA 2K14): nagrania motion capture z bazy CMU (mocap.cs.cmu.edu, bez ograniczeń użycia),
-przeniesione na szkielet przez `src/sim3d/mocap/clips.py` (wynik w `src/sim3d/clips.json`, odtwarzanie `src/sim3d/mocap.js`).
-Surowych plików BVH nie trzymamy w repo (kopia: github.com/una-dinosauria/cmu-mocap). Kamera domyślna jak w transmisji/2K
-(wysoko, naprzeciw ławek), sędziowie na parkiecie, zegar nad tablicą z czasem gry z ESPN. Kamera (`camTV`) jak w 2K: blisko
-akcji (od ~23 stóp), przed podaniem kadr na kozłującym, przy podaniu obaj zawodnicy, po złapaniu strzelec i lot piłki.
-Wsad (26.12 wieczór): rozbieg, wybicie, lot i lądowanie z nagrania CMU 124_06 (klip `layup`), ręce przy obręczy z pozy
-wsadu; plan (`plan.js`) daje lot ~0,8 s od wybicia ok. 5 stóp od obręczy, a `main.js` dobiera wysokość wyskoku tak,
-żeby piłka w dłoniach była nad obręczą (`DUNK_H0` = zmierzona wysokość piłki przy skali 1) — to umowne, jak tor ruchu.
-W `clips.py` UPRIGHT/HEADUP prostują zbyt niską postawę z nagrań (krok obronny, crossover) i podnoszą głowę przy kozłowaniu.
-Na piersi nazwa klubu nad numerem (zwykły krój, mapa NICK w `main.js`); twarze umowne (oczy, brwi w kolorze włosów, usta).
-Otwarcie akcji (28.12, uwaga użytkownika: „za długo stoją w miejscu”): nikt nie stoi od pierwszej klatki — podający
-sprawdza obrońcę (kozioł w bok z crossoverami albo zwód: krok do kosza i cofnięcie), strzelec przesuwa się wzdłuż łuku
-w stronę przeciwną do późniejszego wybiegnięcia, w kontrze biegnie od początku; obrońcy reagują od startu. Tempo każdej akcji
-inne, ale stałe przy każdym odtworzeniu (`rng(hsh(...))` w `plan.js`): wjazd 11–17 stóp/s, w ok. 45% akcji zatrzymanie
-w połowie wjazdu (hesitation), strzelec 11,5–16,5 stóp/s (pełna prędkość tylko kontra i alley-oop), ścięcia raz
-z przyspieszeniem, raz równo, wjazd z piłką po złapaniu 13–18 stóp/s. Wszystko umowne (ESPN nie zapisuje ruchu bez piłki).
-Pełne piątki (28.12): `espn.ast_sim` dopisuje do akcji `tm` (3 pozostałych kolegów podającego) i `op` (3 rywali poza obrońcami
-z `dd`) — [numer, nazwisko, id, pozycja G/F/C], z piątek odtworzonych ze zmian. `main.js` stawia ich na typowych miejscach
-(narożniki, skrzydła, szczyt, łokcie, pod koszem — wysocy bliżej kosza), z dala od toru podającego i strzelca; przy wjeździe
-odsuwają się od jego linii, wysoki po rzucie idzie pod kosz, rywale kryją zawodnika z tej samej pozycji (między nim a koszem,
-z pomocą w stronę piłki). Starsze dane bez `tm`/`op` = jak dawniej, 4 zawodników.
-Podanie: nagranie CMU 15_12 (oburącz sprzed klatki), wypuszczenie piłki w chwili podania z planu; tułów i ręce z nagrania,
-nogi tylko gdy podający stoi. Piłka w locie ma rotację wsteczną (~2,5 obrotu/s), w dłoniach się nie kręci.
-Ruch strzelca według opisu ESPN: „z obrotu” — po złapaniu tyłem do kosza, obrót, rzut; „z odchylenia” — w locie tułów
-odchylony od kosza i dryf do tyłu; step-back — kozioł w stronę kosza i odskok na miejsce rzutu z ESPN (szczegóły umowne).
-Kibice (`crowd.js`): każda postać to jedna geometria z numerem koloru i grupą ruchu w wierzchołkach, kolory osoby jako
-atrybuty instancji — jedno wywołanie rysowania na poziom szczegółów; po koszu wstają (udo obraca się wokół kolana),
-podnoszą ręce albo klaszczą. Zawodnicy: mięśnie w przekroju rąk i łydek, boczne paski koszulki i spodenek, chropowatość
-materiałów z wierzchołków (skóra, koszulka, spodenki, buty), miękkie cienie kontaktowe pod postaciami.

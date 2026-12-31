@@ -1,2 +1,3 @@
 __pycache__/
-src/sim3d/node_modules
+node_modules
+lab/
