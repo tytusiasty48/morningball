@@ -7,7 +7,7 @@ Sieć: `site.api.espn.com`, `www.googleapis.com` (klucz YouTube dokleja serwer p
 Pliki w `src/`:
 - `espn.py` — dane nocy (wyniki, box score, rzuty, play-by-play, sekcje specjalne), `youtube.py` — kandydaci na klipy,
   `build.py` — generator strony (wygląd, CSS i wszystkie sekcje), `example_night.json` — wzór części redakcyjnej.
-- Skrypty i zasoby strony (osadza je build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `l2m.js` (ostatnie 2 minuty), `def.js` (cicha obrona),
+- Skrypty i zasoby strony (osadza je build.py — nie usuwaj i nie zmieniaj): `shot.js` (mapy rzutów), `l2m.js` (ostatnie 2 minuty), `def.js` (cicha obrona), `koszulka.js` (rysunek koszulki),
   `logos.json`, logo na parkiety `*_court_logo.png`, kafelki drewna `tiles/`, czcionka `archivo-court.woff2` (SIL OFL 1.1,
   licencja `archivo-OFL.txt`).
 
@@ -106,7 +106,10 @@ Poza porannym wydaniem (nie czytaj, nie zmieniaj, nie usuwaj): `gra/` i `gra-src
 - ⏱️ Ostatnie 2 minuty (`l2m`): przy końcówce z różnicą ≤ 5 w ostatnich 2 min. Akcja po akcji z play-by-play, tablica trenera
   na parkiecie gospodarzy (własne wzory 30 hal w `build.ICONIC`, nazwa hali z ESPN zwykłym tekstem, na górnym pasie znak
   MorningBall zamiast logo ligi), odtwarzanie (`l2m.js`), link do końcówki na YouTube, „kto bierze ostatnie rzuty” z data/pbp.
-  Animacji ruchu zawodników w końcówce nie robimy (decyzja użytkownika).
+  Pełnej animacji ruchu całych drużyn w końcówce nie robimy (decyzja użytkownika); poruszają się tylko koszulki uczestników akcji, umownie i z podpisem.
+  Od 31.12 zamiast kółek koszulki z numerem i nazwiskiem (własny rysunek, `koszulka.js` + build.kits/jersey_defs, bez znaków firmowych):
+  w miejscach rzutów (+2/+3 albo ×), na liście i w odtwarzaniu, w którym kamera zbliża się do akcji. Koszulkę ma każdy uczestnik zapisany
+  przez ESPN: rzucający, asystujący, blokujący, zbierający, tracący, przechwytujący, faulujący (pole `pl`). Te same koszulki ma 🛡️.
 - 🕸️ Sieć asyst (`net`): najwyżej 2 mecze nocy, w których ktoś miał ≥ 10 asyst. Od 31.12 na parkiecie hali gospodarzy, tym samym co mapa
   rzutów (build.map_court; mecz w innej hali: ogólny wzór w ich barwach). Kółko = zawodnik z numerem mniej więcej na swojej pozycji, strzałka =
   podania zakończone koszem (najwyżej 7 najczęstszych). Łuki omijają pozostałych zawodników, a grot kończy się przed nazwiskiem.

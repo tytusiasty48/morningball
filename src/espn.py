@@ -1214,10 +1214,12 @@ def l2m_window(game):
     return lq, (a0, h0), win
 
 
-def l2m(game, types, arch=None):
+def l2m(game, types, arch=None, jersey=None):
     """⏱️ Ostatnie 2 minuty (22.12): końcówka wyrównanego meczu akcja po akcji, wyłącznie z play-by-play ESPN.
     Akcja = rzut (+ zbiórka po pudle), seria rzutów wolnych (+ kto faulował), strata, przerwa na żądanie, challenge.
-    Zwraca {q, start, rows: [[sek, drużyna, rodzaj, ikona, tekst, away, home, rzut|None, dopisek]], ...} albo None."""
+    Zwraca {q, start, rows: [[sek, drużyna, rodzaj, ikona, tekst, away, home, rzut|None, dopisek, dane animacji]], ...} albo None.
+    W danych animacji „pl” = kto brał udział: s rzucający, a asysta, b blok, r zbiórka, l stracił piłkę, t przejął ją, f faulował;
+    każdy jako [numer koszulki, nazwisko, 1 = gospodarze]. jersey: {id ESPN: numer}."""
     w = l2m_window(game)
     if not w:
         return None
@@ -1236,7 +1238,8 @@ def l2m(game, types, arch=None):
             icon = ("🎯" if r[5] == 3 else "🏀") if r[6] else ("✋" if len(r[4]) > 1 else "❌")
             e = [r[1], r[2], "fg", icon, txt, r[9], r[10],
                  [r[7], r[8], r[6], r[5]] if r[7] is not None else None, "", shooter, r[6],
-                 {"blk": 1 if (not r[6] and len(r[4]) > 1) else 0, "rim": 1 if _is_rim(r, t) else 0}]
+                 {"blk": 1 if (not r[6] and len(r[4]) > 1) else 0, "rim": 1 if _is_rim(r, t) else 0,
+                  "pl": dict([("s", shooter)] + ([("a" if r[6] else "b", r[4][1])] if len(r[4]) > 1 else []))}]
             ev.append(e)
         elif r[5]:  # rzuty wolne: cała seria jednego zawodnika
             who = r[4][0] if r[4] else None
@@ -1258,7 +1261,7 @@ def l2m(game, types, arch=None):
             fts = [x for x in ser if x[5]]
             k, n = sum(x[6] for x in fts), len(fts)
             last = fts[-1]
-            an = {"seq": [x[6] for x in fts], "fl": None}
+            an = {"seq": [x[6] for x in fts], "fl": None, "pl": {"s": who}}
             fg = next((e for e in reversed(ev) if e[2] == "fg" and e[0] == r[1] and e[9] == who and e[10]), None)
             if fg and n == 1 and "Technical" not in t:  # and-one
                 fg[11]["and1"] = fts[0][6]
@@ -1286,6 +1289,8 @@ def l2m(game, types, arch=None):
             if last and ((last[2] == "fg" and not last[10]) or (last[2] == "ft" and not last[10])) and not last[8]:
                 off = "Offensive" in t
                 who_ = nm(r[4][0]) if r[4] else ""
+                if r[4]:
+                    last[11]["pl"]["r"] = r[4][0]
                 last[8] = ("zbiórka w ataku: %s" % (who_ or r[2])) if off else ("zbiórka: %s" % (who_ or r[2]))
         elif "Turnover" in t or t in ("Traveling", "Offensive Charge"):
             kind = next((v for k_, v in _TO_PL if k_ in t), "")
@@ -1296,14 +1301,16 @@ def l2m(game, types, arch=None):
             if ev and ev[-1][2] == "foul" and ev[-1][0] == r[1] and ev[-1][10] == "off":
                 ev.pop()
             ev.append([r[1], r[2], "tov", "🔄", txt + ((" — " + kind) if kind else ""), r[9], r[10], None, "", None, 0,
-                       {"xy": [r[7], r[8]] if r[7] is not None else None, "fr": r[2], "stl": 1 if (r[4] and len(r[4]) > 1) else 0}])
+                       {"xy": [r[7], r[8]] if r[7] is not None else None, "fr": r[2], "stl": 1 if (r[4] and len(r[4]) > 1) else 0,
+                        "pl": dict(zip(("l", "t"), r[4]))}])
         elif "Foul" in t and "Technical" not in t:
             kind = "take" if ("Take" in t or "Away from Play" in t) else ("off" if "Offensive" in t else "")
             fl = nm(r[4][0]) if r[4] else ""
             txt = ("faul taktyczny: %s" % fl) if kind == "take" else ("faul w ataku: %s" % fl if kind == "off" else "faul: %s" % (fl or r[2]))
             other = game["home"] if r[2] == game["away"] else game["away"]  # z piłką: faulowany (w ataku: faulujący)
             ev.append([r[1], r[2], "foul", "🛑", txt, r[9], r[10], None, "", fl, kind,
-                       {"xy": [r[7], r[8]], "fr": r[2] if kind == "off" else other} if (r[7] is not None and kind != "take") else None])
+                       {"xy": [r[7], r[8]] if (r[7] is not None and kind != "take") else None, "fr": r[2] if kind == "off" else other,
+                        "pl": {"f": r[4][0]} if r[4] else {}}])
         elif "Timeout" in t and "TV" not in t and "Official" not in t:
             ev.append([r[1], r[2], "to", "⏸️", "", r[9], r[10], None, "", None, 0, None])
         elif "Challenge" in t or "Review" in t:
@@ -1320,6 +1327,11 @@ def l2m(game, types, arch=None):
             continue
         ded.append(e)
     ev = ded
+    who = lambda i: [str((jersey or {}).get(str(P[i][0]), "")), short_name(P[i][1]), 1 if P[i][2] == game["home"] else 0]
+    for e in ev:
+        for an in (e[11], (e[11] or {}).get("fl")):
+            if an and an.get("pl"):
+                an["pl"] = {k_: who(i_) if isinstance(i_, int) else i_ for k_, i_ in an["pl"].items() if i_ is not None and not (isinstance(i_, int) and i_ >= len(P))}
     fa, fh = game["final"]
     win_side = 1 if fh > fa else -1  # +1 = gospodarze
     marg = lambda a, h: (h - a) * win_side  # z perspektywy zwycięzcy
@@ -1504,7 +1516,7 @@ def night(date):
         g["arena"] = ((sm.get("gameInfo") or {}).get("venue") or {}).get("fullName", "")  # hala (parkiet na mapach rzutów)
         try:  # ⏱️ ostatnie 2 minuty (włączone 22.12): wyrównane końcówki akcja po akcji
             if L2M_ON:
-                lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])))
+                lm_ = l2m(gm, ty, l2m_archive(skip="%s-%s-%s" % (date[:4], date[4:6], date[6:8])), jerseys(sm))
                 if lm_:
                     lm_["arena"] = ((sm.get("gameInfo") or {}).get("venue") or {}).get("fullName", "")  # napis na parkiecie
                     g["l2m"] = lm_

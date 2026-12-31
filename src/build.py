@@ -76,6 +76,42 @@ def logo(t, cls="lg"):  # przezroczyste PNG ESPN (wersja na ciemne tło), osadzo
 
 # składanie drewna z kafelka: kafelek powtórzony na całą tablicę (1060 × 608 jednostek) + dwa odbicia świateł i winieta
 # (te same wzory co w textures._finish), wynik jako obraz wzoru SVG; bez JS zostaje sam powtarzany kafelek
+def kits(a, h):
+    """Barwy koszulek obu drużyn (goście, gospodarze): [koszulka, napisy, lamówki, obwódka]. Koszulka w głównej barwie klubu; gdy obie byłyby
+    podobne, bierzemy kolory rozróżnione na stronie (pairv). Lamówki w drugiej barwie klubu, obwódka jasna przy ciemnej koszulce."""
+    dist = lambda x, y: sum(abs(p - q) for p, q in zip(rgb(x), rgb(y)))
+    fill = (C[a][0], C[h][0]) if dist(C[a][0], C[h][0]) >= 170 else pairv(a, h)
+    out = []
+    for t, f in zip((a, h), fill):
+        ink = "#ffffff" if lum(f) < 0.6 else "#0b0d12"
+        out.append([f, ink, next((x for x in (C[t][1], C[t][0]) if dist(x, f) >= 150), ink), "#aab3c2" if lum(f) < 0.2 else "#0b0d12"])
+    return out
+
+
+def jersey_defs():
+    """Rysunek koszulki #mbj (własny, bez znaków firmowych): kolory z klas .mbj (--j koszulka, --i napisy, --k lamówki, --o obwódka) + koszulka.js."""
+    body = "M-31,-49L-16,-55C-13,-33 13,-33 16,-55L31,-49C29,-31 33,-18 43,-12L40,51C14,56 -14,56 -40,51L-43,-12C-33,-18 -29,-31 -31,-49Z"
+    neck, arms = "M-16,-55C-13,-33 13,-33 16,-55", "M-31,-49C-29,-31 -33,-18 -43,-12M31,-49C29,-31 33,-18 43,-12"
+    return ('<svg class="mbjd" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="mbj">'
+            '<path d="%s" fill="var(--o)" stroke="var(--o)" stroke-width="9" stroke-linejoin="round"/><path d="M-16,-55C-8,-50 8,-50 16,-55C13,-33 -13,-33 -16,-55Z" fill="var(--k)"/>'
+            '<path d="M-14,-51C-7,-46 7,-46 14,-51C11,-35 -11,-35 -14,-51Z" fill="#000" opacity=".45"/><path d="%s" fill="var(--j)"/>'
+            '<path d="M37,-8L34.500,52M-37,-8L-34.500,52" stroke="var(--k)" stroke-width="3" fill="none"/>'
+            '<path d="%s" stroke="var(--k)" stroke-width="7" fill="none"/><path d="%s" stroke="var(--i)" stroke-width="1.800" fill="none"/></g></defs></svg><script>%s</script>'
+            % (body, body, neck + arms, neck + arms, open(os.path.join(HERE, "koszulka.js"), encoding="utf-8").read()))
+
+
+def jersey(p, k, tag=""):
+    """Koszulka [numer, nazwisko, …] do rysunku na parkiecie: numer na koszulce, nazwisko pod nią, tag = dopisek przy ramieniu. k = barwy z kits()."""
+    return ('<g class="mbj" style="--j:%s;--i:%s;--k:%s;--o:%s"><g class="q"><use href="#mbj"/><text class="n" y="13" font-size="54">%s</text></g><text class="s">%s</text>%s</g>'
+            % (k[0], k[1], k[2], k[3], e(p[0]), e(p[1]), tag))
+
+
+def mini(p, k):
+    """Mała koszulka z numerem do tekstu (lista akcji)."""
+    return ('<svg class="mj mbj" viewBox="-48 -60 96 118" style="--j:%s;--i:%s;--k:%s;--o:#5b6577" role="img" aria-label="%s, numer %s"><use href="#mbj"/><text class="n" y="13" font-size="54">%s</text></svg>'
+            % (k[0], k[1], k[2], e(p[1]), e(p[0]), e(p[0])))
+
+
 TILE_JS = ("(function(){var S=1.4,W=Math.round(1060*S),H=Math.round(608*S);"
            "function go(p){var im=p.querySelector('image'),i=new Image(),tw=+p.getAttribute('width'),th=+p.getAttribute('height'),"
            "oy=+p.getAttribute('y');i.onload=function(){try{var c=document.createElement('canvas');c.width=W;c.height=H;"
@@ -570,7 +606,7 @@ def astnet(g):
 
 def l2m(g):
     """⏱️ Ostatnie 2 minuty (prototyp 22.12): końcówka wyrównanego meczu akcja po akcji (espn.l2m — tylko play-by-play ESPN)
-    + tablica trenera: prawdziwe miejsca rzutów z tych 2 minut, ponumerowane jak na liście. Dotknięcie akcji albo kółka
+    + tablica trenera: prawdziwe miejsca rzutów z tych 2 minut, w koszulkach z numerem. Dotknięcie akcji albo koszulki
     zaznacza oba i pokazuje czas i wynik; „▶ Odtwórz” przechodzi przez końcówkę po kolei."""
     L = g.get("l2m")
     if not L or not L.get("rows"):
@@ -578,7 +614,6 @@ def l2m(g):
     A, H = g["away"]["t"], g["home"]["t"]
     ca, ch = pairv(A, H)
     col = {A: ca, H: ch}
-    tx = lambda c: "#ffffff" if lum(c) < 0.55 else "#0b0d12"
     q = L["q"]
     per = "4. kwarty" if q == 4 else ("dogrywki" if q == 5 else "%d. dogrywki" % (q - 4))
     a0, h0 = L["start"]
@@ -597,25 +632,7 @@ def l2m(g):
     # tablica trenera na całym boisku (22.12): każda drużyna rzuca na swój kosz. Układ: 1/10 stopy, X wzdłuż (0–940),
     # Z w poprzek (0–500). Goście na lewy kosz, gospodarze na prawy (umownie). Rzut z mapy połówki (kosz u góry) obracamy
     # o 90° — w prawo dla prawego kosza, w lewo dla lewego — więc „lewa strona kosza” jednej drużyny to lustro drugiej.
-    dots, sk = [], {}
-    for k, r in enumerate(L["rows"]):
-        if r[7]:
-            gx, gy = (r[7][0] - 25) * 10.0, r[7][1] * 10.0 - 2
-            X, Z = (887.5 - gy, 250 + gx) if r[1] == H else (52.5 + gy, 250 - gx)
-            dots.append([k, max(14.0, min(926.0, X)), max(14.0, min(486.0, Z)), r[1], r[7][2], r[7][3]])
-            sk[k] = len(dots)
-    for _ in range(80):  # rozsuń nachodzące kółka (np. kilka dwutaktów spod kosza)
-        for i_ in range(len(dots)):
-            for j_ in range(i_ + 1, len(dots)):
-                p_, o_ = dots[i_], dots[j_]
-                dx, dy = o_[1] - p_[1], o_[2] - p_[2]
-                d = math.hypot(dx, dy) or 0.01
-                if d < 52:
-                    f = (52 - d) / 2
-                    ux, uy = (dx / d, dy / d) if d > 0.02 else (1.0, 0.0)
-                    p_[1] -= ux * f; p_[2] -= uy * f; o_[1] += ux * f; o_[2] += uy * f
-        for p_ in dots:
-            p_[1], p_[2] = max(14.0, min(926.0, p_[1])), max(14.0, min(486.0, p_[2]))
+    kt = kits(A, H)
     court = floor_svg(H, L.get("arena", ""))
     tex = ICONIC.get(H, {}).get("tex", "")
 
@@ -625,22 +642,33 @@ def l2m(g):
         return [round(max(14.0, min(926.0, X)), 1), round(max(14.0, min(486.0, Z)), 1)]
     rimx = lambda team: 887.5 if team == H else 52.5
     other = lambda team: A if team == H else H
-    dpos = {k: (x, y) for k, x, y, t_, m, v in dots}
+    dots = []
+    for k, r in enumerate(L["rows"]):
+        if r[7]:
+            x, z = bxy(r[7][0], r[7][1], r[1])
+            who = ((r[9] or {}).get("pl") or {}).get("s") or ["", "", 1 if r[1] == H else 0]
+            dots.append([x, z, max(78.0, 12.5 * len(who[1]) + 10), k, who, r[7][2], r[7][3]])
+    spread_box(dots, 106, (-56, -20, 996, 484))
     spec = []
     for k, r in enumerate(L["rows"]):
         kind, t_, an = r[2], r[1], (r[9] if len(r) > 9 else None) or {}
         s_ = {"t": kind}
-        if kind == "fg" and k in dpos:
-            s_.update(x=round(dpos[k][0], 1), z=round(dpos[k][1], 1), rx=rimx(t_), m=r[7][2], v=r[7][3], c=col.get(t_, "#c5ccd8"),
+        if an.get("pl"):
+            s_["pl"] = an["pl"]
+        if kind == "fg" and r[7]:
+            x, z = bxy(r[7][0], r[7][1], t_)
+            s_.update(x=x, z=z, rx=rimx(t_), m=r[7][2], v=r[7][3], c=col.get(t_, "#c5ccd8"),
                       blk=an.get("blk", 0), rim=an.get("rim", 0), a1=an.get("and1", 0))
         elif kind == "ft":
             s_.update(rx=rimx(t_), fx=750 if t_ == H else 190, seq=an.get("seq", []), c=col.get(t_, "#c5ccd8"))
+            if (an.get("fl") or {}).get("pl"):
+                s_["fp"] = an["fl"]["pl"].get("f")
             if (an.get("fl") or {}).get("xy"):
                 s_["fl"] = bxy(an["fl"]["xy"][0], an["fl"]["xy"][1], an["fl"]["fr"])
         elif kind == "tov":
             s_["c"] = col.get(other(t_) if an.get("stl") else t_, "#c5ccd8")
             if an.get("xy"):
-                s_.update(xy=bxy(an["xy"][0], an["xy"][1], an["fr"]), stl=an.get("stl", 0))
+                s_.update(xy=bxy(an["xy"][0], an["xy"][1], an["fr"]), stl=an.get("stl", 0), rx=rimx(t_))
         elif kind == "foul" and an.get("xy"):
             s_["xy"] = bxy(an["xy"][0], an["xy"][1], an["fr"])
         spec.append(s_)
@@ -649,12 +677,12 @@ def l2m(g):
             n_, rk, rn = spec[k + 1], L["rows"][k], L["rows"][k + 1]
             if n_["t"] == "fg" and "x" in n_ and n_["m"] and rn[1] != rk[1] and rk[0] - rn[0] <= 8:
                 s_["go"] = [n_["x"], n_["z"]]
+                s_["same"] = 1 if s_.get("pl", {}).get("t") == n_.get("pl", {}).get("s") else 0
                 n_["cont"] = 1
-    dsv = "".join('<g class="l2p%s" data-k="%d"><circle cx="%.1f" cy="%.1f" r="24" fill="%s" stroke="%s" stroke-width="%s"/>'
-                  '<text x="%.1f" y="%.1f" fill="%s">%d</text></g>'
-                  % (" m" if m else "", k, x, y, col.get(t_, "#8c97a8") if m else "#f4ead8", "#0b0d12" if m else col.get(t_, "#8c97a8"),
-                     "3" if m else "5", x, y + 1, tx(col.get(t_, "#8c97a8")) if m else "#0b0d12", sk[k])
-                  for k, x, y, t_, m, v in dots)
+    dsv = "".join('<g class="l2p%s" data-k="%d" transform="translate(%.1f,%.1f)">%s</g>'
+                  % (" m" if m else "", k, x, z, jersey(who, kt[who[2]], '<text class="r %s" x="34" y="-34">%s</text>' % (("g", "+%d" % v) if m else ("x", "×"))))
+                  for x, z, w_, k, who, m, v in dots)
+    ROLES = {"fg": ("b", "s", "a"), "ft": ("s",), "tov": ("t", "l"), "foul": ("f",)}  # kolejność koszulek na liście jak w zdaniu
     items, pa, ph = [], a0, h0
     for k, r in enumerate(L["rows"]):
         sec_, t_, kind, icon, txt, a_, h_, shot, extra = r[:9]
@@ -670,12 +698,16 @@ def l2m(g):
             sub.append("⭐ od tej akcji %s prowadzili do końca" % NAMES[wt])
         sa = '<b style="color:%s">%d</b>' % (col[A], a_) if a_ != pa else str(a_)
         sh_ = '<b style="color:%s">%d</b>' % (col[H], h_) if h_ != ph else str(h_)
-        badge = ('<i class="l2n%s" style="--c:%s;--t:%s">%d</i>' % (" m" if shot[2] else "", col.get(t_, "#8c97a8"), tx(col.get(t_, "#8c97a8")), sk[k])) if k in sk else ""
+        an = (r[9] if len(r) > 9 else None) or {}
+        pl = an.get("pl") or {}
+        crew = [pl[x] for x in ROLES.get(kind, ()) if pl.get(x)] + ([an["fl"]["pl"]["f"]] if ((an.get("fl") or {}).get("pl") or {}).get("f") else [])
+        badge = "".join(mini(p_, kt[p_[2]]) for p_ in crew)
+        small = (mini(pl["r"], kt[pl["r"][2]]) if pl.get("r") else "") + e(" · ".join(sub))
         items.append('<li class="l2r%s%s" data-k="%d" data-c="%s" data-s="%d:%d"><time>%s</time><i class="l2d" style="background:%s"></i>'
                      '<span class="l2i">%s</span><span class="l2t">%s%s%s</span><span class="l2s">%s:%s</span></li>'
                      % (" gd" if L.get("good") == k else "", " q" if kind in ("to", "rev") else "", k, espn_clk(sec_), a_, h_,
                         espn_clk(sec_), col.get(t_, "#3a4354") if t_ else "#3a4354", icon, badge, e(txt),
-                        ("<small>%s</small>" % e(" · ".join(sub))) if sub else "", sa, sh_))
+                        ("<small>%s</small>" % small) if sub else "", sa, sh_))
         pa, ph = a_, h_
     items.append('<li class="l2r l2e" data-k="-1" data-c="0:00" data-s="%d:%d"><time>0:00</time><i class="l2d"></i><span class="l2i">🏁</span>'
                  '<span class="l2t">Koniec%s · wygrywają <b>%s</b></span><span class="l2s">%d:%d</span></li>'
@@ -712,20 +744,20 @@ def l2m(g):
         if t0:
             yt = ('<a class="l2yt" href="%s&amp;t=%ds"><span>▶</span><b>Końcówka w skrócie meczu na YouTube</b><small>od %d:%02d filmu</small></a>'
                   % (e(full["url"]), t0, t0 // 60, t0 % 60))
-    return ('<div class="blk l2" data-a="%d:%d" data-an="<!--an-->"><!--yt--><p class="l2h">%s</p>'
+    return ('<div class="blk l2" data-a="%d:%d" data-an="<!--an-->" data-kit="<!--kit-->"><!--yt--><p class="l2h">%s</p>'
             '<div class="l2bar"><button type="button" class="l2go">▶ Odtwórz końcówkę</button><div class="l2sb"><time>2:00</time><span>%d:%d</span></div></div>'
-            '<div class="l2b<!--tx-->"><svg viewBox="-60 -64 1060 608" role="img" aria-label="Tablica trenera: miejsca rzutów z ostatnich 2 minut na całym boisku">%s%s</svg>'
-            '<!--lgi--></div>'
+            '<div class="l2v"><div class="l2b<!--tx-->"><svg viewBox="-60 -64 1060 608" role="img" aria-label="Tablica trenera: miejsca rzutów z ostatnich 2 minut na całym boisku">%s</svg>'
+            '<!--lgi--></div><svg class="l2tp" viewBox="-60 -64 1060 608">%s</svg></div>'
             '<div class="l2sd"><span style="color:%s">◀ kosz %s</span><span style="color:%s">kosz %s ▶</span></div>'
             '<div class="l2cap"></div><ol class="l2l">%s</ol>%s'
-            '<p class="wpn">Wszystko z play-by-play ESPN: kolejność, czas, wynik, zawodnicy i miejsca rzutów (wypełnione kółko = celny, '
-            'puste = pudło; numer jak na liście). Każda drużyna rzuca na swój kosz; który kosz był czyj, ESPN nie zapisuje, więc strony są umowne. '
+            '<p class="wpn">Wszystko z play-by-play ESPN: kolejność, czas, wynik, zawodnicy i miejsca rzutów (+2 i +3 = celny, × = pudło; '
+            'koszulki, które by się zasłaniały, są lekko rozsunięte). W odtwarzaniu umowne są ruch zawodników i piłki, miejsce podającego i zbierającego. Każda drużyna rzuca na swój kosz; który kosz był czyj, ESPN nie zapisuje, więc strony są umowne. '
             'Parkiet to nasz wzór w barwach gospodarzy. Wyrównana końcówka: w ostatnich 2 minutach różnica '
             'w którymś momencie najwyżej 5 pkt. '
-            'Dotknij akcji albo kółka.</p></div>'
+            'Dotknij akcji albo koszulki.</p></div>'
             % (a0, h0, " · ".join(facts), a0, h0, court, dsv, col[A], e(NAMES[A]), col[H], e(NAMES[H]), "".join(items), arch)).replace("<!--yt-->", yt, 1).replace("<!--tx-->", (" tx-" + tex) if tex else "", 1).replace("<!--lgi-->", "" if ICONIC.get(H, {}).get("logo_img") else '<i class="l2lg%s lgo L%s" aria-hidden="true"></i>' % (" big" if ICONIC.get(H, {}).get("logo") == "big" else "", e(H))
                 + "".join('<i class="l2lg sm lgo L%s" style="left:%.2f%%;top:%.2f%%;transform:translate(-50%%,-50%%) rotate(%ddeg)" aria-hidden="true"></i>'
-                          % (e(H), (mx + 60) / 10.6, (mz + 64) / 6.08, mr) for mx, mz, mr in ICONIC.get(H, {}).get("mini", ())), 1).replace("<!--an-->", e(json.dumps(spec, separators=(",", ":"))), 1)
+                          % (e(H), (mx + 60) / 10.6, (mz + 64) / 6.08, mr) for mx, mz, mr in ICONIC.get(H, {}).get("mini", ())), 1).replace("<!--an-->", e(json.dumps(spec, ensure_ascii=False, separators=(",", ":"))), 1).replace("<!--kit-->", e(json.dumps(kt)), 1)
 
 
 def spread(pts, gap):
@@ -742,6 +774,28 @@ def spread(pts, gap):
                     p[0] -= ux * f; p[1] -= uy * f; q[0] += ux * f; q[1] += uy * f
 
 
+def spread_box(pts, h, box, pull=0.02):
+    """Rozsuwa koszulki z podpisami [x, y, szerokość, …] (pudełka o wysokości h) i trzyma je blisko prawdziwych miejsc. box = [x0, y0, x1, y1] dla środków, x liczone od brzegu podpisu."""
+    home = [(p[0], p[1]) for p in pts]
+    for n in range(200):
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                p, q = pts[i], pts[j]
+                ox, oy = (p[2] + q[2]) / 2.0 - abs(q[0] - p[0]), h - abs(q[1] - p[1])
+                if ox > 0 and oy > 0:
+                    if ox < oy:
+                        f = ox / 2 * (1 if q[0] >= p[0] else -1)
+                        p[0] -= f; q[0] += f
+                    else:
+                        f = oy / 2 * (1 if q[1] >= p[1] else -1)
+                        p[1] -= f; q[1] += f
+        if n < 150:
+            for p, (x, y) in zip(pts, home):
+                p[0] += (x - p[0]) * pull; p[1] += (y - p[1]) * pull
+        for p in pts:
+            p[0], p[1] = max(box[0] + p[2] / 2.0, min(box[2] - p[2] / 2.0, p[0])), max(box[1], min(box[3], p[1]))
+
+
 def defense(g):
     """🛡️ Cicha obrona (22.12, nowy wygląd 31.12): zawodnik, którego obrony nie widać w punktach (espn.stopper), na parkiecie gospodarzy.
     Trzy widoki jednego boiska: jego bloki i przechwyty odgrywane po kolei (def.js), wszystkie rzuty rywali z nim na boisku i bez niego.
@@ -752,10 +806,10 @@ def defense(g):
     t = c["t"]
     opp = g["home"]["t"] if t == g["away"]["t"] else g["away"]["t"]
     tc, oc = pairv(t, opp)
-    ink = lambda col: "#ffffff" if lum(col) < 0.6 else "#0b0d12"
     N, O = NAMES.get(t, t), NAMES.get(opp, opp)
     acts = c["acts"]
     vb, court = map_court(g, "f" + t)
+    kt, ko = kits(g["away"]["t"], g["home"]["t"])[::1 if t == g["away"]["t"] else -1]
 
     def shots(on):
         pts = [[(x - 25) * 10.0, min(405.0, y * 10.0 - 2), m] for x, y, m, v, rim, o in c["sh"] if o == on]
@@ -764,10 +818,11 @@ def defense(g):
             q[1] = min(405.0, max(-34.0, q[1]))
         return "".join(('<g class="dm" style="--n:%d"><circle cx="%.1f" cy="%.1f" r="8.6"/></g>' if m else
                         '<path class="dx" style="--n:%d" d="M%.1f,%.1fm-6,-6l12,12m0,-12l-12,12"/>') % (k, x, y) for k, (x, y, m) in enumerate(pts))
-    mk = [[(a["xy"][0] - 25) * 10.0, min(395.0, a["xy"][1] * 10.0 - 2), k] for k, a in enumerate(acts) if a["xy"]]
-    spread(mk, 37)
-    at = {k: [round(min(265, max(-265, x)), 1), round(max(-30, y), 1)] for x, y, k in mk}
-    marks = "".join('<g class="dk" data-k="%d" transform="translate(%s,%s)"><circle r="17"/><text>%d</text></g>' % (k, p[0], p[1], k + 1) for k, p in at.items())
+    mk = [[(a["xy"][0] - 25) * 10.0, a["xy"][1] * 10.0 - 2, max(58.0, 9.5 * len(a["sn"]) + 8), k] for k, a in enumerate(acts) if a["xy"]]
+    at = {m[3]: [round(max(-265, min(265, m[0])), 1), round(max(-30, min(395, m[1])), 1)] for m in mk}  # prawdziwe miejsca (światło i odtwarzanie)
+    spread_box(mk, 92, (-286, -62, 286, 366))
+    marks = "".join('<g class="dk" data-k="%d" transform="translate(%.1f,%.1f)">%s</g>'
+                    % (k, x, y, jersey([acts[k]["wn"], acts[k]["sn"]], ko, '<text class="r" x="-31" y="-24">%d</text>' % (k + 1))) for x, y, w_, k in mk)
     rows, data, gain = [], [], 0
     for k, a in enumerate(acts):
         nx = a["nx"]
@@ -784,8 +839,8 @@ def defense(g):
                                                                  "po %d s" % nx["dt"] if nx["dt"] else "od razu", e(nx["txt"]))
         elif a["reb"]:
             out = "<span>piłkę zebrali %s</span>" % (e(N) if a["reb"] == "own" else e(O) + ", ale nie zdobyli punktów")
-        rows.append('<button type="button" class="dr" data-k="%d"><i>%d</i><span><b>%s</b> · %s<small>%s · %d:%d</small></span>%s</button>'
-                    % (k, k + 1, head, e(who), e(a["w"]), a["a"], a["h"], '<span class="do">%s</span>' % out if out else ""))
+        rows.append('<button type="button" class="dr" data-k="%d"><i>%s%s</i><span><b>%d. %s</b> · %s<small>%s · %d:%d</small></span>%s</button>'
+                    % (k, mini([c["num"], c["sn"]], kt), mini([a["wn"], a["sn"]], ko), k + 1, head, e(who), e(a["w"]), a["a"], a["h"], '<span class="do">%s</span>' % out if out else ""))
         data.append({"k": a["k"], "p": at.get(k), "w": a["wn"], "n": a["sn"], "how": a["how"], "nx": [nx["own"], nx["pts"], nx["dt"]] if nx else None})
     zon = [[0, 0, 0, 0] for _ in range(3)]  # pod koszem, półdystans, trójki: celne i oddane z nim, celne i oddane bez niego
     for x, y, m, v, rim, o in c["sh"]:
@@ -806,8 +861,8 @@ def defense(g):
     tiles = [(c["blk"], _pl(c["blk"], "blok", "bloki", "bloków")), (c["stl"], _pl(c["stl"], "przechwyt", "przechwyty", "przechwytów")),
              (c["dreb"], _pl(c["dreb"], "zbiórka", "zbiórki", "zbiórek") + " w obronie"),
              (gain, "pkt %s po tych akcjach" % N) if gain else (c["run"], _pl(c["run"], "pudło", "pudła", "pudeł") + " rywali z rzędu przy nim")]
-    return ('<div class="blk df v%s" style="--tc:%s;--ti:%s;--oc:%s;--oi:%s" data-j="%s">'
-            '<p class="dfh"><i>%s</i><span><b>%s</b><small>%s · %d min · %d pkt</small></span></p>'
+    return ('<div class="blk df v%s" style="--oc:%s" data-j="%s">'
+            '<p class="dfh">%s<span><b>%s</b><small>%s · %d min · %d pkt</small></span></p>'
             '<p class="dfl">Gdy był na boisku, %s zdobywali <b>%d pkt</b> na 100 posiadań. Gdy siedział, <b>%d</b>.</p>'
             '<div class="dfv">%s</div>'
             '<div class="dfc"><svg class="dct" viewBox="%s" role="img" aria-label="Obrona na boisku: %s">%s</svg><div class="dfd"></div><svg class="dtp" viewBox="%s">'
@@ -817,8 +872,8 @@ def defense(g):
             '<p class="wpn">Miejsca rzutów, bloków i strat, czas, wynik i punkty z następnej akcji: zapis ESPN (znaki, które by się zasłaniały, są lekko rozsunięte). '
             'Ruch piłki i zawodników w odtwarzaniu jest umowny. ESPN nie podaje, kto kogo krył, więc porównujemy rywali, gdy był na boisku i gdy siedział; '
             'posiadania są szacowane. Jeden mecz to mała próbka.</p></div>'
-            % (first, tc, ink(tc), oc, ink(oc), e(json.dumps({"n": c["num"], "s": c["sn"], "a": data}, ensure_ascii=False, separators=(",", ":"))),
-               e(c["num"]), e(c["name"]), e(N), c["min"], c["pts"], e(O), don, dof, tabs, vb, e(c["name"]), court, vb, shots(1), shots(0), marks,
+            % (first, oc, e(json.dumps({"n": c["num"], "s": c["sn"], "k": [kt, ko], "a": data}, ensure_ascii=False, separators=(",", ":"))),
+               mini([c["num"], c["name"]], kt), e(c["name"]), e(N), c["min"], c["pts"], e(O), don, dof, tabs, vb, e(c["name"]), court, vb, shots(1), shots(0), marks,
                '<div class="drs"><button type="button" class="dgo">▶ Odtwórz jego akcje</button>%s</div>' % "".join(rows) if at else "",
                zones, "".join("<div><b>%s</b><small>%s</small></div>" % (v, e(lb)) for v, lb in tiles)))
 
@@ -2140,7 +2195,7 @@ main,.wrap{{max-width:760px}}
 .pgc{{min-width:0}}.pn{{display:flex;gap:10px;align-items:center}}.pn .sm{{width:44px;height:44px}}.pn b{{display:block;font-weight:800;font-size:16px}}.pn span{{font-size:12px;color:var(--mut)}}
 .rl{{display:flex;align-items:center;gap:8px}}.rl i{{font:900 13px Figtree,sans-serif;font-style:normal;width:38px;height:38px;display:grid;place-items:center;background:#262d3b;color:#c5ccd8;clip-path:polygon(50% 0,100% 18%,100% 62%,50% 100%,0 62%,0 18%)}}.rl span{{font-size:12px;color:var(--mut)}}
 .cl b{{display:block;font-weight:800;font-size:17px;color:var(--pc)}}.cl span{{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}}[hidden]{{display:none!important}}.wpc{{position:relative}}.wpw{{position:relative}}.wpw svg{{display:block;width:100%;height:auto;border-radius:10px;background:#0f1420;touch-action:pan-y;cursor:crosshair}}.wpw .wl{{position:absolute;left:6px;width:20px;height:20px;pointer-events:none;opacity:.95}}.wpw .wl .xs{{width:20px;height:20px}}.wpw .wl.h{{top:6px}}.wpw .wl.a{{bottom:6px}}.wcur{{opacity:0}}.mkk{{fill:#fbbf24;stroke:#0b0d12;stroke-width:1.5}}.mkl{{fill:#fff;stroke:#0b0d12;stroke-width:1.5}}.mkn{{fill:#f87171;stroke:#0b0d12;stroke-width:1.5}}.wtip{{position:absolute;top:6px;left:0;opacity:0;transition:opacity .15s;background:rgba(11,13,18,.9);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}}.wpq{{position:relative;height:64px;margin-top:4px;font-size:11px;color:var(--mut)}}.wpq span{{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.3;white-space:nowrap}}.wpq em{{display:block;font-style:normal;font-size:13px;color:#8b93a3;font-variant-numeric:tabular-nums}}.wpq em b{{font-weight:800;color:#c5ccd8}}.qbs{{position:relative;display:block;height:28px;margin-top:3px}}.qbs::before{{content:"";position:absolute;left:50%;top:50%;width:16px;height:1px;margin-left:-8px;background:#3a4354}}.qbs s{{position:absolute;left:50%;width:10px;margin-left:-5px}}.qbs s.u{{bottom:50%}}.qbs s.d{{top:50%}}.qbs u{{position:absolute;left:calc(50% + 10px);top:50%;transform:translateY(-50%);text-decoration:none;font-size:10px;font-weight:800;font-style:normal}}.wps{{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--mut)}}.wps b{{color:#eef1f6;font-weight:800}}.wst{{stroke:#fff;stroke-opacity:.75;stroke-width:1;stroke-dasharray:2 2}}.wdt{{fill:#fff;stroke:#0b0d12;stroke-width:1.2}}.wpin{{cursor:pointer}}.wyt{{display:block;margin-top:4px;font-size:13px;font-weight:700;color:#9ecbff}}.wyt span{{font-weight:500;color:var(--mut)}}.wpk{{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}}.wpk li{{position:relative;padding-left:30px;min-height:22px;font-size:13.5px;line-height:1.45;color:#c5ccd8}}.wpk li b{{color:#fff}}.wb{{position:absolute;left:0;top:0;width:21px;height:21px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1}}.wsw{{position:absolute;left:3px;top:4px;width:14px;height:14px;opacity:.85}}.wem{{font-size:15px;text-anchor:middle;dominant-baseline:central}}.wrl{{font:800 10px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:3px;paint-order:stroke}}.wpn{{font-size:11px;line-height:1.4;color:var(--mut);margin:10px 0 4px}}.quiz{{max-width:720px;margin:10px auto 0;padding:0 16px}}.qz{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}}.qk{{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);font-weight:700}}.qz h3{{margin:2px 0 10px;font-size:20px;line-height:1.2}}.qg{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center}}.qg svg{{display:block;width:100%;height:auto;border-radius:10px}}.qo{{display:grid;gap:7px}}.qo button{{font:700 14px/1.25 Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;cursor:pointer}}.qo button.ok{{background:#14532d;border-color:#22c55e}}.qo button.no{{background:#4c1d1d;border-color:#ef4444}}.qo button:disabled{{cursor:default}}.qo button:disabled:not(.ok):not(.no){{opacity:.55}}.qo .qhint{{font:600 13px Figtree,sans-serif;background:none;border:0;color:#9aa4b5;padding:2px 2px}}.qht{{font-size:13px;line-height:1.35;color:#ffd84d;padding:0 2px}}.qleg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--mut)}}.qleg span{{display:inline-flex;align-items:center;gap:5px}}.qm{{width:10px;height:10px;border-radius:50%;background:#ffb547;display:inline-block}}.qx{{font-style:normal;font-weight:800;color:#8c97a8}}.qr{{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}}.qv{{margin:0 0 10px;font-weight:800;font-size:16px}}.qwho{{display:flex;gap:10px;align-items:center}}.qwho .xs{{width:34px;height:34px;flex:none}}.qwho b{{font-size:16px}}.qwho span{{color:var(--mut);font-size:13px}}.qwho small{{display:block;color:#c5ccd8;font-size:13px;margin-top:2px}}.qgo{{display:inline-block;margin-top:10px;font-weight:700;font-size:14px;color:#9ecbff}}.qs{{margin:8px 0 0;font-size:13px;color:#ffd84d}}.qs:empty{{display:none}}.ans{{display:flex;gap:6px;margin-bottom:8px}}.ans button{{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:700 13px Figtree,sans-serif;color:#c5ccd8;background:#1d2330;border:1px solid var(--line);padding:7px 6px;cursor:pointer;white-space:nowrap}}.ans button .xs{{width:20px;height:20px}}.ans button.on{{color:#fff;border-color:#fff;background:#283043}}.anw svg{{display:block;width:100%;height:auto;background:#0f1420;cursor:pointer}}.ane{{color:#0b0d12;opacity:.86;transition:opacity .15s}}.anh{{stroke:#fff;stroke-opacity:.62;fill:none;stroke-linecap:round;stroke-linejoin:round}}.anj{{font:900 18px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.anw.f .ane{{opacity:.06}}.anw.f .ane.out{{color:#b45309;opacity:1}}.anw.f .ane.in{{color:#1d4ed8;opacity:1}}.anl{{font:800 19px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:5px;paint-order:stroke;pointer-events:none}}.ann{{transition:opacity .15s}}.ann circle{{stroke:#fff;stroke-width:3.4}}.anw.f .ann{{opacity:.3}}.anw.f .ann.on,.anw.f .ann.nb{{opacity:1}}.ann.on circle{{stroke:#fbbf24;stroke-width:5}}.ant{{font:800 19.5px Figtree,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;stroke:#0b0d12;stroke-width:5.6px;paint-order:stroke}}.anx{{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c5ccd8;min-height:38px}}
-.dfh{{display:flex;align-items:center;gap:10px;margin:0 0 8px}}.dfh i{{flex:none;min-width:40px;height:40px;padding:0 6px;display:grid;place-items:center;background:var(--tc);color:var(--ti);font:900 20px Figtree,sans-serif}}.dfh b{{display:block;font-size:18px;line-height:1.15;color:#fff}}.dfh small{{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}}
+.dfh{{display:flex;align-items:center;gap:10px;margin:0 0 8px}}.dfh .mj{{flex:none;width:42px;height:52px;margin:0}}.dfh b{{display:block;font-size:18px;line-height:1.15;color:#fff}}.dfh small{{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}}
 .dfl{{margin:0 0 10px;font-size:15px;line-height:1.4;color:#c5ccd8}}.dfl b{{color:#fff}}
 .dfv{{display:flex;gap:6px;margin-bottom:8px}}.dfv button{{flex:1;background:#1d2330;border:1px solid var(--line);color:#c5ccd8;padding:7px 4px 8px;cursor:pointer;font-family:Figtree,sans-serif;text-align:center}}.dfv b{{display:block;font-size:24px;line-height:1.1;font-weight:900;color:#eef1f6;font-variant-numeric:tabular-nums}}.dfv small{{font-size:11.5px;font-weight:600}}.dfv .on{{background:#eef1f6;border-color:#eef1f6;color:#3b4354}}.dfv .on b{{color:#0b0d12}}
 .dfc{{position:relative;overflow:hidden;background:#04060b}}.dfc svg{{display:block;width:100%;height:auto}}.dct{{transform-origin:0 0;will-change:transform}}.dtp{{position:absolute;left:0;top:0}}.dfd{{display:none;position:absolute;left:0;top:0;width:350px;height:350px;will-change:transform;pointer-events:none;background:radial-gradient(circle,rgba(4,6,11,0) 0,rgba(4,6,11,.06) 13px,rgba(4,6,11,.8) 25px)}}.df.play .dfd{{display:block}}.df.play .dct .dim{{display:none}}.df .dks,.df .d1,.df .d0,.df .drs,.df .dzs,.df .dfk{{display:none}}
@@ -2148,14 +2203,17 @@ main,.wrap{{max-width:760px}}
 .dfk{{position:absolute;left:0;right:0;bottom:0;justify-content:center;gap:16px;padding:5px;background:rgba(5,7,12,.72);font-size:12.5px;color:#dfe4ec}}.dfk span{{display:flex;align-items:center;gap:6px}}.dfk .m{{width:13px;height:13px;border-radius:50%!important;background:var(--oc);border:2px solid #fff}}.dfk .x{{font:900 18px/1 Figtree,sans-serif;color:#fff}}
 .dm circle{{fill:var(--oc);stroke:#fff;stroke-width:2.6}}.dx{{fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;opacity:.92}}
 .df.run .dm,.df.run .dx{{animation:dfin .3s backwards;animation-delay:calc(var(--n)*22ms)}}@keyframes dfin{{from{{opacity:0}}}}@media(prefers-reduced-motion:reduce){{.df.run .dm,.df.run .dx{{animation:none}}}}
-.dk{{cursor:pointer}}.dk circle{{fill:var(--tc);stroke:#fbbf24;stroke-width:4}}.dk text{{font:900 20px Figtree,sans-serif;fill:var(--ti);text-anchor:middle;dominant-baseline:central;pointer-events:none}}.df.play .dk{{display:none}}
-.dfx{{pointer-events:none}}.dfx text{{font-family:Figtree,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0b0d12;stroke-linejoin:round}}
+.dk{{cursor:pointer}}.dks .q{{transform:scale(.52)}}.dks .s{{font-size:17px;stroke-width:5px;transform:translateY(41px)}}.dks .r{{font-size:24px;fill:#fbbf24;stroke-width:6px}}.df.play .dk{{display:none}}
+.dfx{{pointer-events:none}}.dfx>text{{font-family:Figtree,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0b0d12;stroke-linejoin:round}}
 .dgo{{display:block;width:100%;margin:8px 0 6px;font:800 14.5px Figtree,sans-serif;color:#0b0d12;background:#fbbf24;border:0;padding:11px 12px;cursor:pointer}}
-.dr{{display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 6px 10px;color:#c5ccd8;font:500 14px/1.35 Figtree,sans-serif;cursor:pointer}}.dr>i{{grid-row:1/3;width:28px;height:28px;border-radius:50%!important;display:grid;place-items:center;font:900 14px Figtree,sans-serif;background:#1d2330;color:#eef1f6}}.dr b{{color:#fff}}.dr small{{display:block;color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}}
-.do{{grid-column:2;display:flex;gap:8px;align-items:baseline;font-size:13.5px}}.do em{{flex:none;font-style:normal;font-weight:900;padding:0 6px;font-variant-numeric:tabular-nums}}.do .g{{background:#1f7a4a;color:#fff}}.do .r{{background:#5a2433;color:#ffd3da}}.dr.on{{background:#1a2030}}.dr.on>i{{background:#fbbf24;color:#0b0d12}}
+.dr{{display:grid;grid-template-columns:55px minmax(0,1fr);gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 6px 10px;color:#c5ccd8;font:500 14px/1.35 Figtree,sans-serif;cursor:pointer}}.dr>i{{font-style:normal;grid-row:1/3;display:flex;gap:3px;padding-top:2px}}.dr>i .mj{{width:26px;height:32px;margin:0}}.dr b{{color:#fff}}.dr small{{display:block;color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}}
+.do{{grid-column:2;display:flex;gap:8px;align-items:baseline;font-size:13.5px}}.do em{{flex:none;font-style:normal;font-weight:900;padding:0 6px;font-variant-numeric:tabular-nums}}.do .g{{background:#1f7a4a;color:#fff}}.do .r{{background:#5a2433;color:#ffd3da}}.dr.on{{background:#1a2030}}
 .dzs{{gap:12px;margin-top:12px}}.dzs h5{{margin:0 0 4px;font-size:13.5px;color:#fff}}.db{{display:grid;grid-template-columns:64px 1fr 40px 40px;align-items:center;gap:8px;font-size:12.5px;color:var(--mut);line-height:1.7}}.db u{{height:9px;background:#1d2330;text-decoration:none}}.db u i{{display:block;height:100%;background:#7b8496}}.db.on u i{{background:#fbbf24}}.db b{{color:#c5ccd8;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}}.db.on span,.db.on b{{color:#fff}}.db small{{font-variant-numeric:tabular-nums}}
 .dfs{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}}.dfs div{{background:#151b27;padding:8px 5px;text-align:center}}.dfs b{{display:block;font-size:20px;color:#fff;font-variant-numeric:tabular-nums}}.dfs small{{display:block;font-size:11px;line-height:1.25;color:#8b93a3}}
-.l2yt{{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:9px 11px;background:#1d2330;border:1px solid var(--line);color:#eef1f6;text-decoration:none}}.l2yt span{{color:#ff4e45;font-size:15px}}.l2yt b{{flex:1;font-size:14px;line-height:1.3}}.l2yt small{{color:#8b93a3;font-size:12px;white-space:nowrap}}.l2h{{font-size:13px;line-height:1.5;color:#c5ccd8;margin:0 0 8px}}.l2h b{{color:#fff}}.l2b{{position:relative}}.l2b svg{{display:block;width:100%;height:auto;cursor:pointer}}.l2lg{{position:absolute;left:50%;top:51.64%;width:10.5%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}}.l2lg.big{{width:18%}}.l2lg.sm{{width:6%}}.l2bar{{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px}}.l2sd{{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;font-weight:800}}.l2p text{{font:900 27px Figtree,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}}.l2p{{transition:opacity .25s}}.l2p.hid{{opacity:0!important}}.l2pop{{font:900 40px Figtree,sans-serif;stroke:#0b0d12;stroke-width:6px;paint-order:stroke;pointer-events:none}}.l2ban{{font:900 46px Figtree,sans-serif;fill:#fff;stroke:#0b0d12;stroke-width:8px;paint-order:stroke;pointer-events:none}}.l2fx{{pointer-events:none}}.l2.f .l2p{{opacity:.2}}.l2.f .l2p.on{{opacity:1}}.l2p.on circle{{stroke:#fff;stroke-width:6}}.l2sb{{display:flex;gap:8px;align-items:center;background:rgba(11,13,18,.85);border:1px solid var(--line);padding:3px 9px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#fff;pointer-events:none}}.l2sb time{{color:#ffd84d}}.l2go{{font:700 12px Figtree,sans-serif;color:#eef1f6;background:rgba(29,35,48,.92);border:1px solid var(--line);padding:5px 9px;cursor:pointer}}.l2cap{{min-height:40px;margin-top:6px;padding:7px 9px;background:#151b27;font-size:13.5px;line-height:1.4;color:#eef1f6}}.l2cap:empty{{display:none}}.l2cap small{{display:block;font-size:12px;color:#8b93a3}}.l2cap .l2n{{vertical-align:0}}.l2l{{list-style:none;margin:10px 0 0;padding:0}}.l2r{{display:grid;grid-template-columns:46px 4px 22px minmax(0,1fr) auto;gap:0 7px;align-items:start;padding:6px 4px;border-bottom:1px solid #1f2633;font-size:13.5px;line-height:1.4;color:#c5ccd8;cursor:pointer}}.l2r time{{font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}}.l2d{{align-self:stretch;width:4px;font-style:normal}}.l2i{{text-align:center}}.l2t small{{display:block;font-size:12px;color:#8b93a3}}.l2s{{font-weight:700;font-variant-numeric:tabular-nums;color:#8b93a3;white-space:nowrap}}.l2s b{{font-weight:900}}.l2r.q{{font-size:12.5px;color:#8b93a3;padding:4px}}.l2r.gd{{background:rgba(255,216,77,.07)}}.l2r.gd small{{color:#ffd84d}}.l2r.on{{background:#243047}}.l2r.l2e{{cursor:default;color:#fff;border-bottom:0}}.l2r.l2e .l2s{{color:#fff;font-weight:900}}.l2n{{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-right:5px;font:900 11px Figtree,sans-serif;font-style:normal;color:var(--c);border:2px solid var(--c);vertical-align:1px;border-radius:50%!important;box-sizing:border-box}}.l2n.m{{background:var(--c);color:var(--t)}}.l2a{{margin-top:12px;padding:10px;background:#151b27;font-size:13px;line-height:1.45;color:#c5ccd8}}.l2a h5{{margin:0 0 6px;font-size:13px;color:#fff}}.l2a div{{margin:3px 0}}.l2a span{{color:#8b93a3}}.l2a p{{margin:6px 0 0;font-size:11px;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
+.l2yt{{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:9px 11px;background:#1d2330;border:1px solid var(--line);color:#eef1f6;text-decoration:none}}.l2yt span{{color:#ff4e45;font-size:15px}}.l2yt b{{flex:1;font-size:14px;line-height:1.3}}.l2yt small{{color:#8b93a3;font-size:12px;white-space:nowrap}}.l2h{{font-size:13px;line-height:1.5;color:#c5ccd8;margin:0 0 8px}}.l2h b{{color:#fff}}.mbj text{{font-family:MBCourt,Figtree,sans-serif;font-weight:900;text-anchor:middle;dominant-baseline:central;fill:var(--i);stroke:none}}.mbj .b{{font-weight:800;font-stretch:62%}}.mbj .q{{transform:scale(.62)}}.mbj .s{{font:800 23px Figtree,sans-serif;fill:#fff;stroke:#0b0d12;stroke-width:6px;paint-order:stroke;stroke-linejoin:round}}.mbj .r{{font:900 32px Figtree,sans-serif;stroke:#0b0d12;stroke-width:7px;paint-order:stroke;stroke-linejoin:round}}.mbj .r.g{{fill:#7ef0a8}}.mbj .r.x{{font-size:44px;fill:#ff9a9a}}
+.mj{{display:inline-block;width:21px;height:26px;margin:-4px 5px 2px 0;vertical-align:middle}}small .mj{{width:16px;height:20px;margin-bottom:1px}}
+.l2v{{position:relative;overflow:hidden;background:#04060b}}.l2v .l2b{{transform-origin:0 0;will-change:transform}}.l2tp{{position:absolute;left:0;top:0;width:100%;height:auto;display:block}}.l2p{{cursor:pointer}}.l2p .s{{transform:translateY(49px)}}.l2fx .mbj{{transition:opacity .22s}}
+.l2b{{position:relative}}.l2b svg{{display:block;width:100%;height:auto;cursor:pointer}}.l2lg{{position:absolute;left:50%;top:51.64%;width:10.5%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}}.l2lg.big{{width:18%}}.l2lg.sm{{width:6%}}.l2bar{{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px}}.l2sd{{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;font-weight:800}}.l2p{{transition:opacity .25s}}.l2.scn .l2p{{opacity:0!important;pointer-events:none}}.l2pop{{font:900 40px Figtree,sans-serif;stroke:#0b0d12;stroke-width:6px;paint-order:stroke;pointer-events:none}}.l2ban{{font:900 46px Figtree,sans-serif;fill:#fff;stroke:#0b0d12;stroke-width:8px;paint-order:stroke;pointer-events:none}}.l2fx{{pointer-events:none}}.l2.f .l2p{{opacity:.2}}.l2.f .l2p.on{{opacity:1}}.l2p.on .mbj{{--o:#fff!important}}.l2sb{{display:flex;gap:8px;align-items:center;background:rgba(11,13,18,.85);border:1px solid var(--line);padding:3px 9px;font:800 13px Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#fff;pointer-events:none}}.l2sb time{{color:#ffd84d}}.l2go{{font:700 12px Figtree,sans-serif;color:#eef1f6;background:rgba(29,35,48,.92);border:1px solid var(--line);padding:5px 9px;cursor:pointer}}.l2cap{{min-height:40px;margin-top:6px;padding:7px 9px;background:#151b27;font-size:13.5px;line-height:1.4;color:#eef1f6}}.l2cap:empty{{display:none}}.l2cap small{{display:block;font-size:12px;color:#8b93a3}}.l2l{{list-style:none;margin:10px 0 0;padding:0}}.l2r{{display:grid;grid-template-columns:46px 4px 22px minmax(0,1fr) auto;gap:0 7px;align-items:start;padding:6px 4px;border-bottom:1px solid #1f2633;font-size:13.5px;line-height:1.4;color:#c5ccd8;cursor:pointer}}.l2r time{{font-weight:800;color:#8b93a3;font-variant-numeric:tabular-nums;font-size:12.5px;padding-top:1px}}.l2d{{align-self:stretch;width:4px;font-style:normal}}.l2i{{text-align:center}}.l2t small{{display:block;font-size:12px;color:#8b93a3}}.l2s{{font-weight:700;font-variant-numeric:tabular-nums;color:#8b93a3;white-space:nowrap}}.l2s b{{font-weight:900}}.l2r.q{{font-size:12.5px;color:#8b93a3;padding:4px}}.l2r.gd{{background:rgba(255,216,77,.07)}}.l2r.gd small{{color:#ffd84d}}.l2r.on{{background:#243047}}.l2r.l2e{{cursor:default;color:#fff;border-bottom:0}}.l2r.l2e .l2s{{color:#fff;font-weight:900}}.l2a{{margin-top:12px;padding:10px;background:#151b27;font-size:13px;line-height:1.45;color:#c5ccd8}}.l2a h5{{margin:0 0 6px;font-size:13px;color:#fff}}.l2a div{{margin:3px 0}}.l2a span{{color:#8b93a3}}.l2a p{{margin:6px 0 0;font-size:11px;color:var(--mut)}}.tomap{{display:block;width:100%;margin:14px 0 2px;font:700 14px Figtree,sans-serif;color:#eef1f6;background:#1d2330;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}}
 .mds{{display:flex;gap:12px;flex-wrap:wrap}}.md{{display:flex;align-items:center;gap:7px;max-width:150px}}.md span{{font-size:11px;line-height:1.2;color:#c5ccd8}}
 .md i{{flex:none;width:32px;height:32px;display:grid;place-items:center;font:900 12px Figtree,sans-serif;font-style:normal;color:#0b0d12;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}}
 .md i.gold{{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c230 55%,#c9970e)}}.md i.silver{{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e3 55%,#9aa6b5)}}.md i.bronze{{background:radial-gradient(circle at 35% 30%,#ffd2b0,#e08a4f 55%,#b0602a)}}
@@ -2243,7 +2301,7 @@ z.querySelector(".qv").textContent=ok?"✅ Brawo, dobrze!":"❌ Nie tym razem �
 z.querySelector(".qs").textContent=n>=2?"🔥 Seria: "+n+" dni z rzędu":"";r.hidden=false;hb.hidden=true;ht.hidden=false}}
 bs.forEach(function(b){{b.addEventListener("click",function(){{done(+b.getAttribute("data-i"),true)}})}});hb.addEventListener("click",function(){{ht.hidden=false;hb.hidden=true}});
 var s=ld();if(s.ans&&s.ans[K]!==undefined)done(s.ans[K],false)}})();</script>
-<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (('<script>' + open(os.path.join(HERE, 'def.js'), encoding='utf-8').read() + '</script>') if any(g.get("df") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
+<script>''' + open(os.path.join(HERE, 'shot.js'), encoding='utf-8').read() + '''</script>''' + (jersey_defs() if any(g.get("df") or g.get("l2m") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'def.js'), encoding='utf-8').read() + '</script>') if any(g.get("df") for g in d["games"]) else '') + (('<script>' + open(os.path.join(HERE, 'l2m.js'), encoding='utf-8').read() + '</script>') if any(g.get("l2m") for g in d["games"]) else '') + '''
 </body></html>'''
 
 
