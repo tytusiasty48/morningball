@@ -1196,7 +1196,7 @@ export function init(box, D0, opts) {
     // strzelcy, obrońcy i tory biegu od razu, a nie dopiero w pierwszej klatce akcji
     for (const pl of PL) { yield; const p = pl.p; setNum(p.j || "", p.n, p.id); yield; setDef(p.dd); yield; setRole(p, pl); simSec(pl); yield; xPos(pl, pl.t0 != null ? pl.t0 : -0.25); }
     const pin = (nm, v) => { // gra: miejsce na scenie, przy którym nakładka rysuje znak
-      if (nm === "ball") return v.copy(ball.position); if (nm === "rim") return pl0 ? v.set(fx(pl0, P.RX), 10, fz(pl0, P.RZ)) : v; const f = nm[0] === "P" ? F.pa : F.sc; return (nm[1] === "h" ? f.head : f.spine).getWorldPosition(v); };
+      if (nm === "ball") return v.copy(ball.position); if (nm === "rim") return pl0 ? v.set(fx(pl0, P.RX), 10, fz(pl0, P.RZ)) : v; const f = nm[0] === "P" ? F.pa : F.sc; if (nm[1] === "f") return v.copy(f.root.position).setY(0.05); return (nm[1] === "h" ? f.head : f.spine).getWorldPosition(v); }; // h głowa, f stopy
     /* gra, ekran startowy: strzelec w locie do obręczy, kamera powoli okrąża go od strony boiska (u: 0–1) */
     function menuCam(pl, u) {
       const d = pl.left ? -1 : 1, q = pin("S", new Vector3()), a = P.lerp(-0.30, 0.42, P.sm(u)), R = 14.5, look = new Vector3(fx(pl, P.RX), 8.4, fz(pl, P.RZ)).lerp(q, 0.5); look.y -= 2.5;
@@ -1214,7 +1214,7 @@ export function init(box, D0, opts) {
         at(pl, t, q) { const p = gsm(pl.PA, t), v = P.nrm(P.sub(pl.PA.at(pl.tP - 0.2), pl.PA.at(pl.X.tO + 0.2))), n = P.prp(v); return {C: [p.x + v.x * q[0] + n.x * q[1], q[2], p.z + v.z * q[0] + n.z * q[1]], L: [p.x + v.x * 0.9, 3.7, p.z + v.z * 0.9], f: p, ball: 0.34}; }},
       drb: {who: "P", dyn: 1, span: (pl) => [pl.tH + 0.05, pl.dr.M[1].te + 0.3], list: [[11.8, 3.0, 7.3]], fov: 55, // zwody: zza pleców prowadzącego, od strony, z której stoi rywal, więc widać obu; kamera idzie za nim w bok tylko częściowo, więc zwód widać
         at(pl, t, q) { const dr = pl.dr, p = dr.cam.at(t), v = dr.cv.at(t), n = P.prp(v), [m1, m2] = dr.M, l = -P.lerp(m1.s, m2.s, P.sm((t - m1.te - 0.12) / (m2.te - m1.te - 0.30))) * q[1] * (1 - 1.8 * P.sm((t - m2.te - 0.02) / 0.42)) * (m1.s === m2.s ? 1 - 1.7 * P.sm((t - m1.te - 0.04) / 0.32) * (1 - P.sm((t - m1.te - 0.52) / 0.30)) : 1); return {C: [p.x - v.x * q[0] + n.x * l, q[2], p.z - v.z * q[0] + n.z * l], L: [p.x + v.x * 5.0 - n.x * l * 0.22, 3.5, p.z + v.z * 5.0 - n.z * l * 0.22], f: p}; }},
-      chase: {who: "P", span: (pl) => [P.lerp(pl.X.tO, pl.tP, 0.5), pl.tP], list: [[13.5, 3.2, 7.4], [13.5, 0, 7.8], [13.5, -3.2, 7.4], [15.5, 4.6, 8.2], [15.5, -4.6, 8.2], [14.5, 1.6, 9.6], [14.5, -1.6, 9.6]], fov: 60,
+      chase: {who: "P", span: (pl) => [P.lerp(pl.X.tO, pl.tP, 0.5), pl.tP], list: [[13.5, 3.2, 7.4], [13.5, 0, 7.8], [13.5, -3.2, 7.4], [15.5, 4.6, 8.2], [15.5, -4.6, 8.2], [14.5, 1.6, 9.6], [14.5, -1.6, 9.6]], fov: 66, // szeroko, żeby w kadrze była cała obręcz, do której idzie alley-oop
         at(pl, t, q) { const p = gsm(pl.PA, t), s = gsm(pl.SC, t), v = P.nrm(P.sub(P.V(P.RX, P.RZ), p)), n = P.prp(v), C = P.V(p.x - v.x * q[0] + n.x * q[1], p.z - v.z * q[0] + n.z * q[1]);
           const an = (z) => Math.atan2(z.z - C.z, z.x - C.x), A = [an(p), an(s), an(P.V(P.RX, P.RZ))], m = Math.max(A[0] - 0.13, Math.min(A[0] + 0.13, (Math.min(...A) + Math.max(...A)) / 2)); return {C: [C.x, q[2], C.z], L: [C.x + 20 * Math.cos(m), 5.2, C.z + 20 * Math.sin(m)], f: p}; }},
     };
@@ -1359,6 +1359,7 @@ export function init(box, D0, opts) {
     if (vis && !paused && !raf) raf = requestAnimationFrame(step);
   }
   const gW = () => world(ORDER[0][0]), gV = new Vector3();
+  const scr = (pl, x, y, z) => { const c = renderer.domElement; gV.set(pl && pl.left ? 94 - x : x, y, pl && pl.left ? 50 - z : z).applyMatrix4(camera.matrixWorldInverse); const d = -gV.z; if (d < 0.6) return null; const k = c.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360) * d); return [c.clientWidth / 2 + gV.x * k, c.clientHeight / 2 - gV.y * k, k]; }; // punkt sceny (pl: układ planu) → [x, y, piksele na stopę]
   const game = !opts.game ? null : {
     get info() { const pl = GPL || (GPL = gW().PL[ORDER[0][1]]), X = pl.X || {}; return {t0: pl.t0, tPass: X.tPass, tSt: pl.tSt, tThrow: X.tThrow, tO: X.tO, tP: pl.tP, tC: pl.tC, tJ: pl.J.length ? pl.J[0].a : pl.tC, tR: pl.tR, mk: pl.ev.make, p: pl.p}; },
     loop(fn, after) { gFn = fn; gAfter = after; kick(); },
@@ -1370,6 +1371,14 @@ export function init(box, D0, opts) {
       const w = gW(), i = ORDER[0][1], pl = w.PL[i]; if (pl.fk) return pl.fev; const m = w.pin("ball", gV), pos = pl.left ? [94 - m.x, m.y, 50 - m.z] : [m.x, m.y, m.z]; w.PL[i] = failPlan(pl, k, te, pos, pl.left ? -1 : 1, j); return w.PL[i].fev; },
     at(nm) { const w = gW(), r = renderer.domElement; gW().pin(nm, gV); gV.project(camera); return [(gV.x * 0.5 + 0.5) * r.clientWidth, (0.5 - gV.y * 0.5) * r.clientHeight, gV.z < 1]; },
     ball() { return gW().pin("ball", gV).toArray(); },
+    /* tor podania, które zaraz poleci (prawdziwy tor piłki z planu), na ekranie: n punktów [x, y, piksele na stopę] od piłki do miejsca złapania */
+    path(te, n) { const w = gW(), pl = w.PL[ORDER[0][1]], s = pl.B.find((q) => q.pass && Math.abs(q.a - te) < 0.03); if (!s) return null; const a = s.a + 1e-3, b = s.b - 1e-3, m = w.pin("ball", gV), p0 = P.ballAt(pl, a), d = [(pl.left ? 94 - m.x : m.x) - p0[0], m.y - p0[1], (pl.left ? 50 - m.z : m.z) - p0[2]], o = [];
+      for (let i = 0; i < n; i++) { const u = i / (n - 1), q = P.ballAt(pl, a + (b - a) * u), k = (1 - u) * (1 - u); const r = scr(pl, q[0] + d[0] * k, q[1] + d[1] * k, q[2] + d[2] * k); if (r) o.push(r); } return o.length > 3 ? o : null; },
+    /* pas na parkiecie od stóp zawodnika a do zawodnika b (strzałka podania): n punktów [środek x, y, lewy brzeg x, y, prawy brzeg x, y]; ga, gb: odstęp od stóp, hw: połowa szerokości (stopy) */
+    lane(a, b, ga, gb, hw, n) { const w = gW(), A = w.pin(a, gV).toArray(), B = w.pin(b, gV).toArray(), dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, o = []; if (L < ga + gb + 1) return null;
+      for (let i = 0; i < n; i++) { const d = ga + (L - ga - gb) * i / (n - 1), x = A[0] + ux * d, z = A[2] + uz * d, c = scr(null, x, 0.05, z), l = scr(null, x + uz * hw, 0.05, z - ux * hw), r = scr(null, x - uz * hw, 0.05, z + ux * hw); if (c && l && r) o.push([c[0], c[1], l[0], l[1], r[0], r[1]]); } return o.length > 3 ? o : null; },
+    /* okrąg w poziomie (obręcz albo miejsce pod stopami zawodnika) na ekranie: wierzchołki [x, y] */
+    ring(nm, r, n) { const w = gW(), c = w.pin(nm, gV).toArray(), o = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, q = scr(null, c[0] + r * Math.cos(a), c[1], c[2] + r * Math.sin(a)); if (!q) return null; o.push(q); } return o; },
     stats() { return {avg: gF.cnt ? gF.cnt / gF.all : 0, lo: gF.lo < 1e8 ? gF.lo : 0, q: qLvl, pr: renderer.getPixelRatio()}; }, resetStats() { Object.assign(gF, {n: 0, t: 0, lo: 1e9, win: [], all: 0, cnt: 0}); },
   };
   function step1(ts) {

@@ -8,16 +8,17 @@
   var api = null, I = null, S = null, best = 0, seen = false, LS = {get: function (k) { try { return localStorage.getItem("mbgra." + k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem("mbgra." + k, v); } catch (e) {} }};
   best = +LS.get("best") || 0; seen = !!LS.get("seen");
 
-  /* — zagrania: moment decyzji (te, sekundy akcji), gest i podpisy. m: wskaźnik (łuk), z: zwód (strzałki w bok) — */
+  /* — zagrania: gest (g), znak na ekranie (sh) i podpisy (h: co zrobić palcem). Każdy gest ma inny znak: łuk = dotknij, strzałki w bok = zwód,
+     linia od piłki do kolegi = podanie, łuk z kropek do obręczy = alley-oop — */
   var ACT = [
     {k: "steal", g: "tap", nm: "Przechwyt", who: "S", bad: "Podanie przeszło"},
-    {k: "pass", g: "up", nm: "Podanie", who: "S", bad: "Piłka w aucie"},
+    {k: "pass", g: "go", sh: "pass", nm: "Podanie", h: "przesuń do kolegi", who: "S", to: "Pf", bad: "Piłka w aucie"},
     {k: "drb", z: 0, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
     {k: "drb", z: 1, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
-    {k: "lob", g: "up", nm: "Podanie nad obręcz", who: "P", bad: "Za mocno, nad tablicą"},
+    {k: "lob", g: "go", sh: "lob", nm: "Alley-oop", h: "przesuń łukiem do kosza", who: "P", to: "rim", bad: "Za mocno, nad tablicą"},
     {k: "jump", g: "tap", nm: "Wyskok", who: "S", bad: "Nikt nie wyskoczył"},
     {k: "dunk", g: "rel", nm: "Wsad", who: "S", bad: "Piłka od obręczy"}];
-  var GEST = {tap: "dotknij", up: "przesuń w górę", left: "przesuń w lewo", right: "przesuń w prawo", hold: "dotknij i trzymaj", rel: "puść", rel0: "dotknij"};
+  var GEST = {tap: "dotknij", left: "przesuń w lewo", right: "przesuń w prawo", hold: "dotknij i trzymaj", rel: "puść w zielonym polu", rel0: "dotknij w zielonym polu"};
   var GR = {p: {t: "Idealnie", c: "p", v: 100}, g: {t: "Dobrze", c: "g", v: 70}, o: {t: "Na styk", c: "o", v: 40}};
 
   /* zwody na rundę: strony losowe, w jednej rundzie dwa różne zagrania; drugi raz w tę samą stronę piłka zostaje w tej samej ręce (in and out) */
@@ -72,39 +73,64 @@
     }; return api_;
   })();
   /* wibracja: Android wprost, iPhone (od iOS 17.4) przez systemowy przełącznik; gdzie nie działa, nic się nie dzieje */
-  function buzz(ms) { try { if (navigator.vibrate) { navigator.vibrate(ms); return; } var l = document.createElement("label"), i = document.createElement("input"); l.setAttribute("aria-hidden", "true"); l.style.display = "none"; i.type = "checkbox"; i.setAttribute("switch", ""); l.appendChild(i); document.head.appendChild(l); l.click(); document.head.removeChild(l); } catch (e) {} }
+  var bz = false;
+  function buzz(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } else if (Object.keys(P).length) bz = true; else buzzI(); } // iPhone: dopiero po oderwaniu palca, żeby nic nie przerwało trzymania
+  function buzzI() { bz = false; try { var l = document.createElement("label"), i = document.createElement("input"); l.setAttribute("aria-hidden", "true"); l.style.display = "none"; i.type = "checkbox"; i.setAttribute("switch", ""); l.appendChild(i); document.head.appendChild(l); l.click(); document.head.removeChild(l); } catch (e) {} }
 
   /* — wskaźnik rzutu: łuk obok zawodnika. Biel cofa się od dołu do góry; zielone pole na górze to idealny moment (w prawdziwej skali czasu).
      Po idealnym zagraniu cały łuk jest zielony, po gorszym zostaje tam, gdzie gracz go zatrzymał, więc widać, o ile za wcześnie — */
-  var mtr = $("mtr"), mW = $("mw"), mT = $("mt"), mG = $("mg"), mI = $("mi"), mP = $("mp"), chev = $("chev"), capt = $("capt"), rN = $("rn"), rH = $("rh"), word = $("word"), MX = 0, MY = 0, MS = 1, MH = 176;
+  var mtr = $("mtr"), mW = $("mw"), mT = $("mt"), mG = $("mg"), mP = $("mp"), chev = $("chev"), capt = $("capt"), rN = $("rn"), rH = $("rh"), word = $("word"), MX = 0, MY = 0, MS = 1, MH = 176;
   function band(a, b) { // część łuku od a do b (0 dół, 1 góra); kształt: dwa okręgi, u góry szerszy
     if (b - a < 0.004) return ""; var n = Math.max(2, Math.ceil((b - a) * 22)), o = "", r = "", H = MH, D = Math.PI / 180; for (var i = 0; i <= n; i++) { var u = a + (b - a) * i / n, A = (-17.3 + 49.7 * u) * D, B = (-12.5 + 50.4 * u) * D;
       o += (i ? "L" : "M") + ((-0.867 + 1.199 * Math.cos(A)) * H).toFixed(1) + " " + ((0.642 - 1.199 * Math.sin(A)) * H).toFixed(1); r = "L" + ((-0.874 + 1.0945 * Math.cos(B)) * H).toFixed(1) + " " + ((0.763 - 1.0945 * Math.sin(B)) * H).toFixed(1) + r; }
     return o + r + "Z"; }
-  var ICON = {up: "M0-15 13 0H5V14H-5V0H-13Z", hold: "", tap: "", rel: "", rel0: ""};
+  function hint(g, pop) { rH.textContent = GEST[g] || g; if (pop) { capt.classList.remove("pop"); void capt.offsetWidth; capt.classList.add("pop"); } }
   function show(q) {
-    var z = q.z != null, g = q.k === "jump" ? "hold" : q.k === "dunk" ? (S.hold != null ? "rel" : "rel0") : q.g; q.shown = true; rN.textContent = q.nm; rH.textContent = GEST[g]; capt.className = "on";
-    if (z) { chev.className = "on" + (q.g === "left" ? " l" : ""); mtr.className = ""; } else { q.gz = 1 - 2 * S.R.W.p / (q.A + S.R.W.p); q.ic = ICON[g] || ""; MH = 0; mtr.className = "on"; chev.className = ""; MX = 0; }
+    var z = q.z != null; q.shown = true; rN.textContent = q.nm; hint(q.a.h || (q.k === "jump" ? "hold" : q.g === "rel" ? (S.hold != null ? "rel" : "rel0") : q.g)); capt.className = "on"; mark("");
+    q.gz = 1 - 2 * S.R.W.p / (q.A + S.R.W.p); MH = 0; MX = 0; mark("on", q);
   }
-  function level(q, x) { mW.setAttribute("d", band(cl(1 - x), 1)); }
+  function mk(q) { return q.z != null ? chev : q.a.sh ? pth : mtr; } // element ze znakiem dla danego zagrania
+  function mark(c, q) { if (!q) [mtr, chev, pth].forEach(function (e) { e.setAttribute("class", c); }); else mk(q).setAttribute("class", c + (q.a.sh ? " " + q.a.sh : q.g === "left" ? " l" : "")); }
+  function fade(e) { var c = e.getAttribute("class") || ""; if (/^(on|hit)/.test(c)) e.setAttribute("class", c.replace(/^(on hit|on|hit)/, "out")); } // znak gaśnie
+  function level(q, x) { q.lv = x; if (!q.a.sh) mW.setAttribute("d", band(cl(1 - x), 1)); }
+  /* — podanie: strzałka na parkiecie od podającego do kolegi; alley-oop: łuk z kropek do obręczy, czyli prawdziwy tor lotu piłki z silnika. Światło biegnie do celu;
+     gdy wejdzie w zielone pole na końcu, trzeba przesunąć palcem w tę samą stronę — */
+  var pth = $("pth"), pR = $("pr"), pT = $("pt"), pW = $("pw"), pG = $("pg");
+  function road(q) { // punkty toru na ekranie i długość liczona po ekranie, więc światło biegnie równo
+    var L = q.a.sh === "pass" ? api.game.lane("Sf", q.a.to, 2.2, 2.3, 0.62, 22) : api.game.path(q.te, 26); if (!L) return false; var d = [0], i; for (i = 1; i < L.length; i++) d.push(d[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); q.L = L; q.D = d; q.len = d[d.length - 1];
+    if (q.a.sh === "lob") { var bow = Math.min(58, G.clientWidth * 0.13) * (L[L.length - 1][0] > G.clientWidth * 0.5 ? -1 : 1); for (i = 0; i < L.length; i++) { var u = d[i] / q.len; L[i][0] += bow * 4 * u * (1 - u); } } // zza pleców lot widać prawie pionowo, więc znak wygina się w bok
+    var a = at(q, 0), b = at(q, 1); q.dir = Math.atan2(b[1] - a[1], b[0] - a[0]); return q.len > 24; }
+  function at(q, u) { // punkt toru w ułamku długości
+    var x = cl(u) * q.len, i = 1, L = q.L, D = q.D; while (i < L.length - 1 && D[i] < x) i++; var k = (x - D[i - 1]) / (D[i] - D[i - 1] || 1); return L[i - 1].map(function (v, j) { return lerp(v, L[i][j], k); }); }
+  var pt = function (x, y) { return x.toFixed(1) + " " + y.toFixed(1); };
+  function strip(q, a, b) { if (b - a < 0.004) return ""; var n = Math.max(2, Math.ceil((b - a) * 16)), o = "", r = ""; for (var i = 0; i <= n; i++) { var p = at(q, a + (b - a) * i / n); o += (i ? "L" : "M") + pt(p[2], p[3]); r = "L" + pt(p[4], p[5]) + r; } return o + r + "Z"; }
+  function dot(x, y, r) { return "M" + (x - r).toFixed(1) + " " + y.toFixed(1) + "a" + r.toFixed(1) + " " + r.toFixed(1) + " 0 1 0 " + (2 * r).toFixed(1) + " 0a" + r.toFixed(1) + " " + r.toFixed(1) + " 0 1 0 " + (-2 * r).toFixed(1) + " 0Z"; }
+  function path(q) { // rysuje tor w bieżącej klatce
+    if (!road(q)) return; var lit = 1 - cl(q.lv == null ? 1 : q.lv), rg = api.game.ring(q.a.to, q.a.to === "rim" ? 1.5 : 1.9, 28), T = "", W = "", Gd = "", hit = !!q.res;
+    pR.setAttribute("d", rg ? "M" + rg.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z" : "");
+    if (q.a.sh === "lob") { var n = Math.max(7, Math.min(13, Math.round(q.len / 25))), gz = Math.min(q.gz, 1 - 0.7 / n); for (var i = 0; i < n; i++) { var u = (i + 0.75) / (n - 0.1), p = at(q, u), c = dot(p[0], p[1], cl(p[2] * 0.21, 5.4, 11)); if (u >= gz - 1e-3) Gd += c; else if (u <= lit || hit) W += c; else T += c; } }
+    else { var h = cl(46 / q.len, 0.2, 0.42), g0 = 1 - h, b = at(q, g0), e = at(q, 1), k = 2.1; // grot: szerszy od pasa, zawsze zielony
+      T = strip(q, 0, g0); W = strip(q, 0, hit ? g0 : Math.min(g0, lit * g0 / q.gz)); Gd = "M" + pt(b[0] + (b[2] - b[0]) * k, b[1] + (b[3] - b[1]) * k) + "L" + pt(e[0], e[1]) + "L" + pt(b[0] + (b[4] - b[0]) * k, b[1] + (b[5] - b[1]) * k) + "Z"; }
+    pT.setAttribute("d", T); pW.setAttribute("d", W); pG.setAttribute("d", Gd); }
   function place(q, snap) {
     var w = G.clientWidth, h = G.clientHeight, p = api.game.at(q.a.who), e = api.game.at(q.a.who + "h"), k = Math.max(18, Math.min(90, (p[1] - e[1]) / 1.55)); // k: pikseli na stopę
+    if (q.a.sh) { path(q); return; }
     if (q.z != null) { var sd = q.g === "left" ? -1 : 1, x = cl(p[0] + sd * (k * 1.5 + 54), 92, w - 92), y = cl(p[1] - k * 0.1, h * 0.3, h * 0.66); if (!CX || snap) { CX = x; CY = y; } else { CX += (x - CX) * 0.3; CY += (y - CY) * 0.3; } chev.style.transform = "translate3d(" + CX.toFixed(1) + "px," + CY.toFixed(1) + "px,0)"; return; }
-    var H = Math.max(128, Math.min(200, h * 0.215)); if (Math.abs(H - MH) > 1) { MH = H; mT.setAttribute("d", band(0, 1)); mP.setAttribute("d", band(0, 1)); mG.setAttribute("d", band(q.gz, 1)); mI.setAttribute("d", q.ic); mI.setAttribute("transform", "translate(" + (MH * 0.245).toFixed(1) + " " + (MH + 24).toFixed(1) + ") scale(1.15)"); } var W = 0.33 * H; // wielkość łuku zależy od ekranu
-    if (!MX || snap) { var free = w - (p[0] + k * 1.7); MS = q.k === "steal" || q.k === "pass" ? -1 : q.k === "lob" || free > W + 22 || free > p[0] - k * 1.7 ? 1 : -1; } // przy przechwycie i podaniu z lewej, żeby nie zasłonić piłki i kolegi
-    var mx = MS > 0 ? cl(p[0] + k * 1.55, w * 0.5, w - W - 16) : cl(p[0] - k * (q.k === "steal" ? 4 : 1.55), W + 18, w * 0.5), my = cl(e[1] - H * (q.k === "pass" ? 1.12 : 0.62), Math.max(104, h * 0.13), h * 0.62); if (!MX || snap) { MX = mx; MY = my; } else { MX += (mx - MX) * 0.2; MY += (my - MY) * 0.2; }
+    var H = Math.max(128, Math.min(200, h * 0.215)); if (Math.abs(H - MH) > 1) { MH = H; mT.setAttribute("d", band(0, 1)); mP.setAttribute("d", band(0, 1)); mG.setAttribute("d", band(q.gz, 1)); } var W = 0.33 * H; // wielkość łuku zależy od ekranu
+    if (!MX || snap) { var free = w - (p[0] + k * 1.7); MS = q.k !== "steal" && (free > W + 22 || free > p[0] - k * 1.7) ? 1 : -1; } // przy przechwycie z lewej, żeby nie zasłonić piłki
+    var mx = MS > 0 ? cl(p[0] + k * 1.55, w * 0.5, w - W - 16) : cl(p[0] - k * (q.k === "steal" ? 4 : 1.55), W + 18, w * 0.5), my = cl(e[1] - H * 0.62, Math.max(104, h * 0.13), h * 0.62); if (!MX || snap) { MX = mx; MY = my; } else { MX += (mx - MX) * 0.2; MY += (my - MY) * 0.2; }
     mtr.style.transform = "translate3d(" + MX.toFixed(1) + "px," + MY.toFixed(1) + "px,0)" + (MS < 0 ? " scaleX(-1)" : "");
   }
   var CX = 0, CY = 0;
   function say(t, c, sub) { word.innerHTML = ""; var b = document.createElement("b"); b.textContent = t; word.appendChild(b); if (sub) { var s = document.createElement("span"); s.textContent = sub; word.appendChild(s); } word.className = ""; void word.offsetWidth; word.className = "on " + c; }
-  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.max(112, (t || "").length * 9.9 + 16); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * 0.40).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
+  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.max(112, (t || "").length * 9.9 + 16); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * 0.40).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else if (q.a.sh) { var o = q.L ? at(q, 0.5) : [w / 2, h * 0.4], l = q.a.sh === "lob"; word.style.transform = "translate3d(" + cl(l ? o[0] - 150 : o[0], m, w - m).toFixed(0) + "px," + (l ? h * 0.36 : cl(o[1] - 150, 150, h * 0.6)).toFixed(0) + "px,0)"; } else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
   var num = function (x, d) { return x.toFixed(d).replace(".", ","); };
 
   /* — stan gry — */
   function newGame() { S = {st: "play", pts: 0, shown: 0, lives: 3, R: null, acc: [], perf: 0, clean: 0}; G.setAttribute("data-s", "play"); hud(); begin(1); }
   function begin(n, again) {
-    var mv = api.game.reset(moves(n)); api.game.gray(0); S.R = round(n, n === 1 && !seen, mv); S.hold = null; S.gr = 0; S.t = S.R.t0; S.cur = 0; S.kick = 0; S.view = ""; S.cut = true; S.fail = null; S.pend = null; S.ft = 0; S.win = 0; S.sl = false; S.bw = false; S.snap = null; S.fov = 0; S.shk = 0; S.evs = []; S.by = 9; S.vy = 0; S.st = "play"; S.got = [];
-    steps(); mtr.className = ""; chev.className = ""; CX = 0; capt.className = ""; $("runda").textContent = "Runda " + n; near(1); if (again) say("Jeszcze raz", "rd", "runda " + n + ", " + (S.lives === 1 ? "ostatnia próba" : "zostały " + S.lives + " próby")); else say("Runda " + n, "rd", n === 1 ? "" : "mniej czasu, więcej punktów"); $("shade").classList.remove("on"); hud(); Snd.crowd(0.16, 900, 0.4);
+    var mv = api.game.reset(moves(n)); api.game.gray(0); S.R = round(n, n === 1 && !seen, mv); letgo(); S.gr = 0; S.t = S.R.t0; S.cur = 0; S.kick = 0; S.view = ""; S.cut = true; S.fail = null; S.pend = null; S.ft = 0; S.win = 0; S.sl = false; S.bw = false; S.snap = null; S.fov = 0; S.shk = 0; S.evs = []; S.by = 9; S.vy = 0; S.st = "play"; S.got = [];
+    steps(); mark(""); CX = 0; capt.className = ""; $("runda").textContent = "Runda " + n; near(1); if (again) say("Jeszcze raz", "rd", "runda " + n + ", " + (S.lives === 1 ? "ostatnia próba" : "zostały " + S.lives + " próby")); else say("Runda " + n, "rd", n === 1 ? "" : "mniej czasu, więcej punktów"); $("shade").classList.remove("on"); hud(); Snd.crowd(0.16, 900, 0.4);
   }
   function hud() { $("lives").innerHTML = "<i></i>".repeat(S.lives) + "<i class='x'></i>".repeat(3 - S.lives); $("lives").setAttribute("aria-label", "Zostało prób: " + S.lives); }
   function add(v) { S.pts += v; }
@@ -114,20 +140,35 @@
   function errOf(q, late) { var r = S.snap ? 1.4 : S.R.rate(S.t); return S.R.T(S.t + (late || 0) * r) - LAT - q.Tq; }
   function cue() { if (!S || S.st !== "play" || S.fail || S.cur >= S.R.Q.length) return null; var q = S.R.Q[S.cur]; return q.shown && !q.res && !q.bad ? q : null; }
   function input(g, late) {
-    var q = cue(); if (!q) return; var R = S.R, W = R.W, e = errOf(q, late); if (g === "tap" && q.g !== "tap" && q.g !== "rel") return; // dotknięcie bez ruchu przy strzałce: nic się nie dzieje
-    if (g === "tap" && q.g === "rel") g = "rel";
-    var z = q.z != null; if (e < -q.A * (z ? 0.82 : 0.62) && e < -W.o) return; // na samym początku: przypadkowe dotknięcie
-    if (g !== q.g) { bad(q, "zły kierunek"); return; } q.err = e;
+    var q = cue(); if (!q) return; var R = S.R, W = R.W, e = errOf(q, late); if (g === "tap" && q.g !== "tap") return; // samo dotknięcie przy zwodzie i podaniu: nic się nie dzieje, liczy się ruch palca
+    if (g === "rel") e = Math.min(e, W.o); var z = q.z != null; if (e < -q.A * (z ? 0.82 : 0.62) && e < -W.o) return; // na samym początku: przypadkowe dotknięcie
+    if (g !== q.g) { bad(q, "zły kierunek"); return; } q.err = e; if (g === "rel") log(e);
     // zwód za wcześnie też się udaje, tylko za mniej punktów; liczy się strona
     if (Math.abs(e) > W.o && !(z && e < 0)) { bad(q, "za " + (e < 0 ? "wcześnie" : "późno") + " o " + num(Math.abs(e), 2) + " s"); return; }
-    q.res = Math.abs(e) <= W.p ? "p" : Math.abs(e) <= W.g ? "g" : "o"; S.snap = q.te; S.acc.push(Math.abs(e)); S.got.push(q.res); if (q.k === "dunk") S.hold = null;
-    var v = Math.round(GR[q.res].v * (1 + 0.25 * (R.n - 1))), sub = "+" + v + (q.res === "p" ? "" : e < 0 ? ", za wcześnie" : ", za późno"); add(v); if (q.res === "p") S.perf++; if (z) { api.game.grade(q.z, q.res); chev.className = "hit " + GR[q.res].c + (q.g === "left" ? " l" : ""); } else mtr.className = "on hit " + GR[q.res].c; near(0, q, z ? R.mv[q.z].nm : sub);
-    say(z ? R.mv[q.z].nm : GR[q.res].t, GR[q.res].c, z ? GR[q.res].t + " +" + v : sub); Snd.hit(q.res); buzz(q.res === "p" ? 18 : 10); if (q.res === "p") S.shk = 0.09; steps();
+    grade(q, Math.abs(e) <= W.p ? "p" : Math.abs(e) <= W.g ? "g" : "o", e < 0 ? "za wcześnie" : "za późno");
   }
-  function bad(q, why) { q.bad = why; steps(); if (q.z != null) chev.className = "on badx" + (q.g === "left" ? " l" : ""); else mtr.className = "on badx"; Snd.miss(); buzz(30); }
-  /* palec: dotknięcie, a przy wyskoku także trzymanie (puszczenie w zielonym polu = wsad); kto woli, może wsad dotknąć jeszcze raz */
-  function press(id, late) { var q = cue(); if (!q) return; if (q.k === "dunk" && S.hold == null) { if (errOf(q, late) < -S.R.W.o) { S.hold = id; rH.textContent = GEST.rel; return; } input("rel", late); return; } input("tap", late); if (q.k === "jump" && q.res) S.hold = id; }
-  function release(id, late) { if (!S || S.hold == null || S.hold !== id) return; S.hold = null; var q = cue(); if (!q || q.k !== "dunk") return; var e = errOf(q, late); if (e < -S.R.W.o && e < -q.A * 0.42) { rH.textContent = GEST.rel0; return; } input("rel", late); } // puszczone na samym początku: można dotknąć jeszcze raz
+  function grade(q, res, why) { // zaliczone zagranie: ocena, punkty, znak i dźwięk
+    var z = q.z != null, v = Math.round(GR[res].v * (1 + 0.25 * (S.R.n - 1))), sub = "+" + v + (res === "p" ? "" : ", " + why); q.res = res; S.snap = q.te; S.acc.push(Math.abs(q.err)); S.got.push(res); if (q.g === "rel") letgo();
+    add(v); if (res === "p") S.perf++; if (z) api.game.grade(q.z, res); mark((z ? "hit " : "on hit ") + GR[res].c, q); near(0, q, z ? S.R.mv[q.z].nm : sub);
+    say(z ? S.R.mv[q.z].nm : GR[res].t, GR[res].c, z ? GR[res].t + " +" + v : sub); Snd.hit(res); buzz(res === "p" ? 18 : 10); if (res === "p") S.shk = 0.09; steps();
+  }
+  function log(e) { (S.log || (S.log = [])).push(S.how + (e == null ? "" : " " + (e < 0 ? "−" : "+") + num(Math.abs(e), 2))); } // do małego wiersza na końcu: jak skończył się każdy wsad
+  function bad(q, why) { q.bad = why; steps(); mark("on badx", q); Snd.miss(); buzz(30); }
+  /* palec: dotknięcie, a przy wyskoku także trzymanie. Wsad to puszczenie palca w zielonym polu albo drugie dotknięcie, jak kto woli. Puszczone za wcześnie: nic straconego,
+     można dotknąć jeszcze raz. Trzymane do samego końca: piłka też wpada, tylko za mniej punktów (S.hold: który palec trzyma, "x" = telefon sam przerwał dotyk) */
+  var fng = $("fng"), REL = 0.045; // REL: ekran zgłasza oderwanie palca później niż dotknięcie
+  function letgo() { S.hold = null; fng.className = ""; }
+  function grab(id) { S.hold = id; var p = P[id]; if (p) { var b = G.getBoundingClientRect(); fng.style.transform = "translate3d(" + (p.x - b.left).toFixed(0) + "px," + (p.y - b.top).toFixed(0) + "px,0)"; fng.className = "on"; } }
+  function press(id, late) {
+    var q = cue(); if (!q) return; if (q.g !== "rel") { input("tap", late); if (q.k === "jump" && q.res) grab(id); return; }
+    if (errOf(q, late) < -S.R.W.o) { grab(id); hint("rel"); return; } S.how = "dotknięte"; input("rel", late);
+  }
+  function release(id, late) {
+    if (!S || S.hold == null || S.hold !== id) return; letgo(); var q = cue(); if (!q || q.g !== "rel") return;
+    if (errOf(q, late - REL) < -S.R.W.o) { hint("rel0", true); return; } S.how = "puszczone"; input("rel", late - REL);
+  }
+  function broken(id) { S.brk = (S.brk || 0) + 1; if (S.hold === id) { S.hold = "x"; fng.className = ""; } } // przerwany dotyk to nie puszczenie palca
+  function kept(q) { S.how = "trzymane"; q.err = S.R.W.o; grade(q, "o", "palec do końca na ekranie"); }
 
   /* — jedna klatka: silnik pyta, w której chwili i z jakiej kamery rysować — */
   var menuU = 0, menuT = 0;
@@ -137,6 +178,7 @@
     if (S.pend) { S.evs = api.game.fail(S.pend.k, S.pend.te, S.pend.z).slice(); S.pend = null; }
     var r = S.fail ? lerp(0.62, 0.16, sm(S.ft / 1.5)) : S.win ? (S.t < I.mk + 0.02 ? (S.bw ? 0.20 : 0.42) : lerp(0.42, 1, sm((S.t - I.mk - 0.12) / 0.3))) : S.snap ? 1.4 : R.rate(S.t), sdt = cut ? 0 : dt * r, t1 = S.t + sdt;
     if (!S.fail && q && t1 >= q.te) { // chwila decyzji
+      if (!q.res && q.g === "rel" && S.hold != null) { kept(q); log(); }
       if (q.res) { S.snap = null; done(q); } else { t1 = q.te; S.fail = q; S.ft = 0; S.pend = {k: q.k, te: q.te, z: q.z}; lost(q); }
     }
     sdt = t1 - S.t; S.t = t1; if (S.fail) S.ft += dt;
@@ -147,11 +189,11 @@
   }
   function done(q) { // zagranie wyszło
     Snd[q.k === "lob" ? "pass" : q.k](); if (q.k === "steal") Snd.crowd(0.30, 1500, 0.15); if (q.k === "drb") { S.kick = q.res === "p" ? 1.25 : 0.9; Snd.crowd(q.res === "p" ? 0.50 : 0.32, q.res === "p" ? 1700 : 1200, 0.12); } if (q.k === "jump") Snd.crowd(0.34, 1300, 0.2);
-    if (q.k !== "dunk" || q.res !== "p") mtr.className = mtr.className.replace("on ", "out "); if (q.z == null || q.z === 1) chev.className = chev.className.replace("hit", "out"); capt.className = ""; S.cur++; steps();
+    if (q.k !== "dunk" || q.res !== "p") fade(mtr); if (q.a.sh) fade(pth); if (q.z == null || q.z === 1) fade(chev); capt.className = ""; S.cur++; steps();
     if (q.k === "dunk") { S.win = 1; S.wt = 0; S.bw = q.res === "p"; if (!S.bw) S.shk = 0.5; Snd.crowd(S.bw ? 0.12 : 0.95, S.bw ? 380 : 2600, S.bw ? 0.05 : 0.08); buzz(60); }
   }
-  function slam() { var fl = $("flash"); fl.classList.remove("on"); void fl.offsetWidth; fl.classList.add("on"); S.shk = 0.5; mtr.className = mtr.className.replace("on ", "out "); if (S.bw) { Snd.net(); Snd.crowd(1, 2700, 0.05); } }
-  function lost(q) { mtr.className = mtr.className ? "out " + mtr.className.replace("on", "") : ""; chev.className = chev.className ? "out " + chev.className.replace("on", "") : ""; capt.className = ""; S.lives--; hud(); steps(); $("shade").classList.add("on"); var why = q.bad || "za późno"; near(1); say(q.a.bad, "fl", why); if (!q.bad) { Snd.miss(); buzz(30); } Snd.crowd(0.42, 480, 0.12); setTimeout(function () { Snd.crowd(0.12, 420, 0.8); }, 500); if (q.k === "pass" || q.k === "lob") setTimeout(function () { Snd.whistle(); }, 950); }
+  function slam() { var fl = $("flash"); fl.classList.remove("on"); void fl.offsetWidth; fl.classList.add("on"); S.shk = 0.5; fade(mtr); if (S.bw) { Snd.net(); Snd.crowd(1, 2700, 0.05); } }
+  function lost(q) { [mtr, chev, pth].forEach(fade); capt.className = ""; if (q.g === "rel" && !q.bad) { S.how = "bez dotknięcia"; log(); } letgo(); S.lives--; hud(); steps(); $("shade").classList.add("on"); var why = q.bad || (q.g === "rel" ? "zabrakło dotknięcia" : "za późno"); near(1); say(q.a.bad, "fl", why); if (!q.bad) { Snd.miss(); buzz(30); } Snd.crowd(0.42, 480, 0.12); setTimeout(function () { Snd.crowd(0.12, 420, 0.8); }, 500); if (q.k === "pass" || q.k === "lob") setTimeout(function () { Snd.whistle(); }, 950); }
 
   /* — po narysowaniu klatki: znaki na ekranie i dźwięk piłki — */
   var fpsEl = null;
@@ -160,7 +202,7 @@
     if (!S.fail && q) { var x = (q.Tq - T) / q.A; // 1 → 0: moment idealny
       if (!q.shown && x <= 1) { show(q); place(q, true); q.tk = 3; }
       if (q.shown && !q.res && !q.bad) { var W = R.W, hot = Math.abs(x * q.A) <= W.p, k = Math.ceil(x * 3);
-        if (q.z == null) { level(q, (q.Tq + W.p - T) / (q.A + W.p)); mtr.classList.toggle("hot", hot); } else { chev.style.setProperty("--a", cl(3 * (1 - x) - 0.0).toFixed(3)); chev.style.setProperty("--b", cl(3 * (1 - x) - 1).toFixed(3)); chev.style.setProperty("--d", cl(3 * (1 - x) - 2).toFixed(3)); chev.classList.toggle("hot", Math.abs(x * q.A) <= W.g); }
+        if (q.z == null) { level(q, (q.Tq + W.p - T) / (q.A + W.p)); mk(q).classList.toggle("hot", hot); if (S.hold != null) fng.classList.toggle("hot", hot); } else { chev.style.setProperty("--a", cl(3 * (1 - x) - 0.0).toFixed(3)); chev.style.setProperty("--b", cl(3 * (1 - x) - 1).toFixed(3)); chev.style.setProperty("--d", cl(3 * (1 - x) - 2).toFixed(3)); chev.classList.toggle("hot", Math.abs(x * q.A) <= W.g); }
         if (k < q.tk && k >= 0) { q.tk = k; Snd.tick(k === 0); } }
       if (q.shown) place(q, S.jc); }
     if (S.win === 1 && S.bw) place(R.Q[6]); if (S.win === 1 && !S.sl && S.t >= I.mk - 0.01) { S.sl = true; slam(); }
@@ -176,10 +218,10 @@
   function finish() { // runda zaliczona
     var all = S.got.every(function (g) { return g === "p"; }), b = all ? 250 : 0; if (b) add(b); S.clean++; seen = true; LS.set("seen", "1"); near(1); say(all ? "Bezbłędnie" : "Wsad!", "ok", all ? "premia +250" : "runda " + S.R.n + " zaliczona"); }
   function over() {
-    api.game.reset(); api.game.gray(0); frame.m = false; S.st = "over"; G.setAttribute("data-s", "over"); mtr.className = ""; chev.className = ""; capt.className = ""; word.className = ""; $("shade").classList.remove("on"); $("slow").style.opacity = $("lines").style.opacity = $("foot").style.opacity = 0; Snd.crowd(0.08, 600, 0.6);
+    api.game.reset(); api.game.gray(0); frame.m = false; S.st = "over"; G.setAttribute("data-s", "over"); mark(""); capt.className = ""; word.className = ""; $("shade").classList.remove("on"); $("slow").style.opacity = $("lines").style.opacity = $("foot").style.opacity = 0; Snd.crowd(0.08, 600, 0.6);
     var rec = S.pts > best; if (rec) { best = S.pts; LS.set("best", best); } var ms = S.acc.length ? Math.round(1000 * S.acc.reduce(function (a, b) { return a + b; }, 0) / S.acc.length) : null, st = api.game.stats();
     $("op").textContent = S.pts.toLocaleString("pl-PL"); $("or").textContent = rec ? "Nowy rekord" : "Rekord " + best.toLocaleString("pl-PL"); $("or").className = rec ? "rec" : "";
-    $("oa").textContent = S.clean; $("ob").textContent = S.perf; $("oc").textContent = ms == null ? "–" : ms + " ms"; $("fps").textContent = st.avg ? Math.round(st.avg) + " kl./s, najmniej " + Math.round(st.lo) + ", ostrość " + num(st.pr, 2) + ", jakość " + st.q : ""; $("best").textContent = "Rekord " + best.toLocaleString("pl-PL");
+    $("oa").textContent = S.clean; $("ob").textContent = S.perf; $("oc").textContent = ms == null ? "–" : ms + " ms"; $("fps").textContent = (st.avg ? Math.round(st.avg) + " kl./s, najmniej " + Math.round(st.lo) + ", ostrość " + num(st.pr, 2) + ", jakość " + st.q : "") + (S.log ? ". Wsady: " + S.log.slice(-4).join(", ") : "") + (S.brk ? ". Przerwane dotyki: " + S.brk : ""); $("best").textContent = "Rekord " + best.toLocaleString("pl-PL");
   }
   function menu() { api.game.reset(); S = {st: "menu"}; G.setAttribute("data-s", "menu"); $("best").textContent = best ? "Rekord " + best.toLocaleString("pl-PL") : ""; }
 
@@ -187,13 +229,30 @@
   var P = {};
   function lateOf(e) { var n = performance.now(), t = e && e.timeStamp > 0 && Math.abs(e.timeStamp - n) < 400 ? e.timeStamp : n; return S && S.ts ? cl((t - S.ts) / 1000, -0.05, 0.12) : 0; }
   var trail = $("trail");
-  G.addEventListener("pointerdown", function (e) { if (e.target.closest("button,a,.sheet")) return; e.preventDefault(); Snd.start(); P[e.pointerId] = {x: e.clientX, y: e.clientY}; if (S && S.st === "play") press(e.pointerId, lateOf(e)); }, {passive: false});
-  G.addEventListener("pointermove", function (e) { var p = P[e.pointerId]; if (!p || S && S.hold === e.pointerId) return; var dx = e.clientX - p.x, dy = e.clientY - p.y, L = Math.hypot(dx, dy); if (L < 22) return;
+  function down(id, x, y, e) { Snd.start(); P[id] = {x: x, y: y}; if (S && S.st === "play") press(id, lateOf(e)); }
+  function move(id, x, y, e) {
+    var p = P[id]; if (!p || S && S.hold === id) return; var dx = x - p.x, dy = y - p.y, L = Math.hypot(dx, dy); if (L < 22) return;
     if (S && S.st === "play") { var b = G.getBoundingClientRect(); trail.style.transform = "translate(" + (p.x - b.left).toFixed(0) + "px," + (p.y - b.top).toFixed(0) + "px) rotate(" + Math.atan2(dy, dx).toFixed(3) + "rad) scaleX(" + (L / 100).toFixed(3) + ")"; trail.className = "on"; }
-    if (p.u) return; p.u = true; input(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"), lateOf(e) - 0.03); }, {passive: true});
-  ["pointerup", "pointercancel"].forEach(function (n) { addEventListener(n, function (e) { delete P[e.pointerId]; trail.className = ""; if (S && S.st === "play") { Snd.start(); release(e.pointerId, lateOf(e)); } }); });
-  G.addEventListener("touchmove", function (e) { if (!e.target.closest(".sheet")) e.preventDefault(); }, {passive: false}); ["gesturestart", "dblclick", "contextmenu"].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }); });
-  addEventListener("keydown", function (e) { if (e.repeat) return; var g = {" ": "tap", Enter: "tap", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right"}[e.key]; if (!g || !S || S.st !== "play") return; e.preventDefault(); Snd.start(); if (g === "tap") press("k", lateOf(e)); else input(g, lateOf(e)); });
+    if (p.u) return; p.u = true; swipe(dx, dy, lateOf(e) - 0.03);
+  }
+  function swipe(dx, dy, late) { // przy podaniu liczy się kierunek linii na ekranie (z dużym zapasem) albo po prostu ruch w górę
+    var q = cue(), g = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"); if (q && q.g === "go") { var a = Math.atan2(dy, dx), d = Math.min(turn(a, q.dir == null ? -1.57 : q.dir), turn(a, -1.57)); g = d < 1.25 ? "go" : g; } input(g, late); }
+  function turn(a, b) { var d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; }
+  function up(id, e, cut) { if (!P[id]) return; delete P[id]; trail.className = ""; if (S && S.st === "play") { if (cut) broken(id); else { Snd.start(); release(id, lateOf(e)); } } if (bz && !cut) buzzI(); }
+  /* telefon: zdarzenia touch*. preventDefault przy dotknięciu wyłącza gesty Safari (lupa, przytrzymanie, powiększanie), które potrafią przerwać dotyk w trakcie trzymania */
+  var TCH = "ontouchstart" in window, free = function (e) { return e.target.closest && e.target.closest("button,a,.sheet"); };
+  if (TCH) {
+    var each = function (e, f) { for (var i = 0; i < e.changedTouches.length; i++) { var t = e.changedTouches[i]; f("t" + t.identifier, t.clientX, t.clientY); } };
+    G.addEventListener("touchstart", function (e) { if (free(e)) return; e.preventDefault(); each(e, function (i, x, y) { down(i, x, y, e); }); }, {passive: false});
+    G.addEventListener("touchmove", function (e) { if (e.target.closest && e.target.closest(".sheet")) return; e.preventDefault(); each(e, function (i, x, y) { move(i, x, y, e); }); }, {passive: false});
+    addEventListener("touchend", function (e) { each(e, function (i) { up(i, e); }); }); addEventListener("touchcancel", function (e) { each(e, function (i) { up(i, e, true); }); });
+  }
+  var ptr = function (f) { return function (e) { if (TCH && e.pointerType === "touch") return; f(e); }; }; // mysz i rysik
+  G.addEventListener("pointerdown", ptr(function (e) { if (free(e)) return; e.preventDefault(); down("p" + e.pointerId, e.clientX, e.clientY, e); }), {passive: false});
+  G.addEventListener("pointermove", ptr(function (e) { move("p" + e.pointerId, e.clientX, e.clientY, e); }), {passive: true});
+  addEventListener("pointerup", ptr(function (e) { up("p" + e.pointerId, e); })); addEventListener("pointercancel", ptr(function (e) { up("p" + e.pointerId, e, true); }));
+  ["gesturestart", "dblclick", "contextmenu"].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }); });
+  addEventListener("keydown", function (e) { if (e.repeat) return; var g = {" ": "tap", Enter: "tap", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right"}[e.key]; if (!g || !S || S.st !== "play") return; e.preventDefault(); Snd.start(); if (g === "tap") press("k", lateOf(e)); else { var q = cue(); input(q && q.g === "go" && g === "up" ? "go" : g, lateOf(e)); } });
   addEventListener("keyup", function (e) { if (e.key === " " || e.key === "Enter") release("k", lateOf(e)); });
   $("go").onclick = $("again").onclick = function () { Snd.start(); Snd.ui(); buzz(10); api.game.resetStats(); newGame(); };
   $("mute").onclick = function () { Snd.start(); var v = Snd.toggle(); this.setAttribute("aria-pressed", String(!v)); this.classList.toggle("off", !v); }; $("mute").classList.toggle("off", !Snd.on);

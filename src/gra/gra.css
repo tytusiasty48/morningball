@@ -31,12 +31,22 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--am);outline-offset:
 #mtr.on,#chev.on{opacity:1}
 #mt{fill:rgba(10,12,18,.66);stroke:rgba(8,10,16,.72);stroke-width:4;stroke-linejoin:round}
 #mw{fill:#fff}#mg{fill:rgba(38,205,72,.62);stroke:#27d351;stroke-width:1.6;stroke-linejoin:round}#mp{fill:url(#gg);stroke:#c9ffbf;stroke-width:2;stroke-linejoin:round;opacity:0}
-#mi{fill:#fff;stroke:rgba(8,10,16,.8);stroke-width:3;paint-order:stroke;stroke-linejoin:round}
-#mtr.hot #mg{fill:#35e25c;stroke:#d2ffca;stroke-width:3}#mtr.hot #mi{fill:#7df58f}
-#mtr.hit #mi{opacity:0}#mtr.hit.p #mp{opacity:1}#mtr.hit.p #mw,#mtr.hit.p #mg{opacity:0}#mtr.hit.o #mw{fill:#9fc4ff}
+#mtr.hot #mg{fill:#35e25c;stroke:#d2ffca;stroke-width:3}
+#mtr.p #mp{opacity:1}#mtr.p #mw,#mtr.p #mg{opacity:0}#mtr.o #mw{fill:#9fc4ff}
 #mtr.hit svg{animation:pop .34s cubic-bezier(.2,1.5,.4,1);transform-origin:40px 90px}#mtr.hit.p svg{filter:drop-shadow(0 0 16px rgba(60,235,96,.85))}
-#mtr.badx #mw{fill:var(--red)}#mtr.badx #mi{fill:var(--red)}#mtr.badx svg{animation:shk .3s linear}
-#mtr.out,#chev.out{opacity:0;transition:opacity .26s .12s}
+#mtr.badx #mw{fill:var(--red)}#mtr.badx svg{animation:shk .3s linear}
+#mtr.out,#chev.out,#pth.out{opacity:0;transition:opacity .26s .12s}
+/* podanie i alley-oop: tor lotu piłki na ekranie */
+#pth{position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:0;pointer-events:none}#pth.on,#pth.hit{opacity:1}
+#pth path{stroke:rgba(8,10,16,.72);stroke-width:4;paint-order:stroke;stroke-linejoin:round}
+#pt{fill:rgba(255,255,255,.38)}#pw{fill:#fff}#pg{fill:#27c24d}#pth #pr{fill:rgba(39,211,81,.10);stroke:rgba(255,255,255,.9);stroke-width:3.5}
+#pth.hot #pg{fill:#4dff78}#pth.hot #pr{stroke:#4dff78;stroke-width:6;fill:rgba(39,211,81,.28)}
+#pth.lob #pt{fill:rgba(255,255,255,.62)}
+#pth.p{--c:#5cf07a}#pth.g{--c:#fff}#pth.o{--c:#9fc4ff}#pth:is(.p,.g,.o) :is(#pw,#pg){fill:var(--c)}#pth:is(.p,.g,.o) #pr{stroke:var(--c);stroke-width:6}
+#pth.badx #pw,#pth.badx #pg{fill:var(--red)}#pth.badx #pr{stroke:var(--red)}
+/* palec trzymany na ekranie */
+#fng{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:50%;border:4px solid rgba(255,255,255,.85);box-shadow:0 0 0 2px rgba(8,10,16,.45),inset 0 0 0 2px rgba(8,10,16,.35);opacity:0;pointer-events:none}
+#fng.on{opacity:1}#fng.hot{border-color:#4dff78;background:rgba(77,255,120,.22)}
 #word.p{--c:#5cf07a}#word.g{--c:#fff}#word.o{--c:#9fc4ff}
 /* zwód: strzałki zapalają się jedna po drugiej w stronę ruchu */
 #chev svg{position:absolute;left:-84px;top:-40px;width:168px;height:80px;overflow:visible;filter:drop-shadow(0 2px 8px rgba(0,0,0,.6))}
@@ -54,9 +64,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--am);outline-offset:
 #trail{position:absolute;left:0;top:-7px;width:100px;height:14px;border-radius:7px;transform-origin:0 50%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.8));opacity:0;transition:opacity .25s;pointer-events:none}
 #trail.on{opacity:.9;transition:none}
 #capt{position:absolute;left:20px;right:20px;bottom:calc(38px + env(safe-area-inset-bottom));text-align:center;opacity:0;transition:opacity .16s;pointer-events:none;text-shadow:0 2px 14px rgba(0,0,0,.85),0 0 4px rgba(0,0,0,.7)}
-#capt.on{opacity:1}
+#capt.on{opacity:1}#capt.pop #rh{animation:hp .5s ease-out 2}
 #rn{display:block;font-weight:900;font-size:34px;line-height:1.02;letter-spacing:-.9px}
 #rh{display:block;font-weight:700;font-size:19px;margin-top:4px}
+@keyframes hp{0%{transform:none}35%{transform:scale(1.22);color:#7df58f}100%{transform:none}}
 @keyframes pop{0%{transform:scale(.86)}45%{transform:scale(1.2)}100%{transform:scale(1)}}
 @keyframes shk{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
 
