@@ -24,6 +24,18 @@
       view: function (t, c, R) { return c === 0 || t < I.tSt + 0.14 ? "os" : c === 1 || t < I.tO + 0.06 ? "out" : c < 4 || t < R.mv[1].te + 0.30 ? "drb" : c === 4 ? "chase" : "rim"; },
       soft: function (a, b) { return a === "drb" && b === "chase" && !S.R.mv[1].cut; }, dribble: function (t) { return t < I.tP; },
       win: function (t) { return t < I.mk + 0.02 ? (S.bw ? 0.20 : 0.42) : lerp(0.42, 1, sm((t - I.mk - 0.12) / 0.3)); }},
+    blok: {slow: 5, wy: 0.40, word: "Wsad!", end: 1.75, log: "Wsady", acts: [
+      {k: "block", g: "tap", sh: "jump", nm: "Blok", who: "S", bad: "Trójka wpadła"},
+      {k: "run", g: "go", sh: "run", nm: "Kontra", h: "przesuń w górę", who: "S", bad: "Nie ruszył do kontry"},
+      {k: "drb", z: 0, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
+      {k: "drb", z: 1, g: "", nm: "Zwód", who: "P", bad: "Strata w koźle"},
+      {k: "feed", g: "go", sh: "pass", nm: "Podanie", h: "przesuń do kolegi", who: "P", from: "Pf", to: "Sf", bad: "Piłka w aucie"},
+      {k: "jump", g: "tap", sh: "jump", nm: "Wyskok", who: "S", bad: "Piłka uciekła"},
+      {k: "dunk", g: "rel", nm: "Wsad", who: "S", bad: "Piłka od obręczy"}],
+      te: function () { return {block: I.tSt - 0.02, run: I.run, feed: I.tP, jump: I.tJ, dunk: I.tR}; }, from: function () { return I.t0; }, menu: function (u) { return I.tR - 0.045 + 0.028 * u; },
+      view: function (t, c, R) { return c === 0 || t < I.tSt + 0.27 ? "blk" : c === 1 || t < I.run + 0.30 ? "go" : c < 4 || t < R.mv[1].te + 0.30 ? "drb" : c === 4 || t < I.tC - 0.10 ? "feed" : "rim"; },
+      soft: function (a, b) { return a === "drb" && b === "feed"; }, dribble: function (t) { return t > 0.4 && t < I.tP; },
+      win: function (t) { return RULE.kontra.win(t); }},
     trojka: {slow: 4, wy: 0.66, word: "Trójka!", end: 2.5, log: "Rzuty", acts: [
       {k: "reb", g: "tap", nm: "Zbiórka", who: "S", bad: "Nie złapał piłki"},
       {k: "out", g: "go", sh: "run", nm: "Za łuk", h: "przesuń w dół", who: "S", bad: "Piłka wybita"},
@@ -116,7 +128,7 @@
      gdy wejdzie w zielone pole na końcu, trzeba przesunąć palcem w tę samą stronę — */
   var pth = $("pth"), pR = $("pr"), pT = $("pt"), pW = $("pw"), pG = $("pg");
   function road(q) { // punkty toru na ekranie i długość liczona po ekranie, więc światło biegnie równo
-    var L = q.a.sh === "pass" ? api.game.lane("Sf", q.a.to, 2.2, 2.3, 0.62, 22) : q.a.sh === "run" ? api.game.lane("Sf", I.out, 1.5, 0, 1.25, 22) : api.game.path(q.te, 26); if (!L) return false; var d = [0], i; for (i = 1; i < L.length; i++) d.push(d[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); q.L = L; q.D = d; q.len = d[d.length - 1];
+    var L = q.a.sh === "pass" ? api.game.lane(q.a.from || "Sf", q.a.to, 2.2, 2.3, 0.62, 22) : q.a.sh === "run" ? api.game.lane("Sf", I.out, RL === RULE.blok ? 2.6 : 1.5, 0, 1.25, 22) : api.game.path(q.te, 26); if (!L) return false; var d = [0], i; for (i = 1; i < L.length; i++) d.push(d[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); q.L = L; q.D = d; q.len = d[d.length - 1];
     if (q.a.sh === "lob") { var bow = Math.min(58, G.clientWidth * 0.13) * (L[L.length - 1][0] > G.clientWidth * 0.5 ? -1 : 1); for (i = 0; i < L.length; i++) { var u = d[i] / q.len; L[i][0] += bow * 4 * u * (1 - u); } } // zza pleców lot widać prawie pionowo, więc znak wygina się w bok
     var a = at(q, 0), b = at(q, 1); q.dir = Math.atan2(b[1] - a[1], b[0] - a[0]); return q.len > 24; }
   function at(q, u) { // punkt toru w ułamku długości
@@ -128,7 +140,7 @@
   function lift(q) {
     var w = G.clientWidth, h = G.clientHeight, p = api.game.at(q.a.who), e = api.game.at(q.a.who + "h"), k = cl((p[1] - e[1]) / 1.55, 18, 90), H = cl(h * 0.25, 120, 230), b = H * 0.21, m = b + 14, i;
     if (!q.sd) q.sd = w - p[0] - k * 1.7 > 2 * b + 26 || w - p[0] > p[0] ? 1 : -1; // po stronie, gdzie jest więcej miejsca
-    var x = cl(p[0] + q.sd * (k * 1.6 + b), m, w - m), y = cl(p[1] + k * 2.2, h * 0.36 + 0.3 * H, h * 0.75); q.x = q.x == null ? x : q.x + (x - q.x) * 0.25; q.y = q.y == null ? y : q.y + (y - q.y) * 0.25;
+    var x = cl(p[0] + q.sd * (k * (q.k === "block" ? 3.6 : 1.6) + b), m, w - m), y = cl(p[1] + k * 2.2, h * 0.36 + 0.3 * H, h * 0.75); q.x = q.x == null ? x : q.x + (x - q.x) * 0.25; q.y = q.y == null ? y : q.y + (y - q.y) * 0.25;
     var lit = (1 - cl(q.lv == null ? 1 : q.lv)) / q.gz, N = 5, hh = H * 0.30, st = (H - hh) / N, bar = st * 0.62, T = "", W = "", X = q.x, Y = q.y;
     for (i = 0; i < N; i++) { var a = b * 0.66, y1 = Y - i * st, d = "M" + pt(X - a, y1) + "H" + (X + a).toFixed(1) + "V" + (y1 - bar).toFixed(1) + "H" + (X - a).toFixed(1) + "Z"; if (q.res || (i + 0.5) / N <= lit) W += d; else T += d; }
     var g = Y - N * st; pR.setAttribute("d", ""); pT.setAttribute("d", T); pW.setAttribute("d", W); pG.setAttribute("d", "M" + pt(X - b, g) + "L" + pt(X, g - hh) + "L" + pt(X + b, g) + "Z"); q.L = [[X, Y]]; q.top = Y - H;
@@ -153,7 +165,7 @@
   }
   var CX = 0, CY = 0;
   function say(t, c, sub) { word.innerHTML = ""; var b = document.createElement("b"); b.textContent = t; word.appendChild(b); if (sub) { var s = document.createElement("span"); s.textContent = sub; word.appendChild(s); } word.className = ""; void word.offsetWidth; word.className = "on " + c; }
-  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.max(112, (t || "").length * 9.9 + 16); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * (c === 2 ? RL.wy : 0.40)).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else if (q.a.sh === "jump") word.style.transform = "translate3d(" + cl(q.x || w / 2, m, w - m).toFixed(0) + "px," + cl((q.top || h * 0.4) - 40, 100, h * 0.6).toFixed(0) + "px,0)"; else if (q.a.sh) { var o = q.L ? at(q, 0.5) : [w / 2, h * 0.4], l = q.a.sh === "lob", r = q.a.sh === "run"; word.style.transform = "translate3d(" + cl(l ? o[0] - 150 : r ? w / 2 : o[0], m, w - m).toFixed(0) + "px," + (l ? h * 0.36 : r ? h * 0.30 : cl(o[1] - 150, 150, h * 0.6)).toFixed(0) + "px,0)"; } else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
+  function near(c, q, t) { var w = G.clientWidth, h = G.clientHeight, m = Math.min(w / 2, Math.max(112, (t || "").length * 9.9 + 16)); word.classList.toggle("mid", !!c); if (c) word.style.transform = "translate3d(" + (w / 2).toFixed(0) + "px," + (h * (c === 2 ? RL.wy : 0.40)).toFixed(0) + "px,0)"; else if (q.z != null) word.style.transform = "translate3d(" + cl(CX, m, w - m).toFixed(0) + "px," + (CY - 74).toFixed(0) + "px,0)"; else if (q.a.sh === "jump") word.style.transform = "translate3d(" + cl(q.x || w / 2, m, w - m).toFixed(0) + "px," + cl((q.top || h * 0.4) - 40, 100, h * 0.6).toFixed(0) + "px,0)"; else if (q.a.sh) { var o = q.L ? at(q, 0.5) : [w / 2, h * 0.4], l = q.a.sh === "lob", r = q.a.sh === "run"; word.style.transform = "translate3d(" + cl(l ? o[0] - 150 : r ? w / 2 : o[0], m, w - m).toFixed(0) + "px," + (l ? h * 0.36 : r ? h * 0.30 : cl(o[1] - 150, 150, h * 0.6)).toFixed(0) + "px,0)"; } else word.style.transform = "translate3d(" + cl(MX + MS * MH * 0.16, m, w - m).toFixed(0) + "px," + (MY - 34 > 96 ? MY - 34 : MY + MH + 44).toFixed(0) + "px,0)"; }
   var num = function (x, d) { return x.toFixed(d).replace(".", ","); };
 
   /* — stan gry — */
@@ -219,13 +231,13 @@
     S.jc = cut; var a = ts * 0.06; return {t: S.t, sdt: sdt, view: S.view, cut: cut, fov: S.fov, shake: S.shk > 0.01 ? [Math.sin(a) * S.shk, Math.cos(a * 1.3) * S.shk] : null};
   }
   function done(q) { // zagranie wyszło
-    var k = q.k, end = k === "dunk" || k === "shot"; Snd[{lob: "pass", reb: "steal", out: "drb"}[k] || k](); if (k === "steal" || k === "reb") Snd.crowd(0.30, 1500, 0.15); if (k === "drb" || k === "out") { S.kick = k === "out" ? 0 : q.res === "p" ? 1.25 : 0.9; Snd.crowd(q.res === "p" ? 0.50 : 0.32, q.res === "p" ? 1700 : 1200, 0.12); } if (k === "jump") Snd.crowd(0.34, 1300, 0.2);
+    var k = q.k, end = k === "dunk" || k === "shot"; Snd[{lob: "pass", feed: "pass", reb: "steal", block: "steal", out: "drb", run: "jump"}[k] || k](); if (k === "steal" || k === "reb" || k === "block") Snd.crowd(0.30, 1500, 0.15); if (k === "drb" || k === "out") { S.kick = k === "out" ? 0 : q.res === "p" ? 1.25 : 0.9; Snd.crowd(q.res === "p" ? 0.50 : 0.32, q.res === "p" ? 1700 : 1200, 0.12); } if (k === "jump") Snd.crowd(0.34, 1300, 0.2);
     if (!end || q.res !== "p" || k === "shot") fade(mtr); if (q.a.sh) fade(pth); if (q.z == null || q.z === 1) fade(chev); capt.className = ""; S.cur++; steps(); if (!end) return;
     S.win = 1; S.wt = 0; S.bw = q.res === "p"; if (k === "shot") { if (q.res === "o") { S.tgt = I.mk - 0.02; S.evs = [[S.tgt, "rim", 13]]; I.mk = api.game.rattle(); } else if (q.res === "g") S.evs = [[I.mk - 0.03, "rim", 4]]; Snd.crowd(0.20, 520, 0.12); return; } // rzut: hala cichnie, aż piłka doleci
     if (!S.bw) S.shk = 0.5; Snd.crowd(S.bw ? 0.12 : 0.95, S.bw ? 380 : 2600, S.bw ? 0.05 : 0.08); buzz(60);
   }
   function slam() { var fl = $("flash"), sh = !!RL.acts[RL.acts.length - 1].hang; fl.classList.remove("on"); void fl.offsetWidth; fl.classList.add("on"); S.shk = sh ? 0.22 : 0.5; fade(mtr); if (S.bw || sh) { Snd.net(); Snd.crowd(1, 2700, 0.05); } if (sh) buzz(60); }
-  function lost(q) { [mtr, chev, pth].forEach(fade); capt.className = ""; if (q.g === "rel" && !q.bad) { S.how = "bez dotknięcia"; log(); } letgo(); S.lives--; hud(); steps(); $("shade").classList.add("on"); var why = q.bad || (q.g === "rel" ? "zabrakło dotknięcia" : "za późno"); near(1); say(q.k === "shot" ? (q.err != null && q.err < 0 ? "Za krótko" : "Za mocno") : q.a.bad, "fl", why); if (!q.bad) { Snd.miss(); buzz(30); } Snd.crowd(0.42, 480, 0.12); setTimeout(function () { Snd.crowd(0.12, 420, 0.8); }, 500); if (q.k === "pass" || q.k === "lob") setTimeout(function () { Snd.whistle(); }, 950); }
+  function lost(q) { [mtr, chev, pth].forEach(fade); capt.className = ""; if (q.g === "rel" && !q.bad) { S.how = "bez dotknięcia"; log(); } letgo(); S.lives--; hud(); steps(); $("shade").classList.add("on"); var why = q.bad || (q.g === "rel" ? "zabrakło dotknięcia" : "za późno"); near(1); say(q.k === "shot" ? (q.err != null && q.err < 0 ? "Za krótko" : "Za mocno") : q.a.bad, "fl", why); if (!q.bad) { Snd.miss(); buzz(30); } Snd.crowd(0.42, 480, 0.12); setTimeout(function () { Snd.crowd(0.12, 420, 0.8); }, 500); if (q.k === "pass" || q.k === "lob" || q.k === "feed") setTimeout(function () { Snd.whistle(); }, 950); }
 
   /* — po narysowaniu klatki: znaki na ekranie i dźwięk piłki — */
   var fpsEl = null;
@@ -264,6 +276,7 @@
     var L = LVL[cur]; $("lt").textContent = L.t; $("ls").textContent = L.s; $("ll").textContent = L.lead; $("nt").innerHTML = L.note; var o = $("lvs"); o.innerHTML = "";
     LVL.forEach(function (q, n) { var p = prog(n), b = document.createElement("button"); b.type = "button"; b.className = n === cur ? "on" : ""; b.setAttribute("aria-pressed", String(n === cur));
       b.innerHTML = "<i>" + (n + 1) + "</i><b></b><span></span><em>" + won(p).map(function (w) { return "<u" + (w ? " class='w'" : "") + "></u>"; }).join("") + "</em>"; b.querySelector("b").textContent = q.t; b.querySelector("span").textContent = p.b ? "rekord " + p.b.toLocaleString("pl-PL") : "nowy"; b.onclick = function () { pick(n); }; o.appendChild(b); });
+    var c = o.children[cur]; o.scrollLeft = c.offsetLeft - o.offsetLeft - (o.clientWidth - c.offsetWidth) / 2; // wybrany poziom w kadrze
   }
   function pick(n) { // zmiana poziomu: nowa hala buduje się pod planszą ładowania
     if (n === cur || pick.on) return; pick.on = true; Snd.start(); Snd.ui(); $("load").querySelector("p").textContent = "Buduję halę: " + LVL[n].s.split(",")[0].split(" w ")[1] + "…"; G.setAttribute("data-s", "load");

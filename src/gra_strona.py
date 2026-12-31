@@ -28,6 +28,12 @@ LEVELS = [
              "<p><b>Prawdziwe, z zapisu ESPN:</b> w końcówce meczu Filadelfii w Phoenix (30 grudnia) Suns przegrywali 113:115. Na 58,3 sekundy przed końcem Dunn spudłował za trzy, na 56,5 piłkę w ataku zebrał Gillespie, "
              "a na 51,3 trafił z kozła na 116:115. Z miejsca rzutu w zapisie wychodzi 31 stóp, czyli 9,3 m. Phoenix nie oddało już prowadzenia i wygrało 123:117. Zegar nad tablicą pokazuje te chwile. Z danych są też miejsca obu rzutów, nazwiska, numery, wzrost i waga, zawodnicy na parkiecie i hala.</p>"
              "<p><b>Umowne:</b> miejsce zbiórki, tory i tempo biegu, wyjście za łuk (kamera pomija jego część), ustawienie pozostałych i to, że krył go Maxey. " + UMOWNE},
+    {"nr": 3, "id": "mobley", "plan": "blok", "t": "Blok Mobleya", "s": "Cleveland w Orlando, 16 grudnia",
+     "lead": "Mobley zablokował trójkę z rogu, pobiegł do kontry i niecałe sześć sekund później skończył ją wsadem.",
+     "note": "<p><b>To jest gra.</b> Punkty, rundy, zwody Mitchella, rywale na jego drodze i nieudane zagrania są zmyślone i nie mają nic wspólnego z przebiegiem meczu.</p>"
+             "<p><b>Prawdziwe, z zapisu ESPN:</b> w 3. kwarcie meczu Cleveland w Orlando (16 grudnia) Mobley zablokował rzut da Silvy za trzy na 29,5 sekundy przed końcem kwarty, a piłkę zebrał Mitchell. "
+             "Na 23,9 sekundy Mobley skończył kontrę wsadem po podaniu Mitchella i było 99:71. Cleveland wygrało 130:112. Zegar nad tablicą pokazuje te chwile. Z danych są też miejsca obu rzutów, nazwiska, numery, wzrost i waga, zawodnicy na parkiecie i hala.</p>"
+             "<p><b>Umowne:</b> skąd dobiegał Mobley i jak wyskoczył do bloku, tor odbitej piłki, miejsce zbiórki, tory i tempo biegu oraz to, kto kogo krył. " + UMOWNE},
 ]
 
 
@@ -44,6 +50,11 @@ def sprawdz(L, X):
                     "man": {"Barlow": "Bridges", "Wade": "Dunn", "Brown": "Booker", "Simons": "Goodwin"}}  # rb: miejsce zbiórki w stopach (umowne), at i man: ustawienie i krycie (umowne)
         assert sorted(p["iso"]["at"]) == sorted(d[1] for d in p["tm"]) and sorted(p["iso"]["man"]) == sorted(d[1] for d in p["op"])
 
+    if L["nr"] == 3:
+        Z, b = X["pbp"], p["bl"]
+        assert p["n"] == "Mobley" and p["pa"][1] == "Mitchell" and (p["a"], p["h"], p["s"], p["q"], p["f"]) == (99, 71, 23.9, 3, "d") and (X["game"]["fa"], X["game"]["fh"]) == (130, 112)
+        assert b["by"] == p["id"] and b["o"][1] == "da Silva" and b["g"] == [48, 0] and b["p"] == 3 and b["clk"] == [29.5, 23.9]
+        assert Z[0]["who"] == ["Tristan da Silva", "Evan Mobley"] and Z[0]["s"] == 29.5 and not Z[0]["made"] and Z[1]["type"] == "Defensive Rebound" and Z[1]["who"] == ["Donovan Mitchell"] and Z[2]["who"] == ["Evan Mobley", "Donovan Mitchell"]
 
 src = open(os.path.join(ROOT, "proba", "index.html"), encoding="utf-8").read()
 shutil.rmtree(OUT, ignore_errors=True)

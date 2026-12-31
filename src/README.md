@@ -203,10 +203,10 @@ Poranny automat ich nie buduje i nie zmienia; strona główna zostaje na starym 
 `cd src/sim3d && npm run build`, potem `python3 src/proba.py` (`proba/`, pomiar płynności), `python3 src/model_strona.py` (`model/`, stała
 strona z własnymi kopiami plików) i `python3 src/gra_strona.py` (`gra/`, też z własnymi kopiami plików).
 
-**Poziomy.** Każdy to jedna prawdziwa akcja. 1: kontra Flagga (Miami w Dallas, 29.12), 2: trójka Gillespiego z 31 stóp (Filadelfia w Phoenix, 30.12).
+**Poziomy.** Każdy to jedna prawdziwa akcja. 1: kontra Flagga (Miami w Dallas, 29.12), 2: trójka Gillespiego z 31 stóp (Filadelfia w Phoenix, 30.12), 3: blok Mobleya i kontra (Cleveland w Orlando, 16.12).
 Nowy poziom: `python3 src/gra_poziom.py <numer> <plik wydania> <gospodarze> <nazwisko>` zapisuje akcję, parkiet, logo i zapis zdarzeń ESPN w
-`src/gra/poziomy/<numer>.json` (gra nie zależy potem od wydania); tytuł, opis i nota wchodzą do `LEVELS` w `src/gra_strona.py`, a `sprawdz()`
-porównuje je z danymi. Kroki gry (co, kiedy, jakim gestem, co przy błędzie) są w `RULE` w `src/gra/gra.js`; dziś są dwa rodzaje: `kontra`
+`src/gra/poziomy/<numer>.json`; akcję spoza Akcji nocy bierze wprost z `data/pbp` (opis na górze skryptu, `blok` dopisuje blok i zbiórkę) (gra nie zależy potem od wydania); tytuł, opis i nota wchodzą do `LEVELS` w `src/gra_strona.py`, a `sprawdz()`
+porównuje je z danymi. Kroki gry (co, kiedy, jakim gestem, co przy błędzie) są w `RULE` w `src/gra/gra.js`; dziś są trzy rodzaje: `blok` (`blockScene` w `plan2.js`, dalej jak kontra po zbiórce), `kontra`
 (`failPlan` w `src/sim3d/gra.js`, `drybling.js`) i `trojka` (`src/sim3d/iso.js`: zbiórka w ataku, wyjście za łuk, dwa zwody, rzut). Rekordy i trzy piłki
 poziomu (zaliczona runda, trzy rundy w jednej grze, runda bezbłędna) zapisuje przeglądarka (`mbgra.lv.<id>`); ładuje się tylko parkiet wybranego poziomu.
 

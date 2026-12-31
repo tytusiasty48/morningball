@@ -56,17 +56,17 @@ export function dribPlan(pl, o) {
   const PA = new St(t0, dt, PAp); PA._raw = base._raw;
   for (let i = 0; i < N; i++) { let x = 0, z = 0, w = 0; for (let k = -18; k <= 18; k += 3) { const j = Math.max(0, Math.min(N - 1, i + k)), n = P.prp(fw[j]), h = 1 - Math.abs(k) / 21; x += (PAp[j].x - n.x * off[j] * 0.32) * h; z += (PAp[j].z - n.z * off[j] * 0.32) * h; w += h; } CM.push(P.V(x / w, z / w)); }
   // biegnący skrzydłem trzyma szerszy pas, żeby nie wpaść w zwody
-  const sc = pl.SC, tm = tH + 1.2, d0 = P.sub(sc.at(tm), base.at(tm)), sd = d0.z < 0 ? -1 : 1, SCp = []; for (let i = 0; i < N; i++) { const t = t0 + i * dt, q = sc.at(t), w = sm((t - tH + 0.05) / 0.7) * (1 - sm((t - tP + 0.95) / 0.95)), z = q.z + sd * 4.2 * w; SCp.push(P.V(q.x, Math.max(2.4, Math.min(47.6, z)))); }
+  const sc = pl.SC, tm = tH + 1.2, d0 = P.sub(sc.at(tm), base.at(tm)), sd = d0.z < 0 ? -1 : 1, SCp = []; for (let i = 0; i < N; i++) { const t = t0 + i * dt, q = sc.at(t), w = sm((t - tH + 0.05) / 0.7) * (1 - sm((t - tP + 0.95) / 0.95)), z = q.z + sd * (pl.blk ? 2.0 : 4.2) * w; SCp.push(P.V(q.x, Math.max(2.4, Math.min(47.6, z)))); }
   const v = Object.assign({}, pl, {PA, SC: new St(t0, dt, SCp), _lt: null, _bs: null, _dk: null, _rs: null, _gd: null});
   /* rywale na drodze: pierwszy to ten, który stracił piłkę, drugi kryje prowadzącego. Biegną do obrony, zatrzymują się przodem, dają się minąć */
-  const D = [pl.OB, pl.DPt].map((tr, i) => { const m = M[i], te = m.te, lead = 0.62, g0 = i ? 8.6 : 8.2, tc = te - lead, ta = i ? 0.05 : -0.16, side = -m.s;
+  const D = [pl.blk ? pl.blk.rv : pl.OB, pl.DPt].map((tr, i) => { const m = M[i], te = m.te, lead = 0.62, g0 = i ? 8.6 : 8.2, tc = te - lead, ta = i ? 0.05 : pl.blk ? 0.2 : -0.16, side = -m.s;
     const front = (t) => { const j = Math.max(0, Math.min(N - 1, Math.round((t - t0) / dt))), q = PA.at(t), f = fw[j], n = P.prp(f), u = cl((t - tc) / lead); return P.add(P.add(q, P.mul(f, lerp(g0, 3.7, u))), P.mul(n, side * 0.95 * sm((t - tc) / 0.45))); };
     const p0 = tr.at(ta), v0 = P.mul(P.sub(tr.at(ta + 0.05), tr.at(ta - 0.05)), 10), p1 = front(tc), v1 = P.mul(P.sub(front(tc + 0.06), front(tc)), 1 / 0.06), T = tc - ta, pe = front(te), ve = P.mul(P.sub(front(te), front(te - 0.06)), 1 / 0.06), je = Math.round((te - t0) / dt), f = fw[je], n = P.prp(f);
     const at0 = (t) => { if (t <= ta) return tr.at(t); if (t < tc) { const u = (t - ta) / T, a = u * u, b = a * u; return P.V((2 * b - 3 * a + 1) * p0.x + (b - 2 * a + u) * T * v0.x + (3 * a - 2 * b) * p1.x + (b - a) * T * v1.x, (2 * b - 3 * a + 1) * p0.z + (b - 2 * a + u) * T * v0.z + (3 * a - 2 * b) * p1.z + (b - a) * T * v1.z); }
       if (t <= te) return front(t); const x = t - te, k = 0.24, s = k * (1 - Math.exp(-x / k)), r = Math.max(0, x - 0.95); return P.add(P.add(pe, P.mul(ve, s)), P.mul(f, 7 * r * r)); };
     const pts = []; for (let j = 0; j < N; j++) pts.push(at0(t0 + j * dt)); const tk = new St(t0, dt, pts);
     const d = {i, te, tc, ta, side, m, q: null, n, tk, amp: () => (d.q === "p" ? 1.9 : d.q === "g" ? 1.4 : 0.8), at: (t) => { const q = tk.at(t), x = t - te; if (x <= 0) return q; return P.add(q, P.mul(n, side * (d.amp() * sm(x / 0.42) + 2.4 * sm((x - 0.30) / 0.9)))); }}; return d; });
-  v.OB = D[0]; v.DPt = D[1]; v.dr = {sF: sd, cut: M[1].s === sd, M, D, cam: new St(t0, dt, CM), fw: new St(t0, dt, fw), cv: new St(t0, dt, cv), A0: M[0].A, tau};
+  v.OB = pl.blk ? Object.assign({}, D[0], {at: (t) => (t < 0.2 ? pl.blk.sh : D[0]).at(t)}) : D[0]; v.DPt = D[1]; v.dr = {sF: sd, cut: M[1].s === sd, M, D, cam: new St(t0, dt, CM), fw: new St(t0, dt, fw), cv: new St(t0, dt, cv), A0: M[0].A, tau};
   return v;
 }
 /* aktywny zwód w chwili t: {m, K, x czas w nagraniu, w waga nagrania} (przy przejściu między zwodami dwa) */

@@ -34,6 +34,15 @@ export function failPlan(pl, k, te, pos, side, j) {
     f.SC = {at: (t) => { if (t <= te) return SC.at(t); const u = P.sm(Math.min(1, (t - te) / 0.55)), w = 1 - (1 - u) * (1 - u); return P.V(P.lerp(s0.x, s1.x, w), P.lerp(s0.z, s1.z, w)); }};
     for (const n of ["PA", "DS", "DPt"]) f[n] = hold(pl[n], c); f.OB = hold(pl.OB, te + 0.3); f.dr = null;
     f.X = Object.assign({}, X, {react: 99}); f._sim = Object.assign({}, pl._sim, {ct: c}); f._xt = pl._xt && {T: pl._xt.T.map((s) => hold(s, c)), O: pl._xt.O.map((s) => hold(s, c))};
+  } else if (k === "block") { // blok spóźniony: piłka przechodzi nad dłonią i wpada do kosza po lewej; dalej nikt nie rusza do kontry
+    const c = X.react, L = [94 - P.RX, 10.3, P.RZ], T = 1.05; fl = flight(pos, aim(pos, L, T), T); const n = fl.pts.length, dn = flight([L[0], 9.5, L[2]], [0, -9, 0.6], 3); fl.pts = fl.pts.concat(dn.pts); fl.ev = [[n / 120, "net", 1], ...dn.ev.map((e) => [e[0] + n / 120, e[1], e[2]])];
+    for (const q of ["PA", "SC", "DS", "DPt"]) f[q] = hold(pl[q], c); f.OB = hold(pl.OB, 0.1); f.dr = null; f.X = Object.assign({}, X, {react: 99}); f._sim = Object.assign({}, pl._sim, {ct: c}); f._xt = pl._xt && {T: pl._xt.T.map((s) => hold(s, c)), O: pl._xt.O.map((s) => hold(s, c))}; f.tG = 99;
+  } else if (k === "run") { // nie ruszył do kontry: staje, a akcja ucieka
+    const s0 = pl.SC.at(te), v0 = P.mul(P.sub(s0, pl.SC.at(te - 0.05)), 20); f.nd = true; f.J = []; f.SC = {at: (t) => (t <= te ? pl.SC.at(t) : P.add(s0, P.mul(v0, 0.35 * (1 - Math.exp(-(t - te) / 0.35)))))}; f.tC = te; f.fev = []; return f;
+  } else if (k === "feed") { // podanie za plecy biegnącego, piłka wychodzi za linię końcową
+    const to = pl.SC.at(pl.tC), T = Math.max(0.3, pl.tC - te), d = P.nrm(P.sub(to, P.V(pos[0], pos[2]))), n = P.prp(d), s = n.x * (P.RX - to.x) + n.z * (P.RZ - to.z) > 0 ? -1 : 1; fl = flight(pos, aim(pos, [to.x + d.x * 1.5 + n.x * s * 3.6, 6.4, to.z + d.z * 1.5 + n.z * s * 3.6], T), 4); f.nd = true; f.J = [];
+  } else if (k === "jump" && pl.blk) { // zgubiony krok: piłka wypada z rąk i ucieka za linię końcową
+    const d = P.nrm(P.sub(P.V(P.RX, P.RZ), pl.SC.at(te))); fl = flight(pos, [d.x * 13, 3.5, d.z * 13 + 5 * cz], 4); f.nd = true; f.J = [];
   } else if (k === "drb") { // zwód się nie udał: rywal wybija piłkę w bok i biegnie za nią, prowadzący wytraca rozpęd
     const d = pl.dr.D[j], w = pl.dr.fw.at(te), n = P.prp(w), sd = d.side, q0 = pl.PA.at(te), v0 = P.mul(P.sub(q0, pl.PA.at(te - 0.05)), 20), e0 = d.tk.at(te), u0 = P.mul(P.sub(e0, d.tk.at(te - 0.05)), 20);
     fl = flight(pos, [w.x * 2.5 + n.x * sd * 12.5, 3.2, w.z * 2.5 + n.z * sd * 12.5], 4); f.nb = f.nd = true; f.J = []; f.fi = j;

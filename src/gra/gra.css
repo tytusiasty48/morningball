@@ -99,9 +99,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--am);outline-offset:
 h1{font-weight:900;font-size:clamp(44px,14.4vw,62px);line-height:.92;letter-spacing:-2.2px;margin:0 0 10px;text-wrap:balance}
 @media (min-width:700px) and (min-height:600px){h1{font-size:58px}}
 .ls{font-size:16.5px;font-weight:700;color:var(--am);margin:0 0 6px}
-.lvs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(calc(50% - 5px),1fr);gap:10px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none;touch-action:pan-x}
+.lvs{display:grid;grid-auto-flow:column;grid-auto-columns:42%;gap:10px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none;touch-action:pan-x}
 .lvs button{position:relative;display:grid;grid-template-columns:auto 1fr;column-gap:11px;align-items:center;text-align:left;background:rgba(20,24,33,.86);padding:11px 12px 12px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.14)}
-.lvs button.on{background:rgba(251,191,36,.13);box-shadow:inset 0 0 0 3px var(--am)}
+.lvs{scroll-snap-type:x proximity}.lvs button{scroll-snap-align:center}.lvs button.on{background:rgba(251,191,36,.13);box-shadow:inset 0 0 0 3px var(--am)}
 .lvs i{grid-row:1/4;font-style:normal;font-weight:900;font-size:44px;line-height:.9;letter-spacing:-2px;color:rgba(255,255,255,.4)}.lvs .on i{color:var(--am)}
 .lvs b{font-weight:800;font-size:16.5px;line-height:1.12;letter-spacing:-.2px}.lvs span{font-size:14.5px;font-weight:600;color:#c6cddb;font-variant-numeric:tabular-nums}
 .lvs em{display:flex;gap:5px;margin-top:6px}.lvs u{width:13px;height:13px}
