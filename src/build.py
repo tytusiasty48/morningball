@@ -78,11 +78,14 @@ def logo(t, cls="lg"):  # przezroczyste PNG ESPN (wersja na ciemne tło), osadzo
 # (te same wzory co w textures._finish), wynik jako obraz wzoru SVG; bez JS zostaje sam powtarzany kafelek
 def kits(a, h):
     """Barwy koszulek obu drużyn (goście, gospodarze): [koszulka, napisy, lamówki, obwódka]. Koszulka w głównej barwie klubu; gdy obie byłyby
-    podobne, bierzemy kolory rozróżnione na stronie (pairv). Lamówki w drugiej barwie klubu, obwódka jasna przy ciemnej koszulce."""
+    podobne, bierzemy kolory rozróżnione na stronie (pairv), a gdy to nie wystarcza, goście grają na biało. Lamówki w drugiej barwie klubu, obwódka jasna przy ciemnej koszulce."""
     dist = lambda x, y: sum(abs(p - q) for p, q in zip(rgb(x), rgb(y)))
     fill = (C[a][0], C[h][0]) if dist(C[a][0], C[h][0]) >= 170 else pairv(a, h)
     out = []
-    for t, f in zip((a, h), fill):
+    if dist(*fill) < 150:  # dalej podobne: goście na biało, z napisami w swojej barwie
+        ink = next((x for x in C[a][:2] if lum(x) < 0.45), "#0b0d12")
+        fill, out = (fill[1],), [["#f4f5f7", ink, ink, "#0b0d12"]]
+    for t, f in zip((a, h)[-len(fill):], fill):
         ink = "#ffffff" if lum(f) < 0.6 else "#0b0d12"
         out.append([f, ink, next((x for x in (C[t][1], C[t][0]) if dist(x, f) >= 150), ink), "#aab3c2" if lum(f) < 0.2 else "#0b0d12"])
     return out
