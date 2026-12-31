@@ -279,7 +279,7 @@
   if (TCH) {
     var each = function (e, f) { for (var i = 0; i < e.changedTouches.length; i++) { var t = e.changedTouches[i]; f("t" + t.identifier, t.clientX, t.clientY); } };
     G.addEventListener("touchstart", function (e) { if (free(e)) return; e.preventDefault(); each(e, function (i, x, y) { down(i, x, y, e); }); }, {passive: false});
-    G.addEventListener("touchmove", function (e) { if (e.target.closest && e.target.closest(".sheet")) return; e.preventDefault(); each(e, function (i, x, y) { move(i, x, y, e); }); }, {passive: false});
+    G.addEventListener("touchmove", function (e) { if (e.target.closest && e.target.closest(".sheet,.lvs")) return; e.preventDefault(); each(e, function (i, x, y) { move(i, x, y, e); }); }, {passive: false});
     addEventListener("touchend", function (e) { each(e, function (i) { up(i, e); }); }); addEventListener("touchcancel", function (e) { each(e, function (i) { up(i, e, true); }); });
   }
   var ptr = function (f) { return function (e) { if (TCH && e.pointerType === "touch") return; f(e); }; }; // mysz i rysik

@@ -26,7 +26,7 @@ LEVELS = [
      "lead": "Minuta do końca, Suns przegrywają 113:115. Gillespie zebrał piłkę po pudle kolegi i trafił z 31 stóp.",
      "note": "<p><b>To jest gra.</b> Punkty, rundy, zwody Gillespiego i nieudane zagrania są zmyślone i nie mają nic wspólnego z przebiegiem meczu.</p>"
              "<p><b>Prawdziwe, z zapisu ESPN:</b> w końcówce meczu Filadelfii w Phoenix (30 grudnia) Suns przegrywali 113:115. Na 58,3 sekundy przed końcem Dunn spudłował za trzy, na 56,5 piłkę w ataku zebrał Gillespie, "
-             "a na 51,3 trafił z kozła z 31 stóp (9,3 m) na 116:115. Phoenix nie oddało już prowadzenia i wygrało 123:117. Zegar nad tablicą pokazuje te chwile. Z danych są też miejsca obu rzutów, nazwiska, numery, wzrost i waga, zawodnicy na parkiecie i hala.</p>"
+             "a na 51,3 trafił z kozła na 116:115. Z miejsca rzutu w zapisie wychodzi 31 stóp, czyli 9,3 m. Phoenix nie oddało już prowadzenia i wygrało 123:117. Zegar nad tablicą pokazuje te chwile. Z danych są też miejsca obu rzutów, nazwiska, numery, wzrost i waga, zawodnicy na parkiecie i hala.</p>"
              "<p><b>Umowne:</b> miejsce zbiórki, tory i tempo biegu, wyjście za łuk (kamera pomija jego część), ustawienie pozostałych i to, że krył go Maxey. " + UMOWNE},
 ]
 

@@ -18,13 +18,14 @@ export function isoPlan(p, i, side, o) {
   const U = P.nrm(V(1, 0.06 * zs)), N = P.prp(U), RB = V(X.rb[0], X.rb[1]), O1 = P.nrm(V(-0.948, 0.316 * zs)); // U: kierunek kozłowania przed rzutem, N: w prawo; RB: miejsce zbiórki, O1: kierunek wyjścia za łuk
   /* — chwile — */
   const M = o.s.map((s, j) => { const K = KIND[o.k[j]]; return {kind: o.k[j], K, s, mir: s !== K.sd, A: s !== K.sd ? other(K.A) : K.A, B: s !== K.sd ? other(K.B) : K.B, te: 0}; }), lk = link(M[0], M[1]);
-  const tH = 0.50, tc = 1.50, T = 1.35; M[0].te = tc + 0.80; M[1].te = M[0].te + lk.D; const one = M[1].te + 0.52, tR = one + 0.78, mk = tR + T;
+  const tH = 0.50, tc = 1.50, T = 1.35; M[0].te = tc + 0.74; M[1].te = M[0].te + lk.D; const one = M[1].te + 0.52, tR = one + 0.78, mk = tR + T;
   const tau = (m, t) => m.K.te + (t - m.te) * m.K.sp, inv = (m, x) => m.te + (x - m.K.te) / m.K.sp, e2 = M[0].te + lk.x;
   M[0].a = inv(M[0], Math.max(M[0].K.a, M[0].K.hold - 0.12)); M[0].b = e2; M[1].a = e2; M[1].b = one - 0.17; M[0].wi = 0.12; M[1].wi = 0.14; M[1].wo = 0.16;
   /* — tor: szybkość z nagrania zwodu (trochę mniejsza), przesunięcia w bok jak przy zwodach w kontrze; kończy dokładnie w miejscu rzutu z ESPN — */
   const t0 = -2.0, t1 = mk + 3.4, NN = Math.ceil((t1 - t0) / dt) + 2, sp = (t) => { let v = 6.0; for (const m of M) { const w = sm((t - m.a) / 0.12) * sm((m.b + 0.12 - t) / 0.16); if (w > 0) v = lerp(v, 0.70 * mvAt(CLIPS[m.K.clip].mv.v, tau(m, t)) * m.K.sp, w); } return v * (1 - sm((t - one + 0.02) / 0.50)); };
   const off = (t) => { let x = 0; M.forEach((m, k) => { const u = tau(m, t), [A, a, d] = m.K.lat; x = x * (1 - 0.45 * sm((u - a) / d)) + m.s * A * 0.86 * sm((u - a) / d); if (!k && M[1].s === m.s) x *= 1 - 0.7 * sm((t - m.te - 0.42) / 0.46); }); return Math.max(-3.8, Math.min(3.8, x)); };
   const s_ = new Float32Array(NN); for (let k = 1; k < NN; k++) { const t = t0 + k * dt; s_[k] = s_[k - 1] + (t < tc - 0.4 ? 0 : sp(t) * dt); } const at_ = (A, t) => { const f = Math.max(0, Math.min(NN - 1.001, (t - t0) / dt)), j = Math.floor(f); return A[j] + (A[j + 1] - A[j]) * (f - j); };
+  { const k = Math.min(1, 15.0 / at_(s_, tR)); for (let j = 0; j < NN; j++) s_[j] *= k; } // cała droga przed rzutem mieści się na połowie ataku: powrót za linię środkową byłby błędem połów
   const L = at_(s_, tR), y0 = off(tR), line = (t, y) => P.add(P.sub(S, P.mul(U, L - at_(s_, t))), P.mul(N, y - y0)); // y: przesunięcie w bok
   const Q0 = P.add(RB, P.mul(P.nrm(V(-0.86, 0.5 * zs)), 8.2)), vr = 17.0, ta = 0.36; // Q0: skąd rusza na zbiórkę
   const pre = (t) => t < 0.28 ? V(lerp(Q0.x, RB.x, sm((t + 1.75) / 1.40)), lerp(Q0.z, RB.z, sm((t + 1.75) / 1.40))) : P.add(RB, P.mul(O1, (() => { const x = Math.max(0, t - 0.34); return vr * (x - ta * (1 - Math.exp(-x / ta))); })()));
@@ -39,7 +40,7 @@ export function isoPlan(p, i, side, o) {
     if (t <= te1) return front(t); const x = t - te1, k = 0.42, e = front(te1), v = P.mul(P.sub(e, front(te1 - 0.05)), 20), q1 = D[1], a = P.add(P.add(e, P.mul(v, 0.8 * k * (1 - Math.exp(-x / k)))), P.add(P.mul(N, q1.side * (q1.amp() * sm(x / 0.42) + (q1.q === "p" ? 0.5 : 0) * sm((x - 0.3) / 0.6))), P.mul(dR, 1.2 * sm(x / 0.6)))); // rozpęd do tyłu i krok w złą stronę
     const c = P.add(P.add(S, P.mul(dR, q1.q === "o" ? 2.9 : 3.6)), P.mul(N, q1.side * 0.9)), w = q1.q === "p" ? 0 : sm((t - one - 0.12) / 0.62); return V(lerp(a.x, c.x, w), lerp(a.z, c.z, w)); // spóźniony doskok z ręką w górze
   };
-  const DT = {at: def}; for (const d of D) { d.at = def; d.tk = DT; }
+  const def0 = def, near = (t) => { const d = def0(t), h = SC.at(t), e = P.sub(d, h), l = P.len(e), m = 2.5; return l >= m ? d : P.add(h, P.mul(l > 1e-3 ? P.mul(e, 1 / l) : dR, m)); }, DT = {at: near}; /* nigdy bliżej niż na wyciągnięcie ręki */ for (const d of D) { d.at = near; d.tk = DT; }
   /* — piłka: rzut kolegi od obręczy, zbiórka, kozioł, rzut z prawdziwą grawitacją — */
   const m0 = P.W(X.miss.x, X.miss.y), dm = P.nrm(P.sub(R, m0)), hit = [R.x + dm.x * 0.62, 10.42, R.z + dm.z * 0.62], tm = -0.98, rel = [S.x, 9.7, S.z], J = [{a: tR - 0.14, b: tR + 0.32, h: 1.7}];
   const B = [{a: tm - 1.12, b: tm, k: "air", p: [m0.x, 8.8, m0.z], q: hit, h: arcH(8.8, 10.42, 1.12)}, {a: tm, b: 0, k: "air", p: hit, q: {w: "S", t: 0, y: 8.6}, h: arcH(10.42, 8.6, -tm), pass: 1}, {a: 0, b: tH, k: "hold", w: "S"},

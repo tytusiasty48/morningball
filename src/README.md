@@ -198,13 +198,27 @@ końcowej, z góry, spod siatki albo przez szybę. Rzut z dystansu: twarz i dło
 zasłonięć na torach zawodników i sędziów, tempo zwalnia przy samym wykończeniu.
 Umowne w tej części: światło, nieostrość, lampy pod dachem, ujęcia, kolory i wzory butów, wysokość skarpet, wygląd i gesty sędziów.
 
-### Podstrony i gra (30.12)
+### Podstrony i gra (30.12, poziomy 31.12)
 Poranny automat ich nie buduje i nie zmienia; strona główna zostaje na starym modelu. Kolejność budowania po zmianie silnika:
 `cd src/sim3d && npm run build`, potem `python3 src/proba.py` (`proba/`, pomiar płynności), `python3 src/model_strona.py` (`model/`, stała
-strona z własnymi kopiami plików) i `python3 src/gra_strona.py` (`gra/`, też z własnymi kopiami; dane akcji bierze z `proba/index.html`).
-Gra (`src/gra/`): jedna akcja, kontra Flagga z 29.12, sterowana dotknięciami. Znaki: łuk jak wskaźnik rzutu (biel ucieka w górę, zielone pole to
-okno na „Idealnie” w prawdziwej skali czasu; po idealnym wsadzie obraz jest czarno-biały, aż piłka przejdzie przez obręcz), strzałki w bok to zwód,
-strzałka w górę to podanie, wyskok to przytrzymanie, wsad to puszczenie palca. Zwody (`src/sim3d/drybling.js`): ciało z nagrań CMU 102 (klipy `goL`,
-`goR`, `spinL` w `mocap/clips.py`, druga strona to lustro), piłka i dłonie za plecami i między nogami umowne, dwaj rywale na drodze zmyśleni. Silnik w trybie `opts.game` tylko rysuje podaną chwilę akcji,
-a zegar, znaki, punkty, rundy i dźwięk liczy `src/gra/gra.js`. Nieudane zagrania (`src/sim3d/gra.js`, `failPlan`) mają piłkę liczoną z fizyki
+strona z własnymi kopiami plików) i `python3 src/gra_strona.py` (`gra/`, też z własnymi kopiami plików).
+
+**Poziomy.** Każdy to jedna prawdziwa akcja. 1: kontra Flagga (Miami w Dallas, 29.12), 2: trójka Gillespiego z 31 stóp (Filadelfia w Phoenix, 30.12).
+Nowy poziom: `python3 src/gra_poziom.py <numer> <plik wydania> <gospodarze> <nazwisko>` zapisuje akcję, parkiet, logo i zapis zdarzeń ESPN w
+`src/gra/poziomy/<numer>.json` (gra nie zależy potem od wydania); tytuł, opis i nota wchodzą do `LEVELS` w `src/gra_strona.py`, a `sprawdz()`
+porównuje je z danymi. Kroki gry (co, kiedy, jakim gestem, co przy błędzie) są w `RULE` w `src/gra/gra.js`; dziś są dwa rodzaje: `kontra`
+(`failPlan` w `src/sim3d/gra.js`, `drybling.js`) i `trojka` (`src/sim3d/iso.js`: zbiórka w ataku, wyjście za łuk, dwa zwody, rzut). Rekordy i trzy piłki
+poziomu (zaliczona runda, trzy rundy w jednej grze, runda bezbłędna) zapisuje przeglądarka (`mbgra.lv.<id>`); ładuje się tylko parkiet wybranego poziomu.
+
+**Znaki, każdy inny na pierwszy rzut oka.** Łuk (biel ucieka w górę, zielone pole to okno na „Idealnie” w prawdziwej skali czasu): dotknij. Strzałki
+w bok: zwód. Strzałka leżąca na parkiecie z obręczą pod nogami kolegi: podanie. Łuk z kropek do kosza: alley-oop. Znaki na parkiecie: bieg w tę stronę.
+Wyskok to przytrzymanie palca, wsad i rzut to puszczenie w zielonym polu; pod trzymanym palcem widać pierścień (zielony, gdy pora puścić).
+Puszczenie za wcześnie nie kończy próby (można dotknąć jeszcze raz), wsad trzymany do końca i dotyk przerwany przez telefon liczą się jako „Na styk”,
+rzut trzymany za długo jest za mocny. Mała linijka pod wynikiem (płynność, chwile puszczenia, przerwane dotyki) służy do szukania błędów.
+
+**Ruch.** Zwody: ciało z nagrań CMU 102 (klipy `goL`, `goR`, `spinL` w `mocap/clips.py`, druga strona to lustro), piłka i dłonie za plecami i między
+nogami umowne. Dłonie omijają uda i biodra (`legPush` w `hands.js`), a piłka nogi prowadzącego (`ballLegs` w `main.js`). Silnik w trybie `opts.game`
+tylko rysuje podaną chwilę akcji, a zegar, znaki, punkty, rundy i dźwięk liczy `src/gra/gra.js`. Nieudane zagrania mają piłkę liczoną z fizyki
 (parkiet, tablica, obręcz). Są zmyślone, tak samo jak punkty, i strona mówi o tym w „Co tu jest prawdziwe?”. Wynik gry nie trafia do wydania.
+Testy (dotyk, wszystkie zakończenia, silnik Safari, pomiar dłoni i piłki względem nóg) są w narzędziach roboczych, nie w repozytorium.
+Pułapka: komentarz `//` w środku jednowierszowego bloku połyka resztę kodu; po zmianach warto to sprawdzić.

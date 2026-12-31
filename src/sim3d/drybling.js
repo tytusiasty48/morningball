@@ -8,18 +8,18 @@ import {CLIPS, sample, mirror, pose0} from "./mocap.js";
 const sm = P.sm, cl = P.cl, lerp = P.lerp;
 /* rodzaje: clip nagranie, sd strona ruchu w nagraniu (−1 lewo), A ręka z piłką na początku, B na końcu; te: chwila decyzji w nagraniu, a: najwcześniejsze wejście,
    b: wyjście, sp: tempo, lat: przesunięcie w bok (stopy) i kiedy; piłka: trzymana do rel, odbicie bn, złapanie ct; K: miejsca trzymanej piłki względem ciała
-   [czas, x (lewo +), y, z (przód +)], bez K piłka idzie za dłońmi z nagrania */
+   [czas, x (lewo +), y, z (przód +)], bez K piłka idzie za dłońmi z nagrania; pm: skąd dłoń trzyma piłkę (kierunek od dłoni do piłki), gdy ręka idzie za plecy */
 export const KIND = {
   cross: {nm: "Crossover", clip: "goL", sd: -1, A: "R", B: "L", te: 0.50, a: 0.12, b: 1.02, sp: 1, lat: [3.2, 0.30, 0.76], hold: 0.28, h2: 0.42, rel: 0.56, bn: [0.67, 0.42, 1.25], ct: 0.79},
   cross2: {nm: "Crossover", clip: "goR", sd: 1, A: "L", B: "R", te: 0.22, a: 0.0, b: 0.92, sp: 1, lat: [3.0, 0.16, 0.66], hold: 0.04, h2: 0.08, rel: 0.25, bn: [0.35, -0.15, 1.5], ct: 0.46},
-  behind: {nm: "Za plecami", clip: "goL", sd: -1, A: "R", B: "L", te: 0.50, a: 0.12, b: 1.02, sp: 1, lat: [3.2, 0.30, 0.76], hold: 0.28, h2: 0.37, rel: 0.61, bn: [0.71, 0.80, -0.65], ct: 0.83, tw: -0.34,
-    K: [[0.28, -1.45, 2.85, 0.35], [0.40, -1.42, 2.75, -0.35], [0.51, -0.92, 2.62, -0.95], [0.61, -0.10, 2.45, -1.12]], K2: [[0.83, 1.38, 2.45, 0.0], [0.93, 1.42, 2.85, 0.5], [1.06, 1.35, 3.0, 0.8]]},
-  legs: {nm: "Między nogami", clip: "goL", sd: -1, A: "R", B: "L", te: 0.50, a: 0.12, b: 1.02, sp: 1, lat: [3.0, 0.30, 0.76], hold: 0.28, h2: 0.42, rel: 0.54, bn: [0.63, 0.08, 0.15], ct: 0.77,
-    K: [[0.28, -1.45, 2.9, 0.4], [0.42, -1.22, 2.65, 0.85], [0.54, -0.72, 2.15, 0.72]], K2: [[0.77, 1.05, 2.3, -0.45], [0.88, 1.38, 2.7, 0.2], [1.02, 1.38, 3.0, 0.75]]},
-  spin: {nm: "Obrót", clip: "spinL", sd: -1, A: "R", B: "L", te: 0.10, a: 0.0, b: 1.02, sp: 1.18, lat: [3.0, 0.22, 0.66], hold: 0.02, h2: 0.02, rel: 0.52, bn: [0.63, 0.10, 1.35], ct: 0.76, spin: 1,
-    K: [[0.02, -1.35, 2.75, 0.85], [0.18, -1.22, 2.95, 0.95], [0.36, -1.15, 3.0, 0.85], [0.52, -0.78, 2.65, 1.05]], K2: [[0.76, 1.0, 2.55, 1.15], [0.88, 1.25, 2.95, 0.95], [1.04, 1.3, 3.05, 0.85]]},
-  inout: {nm: "In and out", clip: "goR", sd: 1, A: "R", B: "R", te: 0.24, a: 0.0, b: 0.92, sp: 1, lat: [2.8, 0.20, 0.66], hold: 0.02, h2: 0.10, rel: 0.43, bn: [0.53, -1.55, 1.6], ct: 0.66,
-    K: [[0.02, -1.45, 2.9, 0.55], [0.15, -0.95, 2.65, 1.2], [0.25, -0.35, 2.4, 1.35], [0.35, -0.95, 2.3, 1.45], [0.43, -1.35, 2.25, 1.45]], K2: [[0.66, -1.35, 2.5, 1.25], [0.78, -1.3, 2.95, 0.85], [0.94, -1.3, 3.05, 0.75]]},
+  behind: {nm: "Za plecami", clip: "goL", sd: -1, A: "R", B: "L", te: 0.50, a: 0.12, b: 1.02, sp: 1, lat: [3.2, 0.30, 0.76], hold: 0.28, h2: 0.37, rel: 0.57, bn: [0.71, 1.42, -0.95], ct: 0.84, tw: -0.55, pm: [0.50, -0.66, 0.56],
+    K: [[0.28, -1.45, 2.85, 0.35], [0.39, -1.40, 2.78, -0.40], [0.49, -1.05, 2.80, -1.02], [0.57, -0.52, 2.60, -1.20]], K2: [[0.84, 1.58, 2.45, -0.05], [0.94, 1.52, 2.85, 0.5], [1.06, 1.40, 3.0, 0.8]]},
+  legs: {nm: "Między nogami", clip: "goL", sd: -1, A: "R", B: "L", te: 0.50, a: 0.12, b: 1.02, sp: 1, lat: [3.0, 0.30, 0.76], hold: 0.26, h2: 0.34, rel: 0.47, bn: [0.56, -0.05, -0.35], ct: 0.75,
+    K: [[0.26, -1.45, 2.9, 0.45], [0.36, -1.28, 2.65, 0.80], [0.47, -0.80, 2.2, 0.58]], K2: [[0.75, 1.32, 2.3, -0.80], [0.86, 1.56, 2.7, -0.05], [1.02, 1.45, 3.0, 0.7]]},
+  spin: {nm: "Obrót", clip: "spinL", sd: -1, A: "R", B: "L", te: 0.10, a: 0.0, b: 1.02, sp: 1.18, lat: [3.0, 0.22, 0.66], hold: 0.02, h2: 0.02, rel: 0.52, bn: [0.63, 0.40, 2.05], ct: 0.76, spin: 1,
+    K: [[0.02, -1.35, 2.75, 0.85], [0.18, -1.22, 2.95, 0.95], [0.36, -1.15, 3.0, 0.85], [0.52, -0.78, 2.65, 1.15]], K2: [[0.76, 1.30, 2.55, 1.80], [0.88, 1.42, 2.95, 1.20], [1.04, 1.35, 3.05, 0.85]]},
+  inout: {nm: "In and out", clip: "goR", sd: 1, A: "R", B: "R", te: 0.24, a: 0.0, b: 0.92, sp: 1, lat: [2.8, 0.20, 0.66], hold: 0.02, h2: 0.10, rel: 0.43, bn: [0.53, -1.70, 1.85], ct: 0.66,
+    K: [[0.02, -1.45, 2.9, 0.70], [0.15, -0.95, 2.75, 1.60], [0.25, -0.35, 2.5, 1.95], [0.35, -0.95, 2.45, 2.0], [0.43, -1.50, 2.35, 1.90]], K2: [[0.66, -1.45, 2.5, 1.45], [0.78, -1.3, 2.95, 0.85], [0.94, -1.3, 3.05, 0.75]]},
 };
 export const other = (h) => (h === "L" ? "R" : "L");
 export const mvAt = (a, tau) => { const f = Math.max(0, Math.min(a.length - 1.001, tau * 20)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); }; // tabele z clips.py: co 0,05 s
@@ -80,8 +80,8 @@ export const holdOf = (a) => (a.i ? a.K.h2 : a.K.hold);
 /* piłka i dłonie: gdzie jest (w układzie ciała, x lewo) i która ręka jej dotyka; b: lot od dłoni przez parkiet do dłoni */
 export function ballKey(a) {
   const K = a.K, x = a.x, g = a.m.mir ? -1 : 1, on = (p) => p && [p[0] * g, p[1], p[2]], A = a.m.A, B = a.m.B;
-  if (x < K.rel) return {h: A, p: K.K ? on(key(K.K, x)) : null, in: sm((x - holdOf(a) + 0.10) / 0.10), wA: 1, wB: 0};
+  if (x < K.rel) return {h: A, pm: on(K.pm), pw: K.pm ? sm((x - 0.33) / 0.12) : 0, p: K.K ? on(key(K.K, x)) : null, in: sm((x - holdOf(a) + 0.10) / 0.10), wA: 1, wB: 0};
   const pr = K.K ? on(K.K[K.K.length - 1].slice(1)) : null, pc = K.K2 ? on(K.K2[0].slice(1)) : null, bn = [K.bn[1] * g, 0.4, K.bn[2]];
-  if (x < K.ct) { const dn = x < K.bn[0], u = dn ? (x - K.rel) / (K.bn[0] - K.rel) : (x - K.bn[0]) / (K.ct - K.bn[0]); return {fly: dn ? 1 : 2, u, pr, pc, bn, in: 1, A, B, wA: 1 - sm((x - K.rel) / 0.08), wB: sm((x - K.ct + 0.13) / 0.13)}; }
+  if (x < K.ct) { const dn = x < K.bn[0], u = dn ? (x - K.rel) / (K.bn[0] - K.rel) : (x - K.bn[0]) / (K.ct - K.bn[0]); return {fly: dn ? 1 : 2, u, pr, pc, bn, in: 1, A, B, pm: on(K.pm), pw: K.pm ? 1 - sm((x - K.rel - 0.02) / 0.24) : 0, wA: 1 - sm((x - K.rel) / (K.pm ? 0.24 : 0.08)), wB: sm((x - K.ct + 0.13) / 0.13)}; }
   return {h: B, p: K.K2 ? on(key(K.K2, x)) : null, in: 1, out: sm((x - K.b + 0.04) / 0.12), wA: 0, wB: 1};
 }

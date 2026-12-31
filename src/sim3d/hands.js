@@ -49,6 +49,25 @@ function hit(p, s, k) {
   loc.subVectors(p, SP).applyQuaternion(inv).multiplyScalar(1 / s); if (loc.y < -0.9 || loc.y > 1.4) return 0;
   const [a, b] = ell(loc.y, k); return Math.max(0, 1 - Math.hypot(loc.x / a, (loc.z - 0.07) / b));
 }
+/* dłoń nie wchodzi w udo ani w biodro (31.12): udo w spodenkach to walec wokół kości, grubszy z przodu (wymiary zmierzone na modelu, z zapasem na palce),
+   biodra to elipsa tułowia; sprawdzany nadgarstek, kostki i końce palców. T: cel nadgarstka, qh: ułożenie dłoni w świecie; w out przesunięcie */
+const lA = new Vector3(), lD = new Vector3(), lF = new Vector3(), lH = new Vector3(), lP = new Vector3(), lR = new Vector3(), lB = new Vector3(), qH = new Quaternion();
+function legPush(f, T, qh, s, k, out) {
+  out.set(0, 0, 0); lH.copy(Y).applyQuaternion(qh);
+  for (let n = 0; n < 5; n++) {
+    let bd = 0.004;
+    for (const e of [0, 0.32, 0.62]) {
+      lP.copy(T).add(out).addScaledVector(lH, e * s);
+      for (const K of ["L", "R"]) {
+        const g = f.legs[K]; lA.setFromMatrixPosition(g.hp.matrixWorld); lD.setFromMatrixPosition(g.kn.matrixWorld).sub(lA); lF.setFromMatrixColumn(g.hp.matrixWorld, 2).normalize();
+        lR.subVectors(lP, lA); const v = clamp(lR.dot(lD) / lD.lengthSq(), -0.2, 1.02); lR.addScaledVector(lD, -v); const d = Math.max(1e-4, lR.length()), r = s * (0.39 + 0.12 * Math.max(0, lR.dot(lF) / d)); if (r - d > bd) { bd = r - d; lB.copy(lR).multiplyScalar(bd / d); }
+      }
+      const c = hit(lP, s, k); if (c > 0) { const g = 1 / Math.max(0.25, 1 - c) - 1; lR.set(loc.x * g, 0, (loc.z - 0.07) * g).multiplyScalar(s); const d = lR.length(); if (d > bd) { bd = d; lB.copy(lR).applyQuaternion(qP); } }
+    }
+    if (bd <= 0.004) break; out.add(lB);
+  }
+  return out;
+}
 /* ręka: o = {nd: kierunek wnętrza dłoni (świat), w: waga 0–1, flex: dodatkowe zgięcie, P: dłoń teraz, T: cel dłoni (świat), wt: waga celu, cont, dt} */
 export function solve(f, L, o) {
   const h = f.hand[L], s = f.root.scale.x; if (!h.n0) h.n0 = h.n.clone();
@@ -67,6 +86,7 @@ export function solve(f, L, o) {
   for (let it = 0; it < 2; it++) {
     if (act) { T.copy(h.pc).multiplyScalar(s).applyQuaternion(h.hd.quaternion).applyQuaternion(qE); T.negate().add(o.P).add(dv); if (wt < 1) T.lerpVectors(W, T, sm(wt)); } else T.copy(W); // cel nadgarstka
     const hw = hit(T, s, k); if (hw > 0) { const g = 1 / Math.max(0.25, 1 - hw); loc.x *= g; loc.z = 0.07 + (loc.z - 0.07) * g; T.copy(loc).multiplyScalar(s).applyQuaternion(qP).add(SP); } // nadgarstek na zewnątrz tułowia
+    let lg = false; if (o.leg) { const lp = h.lp || (h.lp = new Vector3()); if (it === 0) { legPush(f, T, qH.copy(qE).multiply(h.hd.quaternion), s, k, pt).sub(lp); const m = pt.length(), mx_ = 42 * o.dt; if (o.cont && m > mx_) pt.multiplyScalar(mx_ / m); lp.add(pt); } lg = lp.lengthSq() > 1e-5; if (lg) T.add(lp); } else if (h.lp) h.lp.set(0, 0, 0);
     u.subVectors(T, S); let d = u.length(); u.multiplyScalar(1 / Math.max(1e-6, d)); d = clamp(d, Math.abs(la - lb) + 0.02, la + lb - 0.004);
     a1.subVectors(E, S); pol.copy(a1).addScaledVector(u, -a1.dot(u)); if (pol.length() < 0.03) pol.set(0, -1, 0).addScaledVector(u, u.y); pol.normalize();
     const ca = clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
@@ -79,7 +99,7 @@ export function solve(f, L, o) {
         if (c < bc - 0.01) { bc = c; bl = m / 6; } if (c < 0.04) break;
       }
       h.lm = o.cont ? (h.lm || 0) + clamp(bl - (h.lm || 0), -3 * o.dt, 9 * o.dt) : bl;
-      if (!act && !(hw > 0) && h.lm < 0.002) return;
+      if (!act && !(hw > 0) && !lg && h.lm < 0.002) return;
       W.setFromMatrixPosition(h.hd.matrixWorld); pol.applyAxisAngle(u, fo * h.lm);
     }
     b1.copy(S).addScaledVector(u, la * ca).addScaledVector(pol, la * sa); // nowy łokieć

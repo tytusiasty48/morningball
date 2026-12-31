@@ -130,5 +130,5 @@ h1{font-weight:900;font-size:clamp(44px,14.4vw,62px);line-height:.92;letter-spac
 #load .b{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffb067,#e0702a 58%,#a94612);animation:bn .52s cubic-bezier(.3,0,.7,1) infinite alternate}
 @keyframes bn{from{transform:translateY(-26px)}to{transform:translateY(16px) scale(1.06,.94)}}
 @media (max-height:600px){.scr{background:linear-gradient(rgba(6,8,12,.34),rgba(6,8,12,.12) 16%,rgba(6,8,12,.66) 42%,rgba(6,8,12,.93) 64%,rgba(6,8,12,.97))}h1{font-size:38px;letter-spacing:-1.4px;margin-bottom:4px}.ls{font-size:15px;margin-bottom:3px}.lvs i{font-size:34px}.lvs b{font-size:15px}.lvs button{padding:8px 9px 9px;column-gap:8px}.gl{margin-bottom:10px}.gl span{font-size:13.5px}.how{gap:6px;margin-bottom:12px}.how li{font-size:14.5px}.ld{font-size:15px;margin-bottom:10px}.go{padding:12px 16px 13px;font-size:20px}.sec button{padding:10px}#over dt,#over dd{padding:5px 0}#op{font-size:64px}#capt{bottom:calc(16px + env(safe-area-inset-bottom))}#foot{height:140px}}
-@media (max-height:450px){.how{display:none}.scr>*{max-width:520px}.scr .up{max-width:none}#pts{font-size:32px}}
+@media (max-height:450px){#over dl,.lvs em{display:none}.scr>*{max-width:520px}.scr .up{max-width:none}#pts{font-size:32px}}
 @media (prefers-reduced-motion:reduce){#lines,#load .b{animation:none}}
